@@ -1,0 +1,27 @@
+name: Deliver Chicago League Office codes
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: chicago-league-office-code-delivery
+  cancel-in-progress: false
+jobs:
+  deliver:
+    if: ${{ !github.event.repository.private && vars.ADL_OFFICE_CHI_MAIL_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+      - name: Deliver queued codes to the configured Chicago recipient
+        env:
+          ADL_OFFICE_CHI_MAIL_KEY: ${{ secrets.ADL_OFFICE_CHI_MAIL_KEY }}
+          ADL_OFFICE_CHI_SITE_TOKEN: ${{ secrets.ADL_OFFICE_CHI_SITE_TOKEN }}
+          ADL_OFFICE_CHI_RECIPIENT: ${{ secrets.ADL_OFFICE_CHI_RECIPIENT }}
+          ADL_ALERT_EMAIL_FROM: ${{ secrets.ADL_ALERT_EMAIL_FROM }}
+          ADL_SMTP_SERVER: ${{ secrets.ADL_SMTP_SERVER }}
+          ADL_SMTP_USERNAME: ${{ secrets.ADL_SMTP_USERNAME }}
+          ADL_SMTP_PASSWORD: ${{ secrets.ADL_SMTP_PASSWORD }}
+        run: python3 scripts/send_league_office_chi_code.py
