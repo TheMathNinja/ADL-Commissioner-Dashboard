@@ -8,6 +8,7 @@ library(tibble)
 
 source("R/config_helpers.R")
 source("R/saladj_engine.R")
+source("R/saladj_league_office.R")
 source("R/commissioner_alerts.R")
 source("R/saladj_email.R")
 source("R/saladj_contract_admin.R")
@@ -243,6 +244,8 @@ saladj_rows <- build_saladj_curator(
   current_season = current_season,
   output_dir = "data"
 )
+
+saladj_rows <- apply_league_office_acc(saladj_rows, read_league_office_acc(current_season), current_season)
 
 output_changed <- !same_df_output(saladj_rows, prior_latest_df)
 email_rows <- new_saladj_rows(saladj_rows, prior_emailed_df)

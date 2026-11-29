@@ -183,6 +183,8 @@ jobs:
           MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
           MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
           MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
+          ADL_OFFICE_LEDGER_URL: ${{ vars.ADL_OFFICE_LEDGER_URL }}
+          ADL_OFFICE_LEDGER_READER: ${{ secrets.ADL_OFFICE_LEDGER_READER }}
         run: Rscript scripts/run_saladjcurator.R
 
       - name: Check commissioner salary-adjustment entries
