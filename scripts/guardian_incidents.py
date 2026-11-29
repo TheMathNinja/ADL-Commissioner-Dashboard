@@ -10,6 +10,33 @@ def stamp(value):
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
 
 
+def assessor_startup_disposition(run, jobs, coverage, now):
+    """Wait for actual public assessment evidence, not a dispatch or skipped job."""
+    if (jobs or run.get('path') != '.github/workflows/guardian-coverage.yml'
+            or run.get('head_branch') != 'main' or run.get('event') != 'workflow_dispatch'
+            or run.get('display_title') != 'Guardian coverage - apps-script-timer'
+            or run.get('conclusion') not in ('failure', 'startup_failure')):
+        return None
+    try:
+        ended = stamp(run['updated_at'])
+        pending = ended <= now < ended + timedelta(minutes=30)
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
+    try:
+        validate_coverage(coverage, now)
+        schedules = coverage['schedules']
+        if (coverage['assessor'] == 'public-reporter-v1' and ended <= stamp(coverage['checkedAt'])
+                and coverage['scheduleFailures'] == {}
+                and all(type(schedules[league]['week']) is int and 1 <= schedules[league]['week'] <= 18
+                        and isinstance(schedules[league]['kickoffs'], list) and schedules[league]['kickoffs']
+                        and all(stamp(k).tzinfo is not None for k in schedules[league]['kickoffs'])
+                        for league in ('ADL', 'FAFL'))):
+            return 'verified'
+    except (KeyError, ValueError, TypeError, AttributeError, RuntimeError):
+        pass
+    return 'pending' if pending else 'coverage_receipt_deadline'
+
+
 def validate_coverage(coverage, now):
     if coverage.get('alertOwner') != OWNER:
         raise RuntimeError('Shared Guardian incident ownership is not active')

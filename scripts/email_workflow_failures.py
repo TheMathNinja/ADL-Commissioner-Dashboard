@@ -15,6 +15,7 @@ import email_weekly_completion as mail
 from zoneinfo import ZoneInfo
 from maintenance_failure_links import covered_components, WATCHDOG_STEP
 from guardian_incidents import validate_coverage, owned_check_failure, owned_startup_failure, owned_basic_failure, report_missing_checks
+from guardian_incidents import assessor_startup_disposition
 from failure_repair_policy import RULES as FAILURE_RULES, consider_replay, diagnose, fingerprint
 import fafl_rebuild_repair as fafl_repair
 
@@ -1786,6 +1787,13 @@ def main():
                     continue  # Leave this attempt unacknowledged and scan the rest.
                 if shared_coverage and repo == COMMISSIONER and owned_basic_failure(run, job_list, shared_coverage):
                     continue  # The durable missed-check incident owns this exact read-only failure.
+                assessor_wait = (assessor_startup_disposition(run, job_list, shared_coverage, datetime.now(timezone.utc))
+                                 if repo == GUARDIAN else None)
+                if assessor_wait == 'verified':
+                    state['checked'][key] = 'fresh public coverage assessment verified both leagues'
+                    continue
+                if assessor_wait == 'pending':
+                    continue
                 if run.get('_account_report'):
                     from account_failure_coverage import recovered_live_watch_cancellation
                     if recovered_live_watch_cancellation(repo, run, job_list, api, datetime.now(timezone.utc)):
@@ -1828,7 +1836,7 @@ def main():
                             continue
                     if key in state['checked']:
                         continue
-                recovery = None if rebuild else verified_recovery(repo, run, job_list, history)
+                recovery = None if rebuild or assessor_wait else verified_recovery(repo, run, job_list, history)
                 if recovery:
                     remember_recovery(state, repo, run, recovery, failures(run, job_list), job_list)
                     state['checked'][key] = 'resolved before notification; verified recovery: ' + recovery['html_url']
@@ -1948,7 +1956,7 @@ def main():
                     failed = available
                     if not failed:
                         continue  # Not delivered or acknowledged; keep the safety net visible.
-                repair = (gm_wait or (live_repair[0] if live_repair else
+                repair = (assessor_wait or gm_wait or (live_repair[0] if live_repair else
                           repair_disposition(repo, run, history, datetime.now(timezone.utc))))
                 if rebuild and args.deadlines and failed == rebuild_steps:
                     try:
@@ -1977,6 +1985,7 @@ def main():
                 body += '\n\nRecovery check: ' + {
                     'retry_unverified': 'a matching retry completed, but the failed work is still unverified.',
                     'retry_deadline': 'a matching retry did not verify recovery before the notification deadline.',
+                    'coverage_receipt_deadline': 'No fresh public coverage assessment verified both ADL and FAFL within 30 minutes. Check Guardian coverage; this does not by itself establish that a required lineup check was missed.',
                     'no_safe_retry': 'no safe automatic replay was available; please review the failed checks.',
                     'replay_rejected': 'GitHub did not accept the reviewed read-only replay.',
                     'replay_unavailable': 'The reporter could not verify or record a safe read-only replay.',

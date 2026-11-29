@@ -12,6 +12,25 @@ import fafl_rebuild_repair as repair
 
 
 class IncidentReplay(unittest.TestCase):
+    def test_no_job_coverage_timer_needs_fresh_two_league_receipt(self):
+        run = dict(path='.github/workflows/guardian-coverage.yml', head_branch='main',
+                   event='workflow_dispatch', display_title='Guardian coverage - apps-script-timer',
+                   conclusion='failure', updated_at='2026-11-29T03:05:18Z')
+        now = m.gameday_time('2026-11-29T03:33:00Z')
+        schedule = dict(week=12, kickoffs=['2026-11-29T18:00:00Z'])
+        receipt = dict(alertOwner='commissioner-v1', checkedAt='2026-11-29T03:32:42Z',
+                       assessor='public-reporter-v1', scheduleFailures={}, incidents={},
+                       schedules=dict(ADL=schedule, FAFL=schedule))
+        check = m.assessor_startup_disposition
+        self.assertEqual(check(run, [], receipt, now), 'verified')
+        self.assertEqual(check(run, [], None, now), 'pending')
+        self.assertEqual(check(run, [], dict(receipt, schedules=dict(ADL=schedule)), now), 'pending')
+        self.assertEqual(check(run, [], dict(receipt, scheduleFailures={'FAFL': 'read failed'}), now), 'pending')
+        self.assertEqual(check(run, [], dict(receipt, checkedAt=run['updated_at']), now), 'pending')
+        self.assertEqual(check(run, [], None, m.gameday_time('2026-11-29T03:35:18Z')), 'coverage_receipt_deadline')
+        self.assertIsNone(check(run, [{'name': 'coverage'}], receipt, now))
+        self.assertIsNone(check(dict(run, display_title='Guardian coverage - manual'), [], receipt, now))
+
     def test_cancelled_gm_deploy_only_recovers_from_proven_same_mode_publication(self):
         mode = 'Deploy GM Dashboard [reviewed snapshot]'
         old = dict(id=46113997916, path=m.GM_DASHBOARD_DEPLOY_PATH, workflow_id=123, head_branch='main',
