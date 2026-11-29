@@ -238,7 +238,11 @@
       "observed": "Last league access: Nov 22, 2026 at 11:05 AM EST",
       "detected_at": "2026-11-29T16:14:40.577326+00:00",
       "status": "pending_notice",
-      "activity_at": "2026-11-22T16:05:02+00:00"
+      "activity_at": "2026-11-22T16:05:02+00:00",
+      "notice": {
+        "status": "sending",
+        "attempted_at": "2026-11-29T16:14:45.511020+00:00"
+      }
     }
   },
   "counts": {
