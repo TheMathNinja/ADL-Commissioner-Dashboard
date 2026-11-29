@@ -248,7 +248,7 @@ stopifnot(nrow(week_review(tibble())) == 2L,
   any(with(read_adl_snap_injury_exits(2026L), player_id == "16580" & week == 10L & nfl_team == "NEP")))
 stopifnot(nrow(low_review) == 1L, nrow(final_lineup_review_violations(low_review, 2026)) == 0L,
   any(grepl("Bench LB", low_review$details)),
-  any(grepl("Week 11 Snaps: 66% snap% / Week 10: 76%. Estimated 9.34 vs. 1.05 points (+8.30) in Week 12.",
+  any(grepl("Week 11 Snaps: 66% / Week 10: 76%. [Est. 9.34 pts]\nEstimated replacement: +8.30 pts in Week 12.",
     low_review$details, fixed = TRUE)),
   !any(grepl("33 snaps", low_review$details, fixed = TRUE)),
   all(is_commissioner_only_alert(final_lineup_review_digest(low_review))))
@@ -278,7 +278,7 @@ for (bench_snaps in c(44, 45, 46)) {
       team_defense = if_else(mfl_id == "8" & week == 11, 100, team_defense))
   revised <- low_snap_review_rows(workload_team, boundary, 11, archive, schedule, injury_sheet,
     fetch_scoring = score_history)
-  stopifnot(any(grepl("Available Player Suggestion:", revised$details, fixed = TRUE)) == (bench_snaps >= 45))
+  stopifnot(any(grepl("Available Player Suggestion:", revised$details, fixed = TRUE)))
 }
 for (bench_snaps in c(44, 45, NA_real_)) {
   prior <- evidence2 |>
@@ -287,7 +287,7 @@ for (bench_snaps in c(44, 45, NA_real_)) {
       team_defense = if_else(mfl_id == "8" & week == 10, 100, team_defense))
   revised <- low_snap_review_rows(workload_team, prior, 11, archive, schedule, injury_sheet,
     fetch_scoring = score_history)
-  stopifnot(any(grepl("Available Player Suggestion:", revised$details, fixed = TRUE)) == isTRUE(bench_snaps >= 45))
+  stopifnot(any(grepl("Available Player Suggestion:", revised[["details"]], fixed = TRUE)) == !is.na(bench_snaps))
 }
 bye_evidence <- evidence2 |> filter(!(mfl_id %in% c("2", "8") & week == 10L))
 bye_evidence <- bind_rows(bye_evidence, bye_evidence |> filter(week == 9L) |> mutate(week = 8L))
@@ -295,7 +295,7 @@ bye_scores <- bind_rows(efficiency_scores, efficiency_scores |> filter(week == 9
 bye_replay <- function(data, byes) low_snap_review_rows(workload_team, data, 11, archive, schedule,
   injury_sheet, fetch_scoring = function(weeks) bye_scores, byes = byes)
 with_bye <- bye_replay(bye_evidence, c(NYG = 10L))
-stopifnot(any(grepl("22% in Week 9", with_bye$observed, fixed = TRUE)),
+stopifnot(any(grepl("Week 9: 22%", with_bye$observed, fixed = TRUE)),
   any(grepl("Week 9: 76%", with_bye$details, fixed = TRUE)),
   !any(grepl("Available Player Suggestion:", bye_replay(bye_evidence, integer())$details, fixed = TRUE)),
   !any(grepl("Available Player Suggestion:", bye_replay(
@@ -316,7 +316,9 @@ stopifnot(
 )
 mail <- render_final_lineup_review_lines(final_lineup_review_digest(low_review))
 stopifnot(sum(mail == "Low-snap starters to review (1)") == 1L,
-  any(grepl("no strike", mail, fixed = TRUE)), any(grepl("24% of team defense snaps", mail, fixed = TRUE)))
+  any(grepl("Filtered for 3 or more estimated points w/ replacement.", mail, fixed = TRUE)),
+  any(grepl("- **NYG (NFC)** | ", mail, fixed = TRUE)),
+  any(grepl("Week 11 Snaps: 24% / Week 10: 22%. [Est. 1.05 pts]", mail, fixed = TRUE)))
 cat("Consecutive low snap share, identity, position, and advisory-only regressions passed.\n")
 
 bal_buf <- tibble(season = 2026, game_type = "REG", game_id = "2026_08_BAL_BUF", week = 8L,

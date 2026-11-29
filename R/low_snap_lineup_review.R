@@ -316,7 +316,6 @@ low_snap_review_rows <- function(lineups, evidence, week, history = tibble(), ki
     ng_max = NA_real_, injury_exits = tibble()) {
   if (!nrow(lineups) || !nrow(evidence) || !nrow(kickoffs)) return(tibble())
   threshold <- 0.30
-  replacement_threshold <- 0.45
   minimum_point_gain <- 3
   special_pos <- c("QB", "PK", "PN")
   current <- match(lineups$player_id, evidence$mfl_id[evidence$week == week])
@@ -406,8 +405,8 @@ low_snap_review_rows <- function(lineups, evidence, week, history = tibble(), ki
         first <- unname(kickoff[player$nfl_team_at_game])
         if (is.na(first)) return(integer())
         possible <- which(bench$franchise_id %in% player$franchise_id & !is.na(bench$player_id) &
-          !bench$player_id %in% starters$player_id & bench_load$share >= replacement_threshold &
-          bench_prior_load$share >= replacement_threshold)
+          !bench$player_id %in% starters$player_id & is.finite(bench_load$share) &
+          is.finite(bench_prior_load$share))
         possible <- possible[order(-bench_load$share[possible], bench$player_id[possible])]
         possible[vapply(possible, function(j) {
           alt <- bench[j, ]
@@ -427,14 +426,15 @@ low_snap_review_rows <- function(lineups, evidence, week, history = tibble(), ki
         player <- team_flags[i, ]
         alt <- bench[j, ]
         estimate <- estimated_points(player, team_rows[slots[i]], alt, j)
-        comparison <- sprintf(" Estimated %.2f vs. %.2f points (+%.2f) in Week %d.",
-          estimate$points[1], estimate$points[2], estimate$points[1] - estimate$points[2], week + 1L)
-        return(row(player, sprintf("%s %s %s: %.0f%% of team %s snaps in Week %d; %.0f%% in Week %d.",
-          adl_snap_display_name(player$player_name), player$nfl_team_at_game, player$player_pos, 100 * player$current_share,
-          player$unit, week, 100 * player$previous_share, player$previous_week),
-          sprintf("Available Player Suggestion: %s %s %s: Week %d Snaps: %.0f%% snap%% / Week %d: %.0f%%.%s",
+        comparison <- sprintf("\nEstimated replacement: +%.2f pts in Week %d.",
+          estimate$points[1] - estimate$points[2], week + 1L)
+        return(row(player, sprintf("%s %s %s: Week %d Snaps: %.0f%% / Week %d: %.0f%%. [Est. %.2f pts]",
+          adl_snap_display_name(player$player_name), player$nfl_team_at_game, player$player_pos,
+          week, 100 * player$current_share, player$previous_week, 100 * player$previous_share, estimate$points[2]),
+          sprintf("Available Player Suggestion: %s %s %s: Week %d Snaps: %.0f%% / Week %d: %.0f%%. [Est. %.2f pts]%s",
             adl_snap_display_name(alt$player_name), bench_current$nfl_team[j], alt$player_pos,
-            week, 100 * bench_load$share[j], bench_prior$week[j], 100 * bench_prior_load$share[j], comparison)))
+            week, 100 * bench_load$share[j], bench_prior$week[j], 100 * bench_prior_load$share[j],
+            estimate$points[1], comparison)))
       }))
     }))
   } else tibble()

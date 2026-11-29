@@ -241,23 +241,19 @@ render_final_lineup_review_lines <- function(rows) {
     if (!nrow(selected)) next
     lines <- c(lines, paste0(headings[[outcome]], " (", nrow(selected), ")"),
       if (outcome == "Low snap share") paste(
-        "Screening only; no strike. Skill and defensive starters must be below 30% in the reviewed game",
-        "and their previous scheduled game, with a verified legal bench replacement at 45% or higher",
-        "in their own two games. An NFL bye is skipped, not counted as zero.",
-        "Verified NFL starters whose workloads were cut short by in-game injury are not flagged.",
-        "Every replacement must be at least 3 estimated ADL points better than the starter.",
-        "Estimates multiply each player's average snaps in their two comparison games by their season-to-date",
-        "ADL points per snap before the reviewed week (at least two verified scoring games per player).",
-        "Each replacement is used at most once per franchise, and the swaps must leave a legal combined lineup.",
-        "QB, PK and PN require a verified same-conference UFA auction opportunity before kickoff:",
-        "the alternative played at least 45% and the franchise made no bid or lost below the NG maximum.",
-        "PK/PN share compares snaps among players at the same position on their NFL team."),
+        "Low-snap = Consecutive games under 30% snap share.",
+        "Estimated points use average 2-week snap rate and player's YTD ADL points per snap.",
+        "Filtered for 3 or more estimated points w/ replacement."),
       unlist(lapply(seq_len(nrow(selected)), function(i) {
         row <- selected[i, ]
         team <- if (is.na(row$franchise) || !nzchar(row$franchise)) row$franchise_name else
           paste0(row$franchise, " (", row$conference, ")")
-        c(paste0("- ", team, " - ", row$observed),
-          if (!is.na(row$details) && nzchar(row$details)) paste0("  ", row$details))
+        details <- if (!is.na(row$details) && nzchar(row$details)) {
+          parts <- strsplit(row$details, "\n", fixed = TRUE)[[1]]
+          c(paste0("  ", parts[1]), parts[-1])
+        }
+        c(if (outcome == "Low snap share") paste0("- **", team, "** | ", row$observed)
+          else paste0("- ", team, " - ", row$observed), details)
       })), "")
   }
   lines
