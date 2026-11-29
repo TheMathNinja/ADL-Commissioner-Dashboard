@@ -1,0 +1,6 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,12,2026-11-29 10:28:14 UTC,Illegal Lineup Warning,warning,AFC,CIN,Cincinnati Bengals,No inactive players allowed in starting lineup,"Johnson, Juwan NOS TE is inactive (O)",,,"[""player:14861""]",
+2026,12,2026-11-29 10:28:14 UTC,Illegal Lineup Warning,warning,AFC,CIN,Cincinnati Bengals,No inactive players allowed in starting lineup,"Robertson, Amik WAS CB is inactive (O)",,,"[""player:14957""]",
+2026,12,2026-11-29 10:28:14 UTC,Illegal Lineup Warning,warning,AFC,TEN,Tennessee Titans,No inactive players allowed in starting lineup,"Hunter, Danielle HOU DE is inactive (O)",,,"[""player:12221""]",
+2026,12,2026-11-29 10:28:14 UTC,Illegal Lineup Warning,warning,AFC,TEN,Tennessee Titans,No inactive players allowed in starting lineup,"Benford, Christian BUF CB is inactive (O)",,,"[""player:15913""]",
+2026,12,2026-11-29 10:28:14 UTC,Illegal Lineup Warning,warning,NFC,CAR,Carolina Panthers,No inactive players allowed in starting lineup,"Hunter, Danielle HOU DE is inactive (O)",,,"[""player:12221""]",
