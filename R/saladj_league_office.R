@@ -41,12 +41,10 @@ read_league_office_acc <- function(season) {
   token <- Sys.getenv("ADL_OFFICE_LEDGER_READER")
   if (!nzchar(url) && !nzchar(token)) return(data.frame())
   if (!startsWith(url, "https://") || nchar(token) < 32L) stop("League Office ledger is not configured")
-  response <- httr2::request(url) |>
-    httr2::req_auth_bearer_token(token) |>
-    httr2::req_options(followlocation = 0L) |>
-    httr2::req_timeout(15) |>
-    httr2::req_perform()
-  payload <- httr2::resp_body_json(response, simplifyVector = TRUE)
+  response <- httr::GET(url, httr::add_headers(Authorization = paste("Bearer", token)),
+    httr::config(followlocation = 0L), httr::timeout(15))
+  if (httr::status_code(response) != 200L) stop("League Office ledger request failed")
+  payload <- jsonlite::fromJSON(httr::content(response, "text", encoding = "UTF-8"), simplifyVector = TRUE)
   if (!identical(as.integer(payload$season), as.integer(season))) stop("Wrong League Office season")
   if (!length(payload$receipts)) return(data.frame())
   if (!is.data.frame(payload$receipts)) stop("Invalid League Office receipt data")
