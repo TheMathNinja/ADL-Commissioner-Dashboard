@@ -20,6 +20,7 @@ assert all(math.isclose(q[k],.25) for q in quartiles for k in values)
 d=json.loads((ROOT/'data/parity/report.json').read_text())
 assert not d['matched_weeks']
 assert len(d['teams'])==6*32*4 and len(d['movements'])==5*32*4
+current=next(s for s in d['scopes'] if s['season']==2026)
 for s in d['seasons']:
     teams=[t for t in d['teams'] if t['season']==s['season'] and t['league']==s['league']]
     assert len(teams)==32
@@ -34,7 +35,8 @@ for s in d['seasons']:
     assert math.isclose(sum(s['record_histogram']),1)
     if s['league']=='ADL Reg Season':
         h2h={t['team_id']:t for t in d['teams'] if t['season']==s['season'] and t['league']=='ADL'}
-        events=5 if s['season']<2026 else 1
+        weeks=s['last_week']
+        events=weeks//3+int(weeks==12)
         assert all(t['games']==h2h[t['team_id']]['games']+events for t in teams)
         assert sum(t['wins']-h2h[t['team_id']]['wins'] for t in teams)==15*events
         assert sum(t['losses']-h2h[t['team_id']]['losses'] for t in teams)==15*events
@@ -44,10 +46,14 @@ for s in d['seasons']:
         assert s['games']==192 and s['last_week']==12 and all(t['games']==12 for t in teams)
     if s['league']=='NFL' and s['season']<2026:
         assert s['last_week']==17 and s['games']==(255 if s['season']==2022 else 256)
-    if s['league']=='NFL12': assert s['last_week']==(4 if s['season']==2026 else 12) and all(t['games']<=12 for t in teams)
+    if s['league']=='NFL12': assert s['last_week']==(min(12,current['nfl_max_week']) if s['season']==2026 else 12) and all(t['games']<=12 for t in teams)
+    if s['season']==2026:
+        assert s['first_week']==1
+        if s['league']!='NFL12':
+            assert s['last_week']==current['nfl_max_week' if s['league']=='NFL' else 'adl_max_week']
 
 def team(y,code):return next(t for t in d['teams'] if t['season']==y and t['league']=='NFL' and t['team_id']==code)
-assert [team(2024,'KC')[k] for k in ['wins','losses','ties']]==[15,1,0]
+assert [team(2024,'KCC')[k] for k in ['wins','losses','ties']]==[15,1,0]
 assert [team(2023,'CAR')[k] for k in ['wins','losses','ties']]==[2,14,0]
 assert [team(2022,'BUF')[k] for k in ['wins','losses','games']]==[12,3,15]
 for t in d['transitions']:

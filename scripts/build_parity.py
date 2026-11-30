@@ -150,19 +150,48 @@ def regular_season(h2h,summary,last_week):
     for key in ['normalized_net_margin_sd','mean_margin','median_margin','mean_relative_margin','close_game_share','blowout_share','margin_histogram','mean_percentile_gap','percentile_close_share','percentile_lopsided_share','random_pair_close_share','random_pair_lopsided_share','close_pairing_index','lopsided_pairing_index','percentile_gap_histogram']: s[key]=None
     return s,teams
 
-def build(matched_weeks=False):
+def write_report(report,audit):
+    summaries=report['seasons'];transitions=report['transitions']
+    (OUT/'report.json').write_text(json.dumps(report,separators=(',',':')))
+    write_csv('season_metrics.csv',[{k:v for k,v in r.items() if k not in ['record_histogram','margin_histogram','percentile_gap_histogram']} for r in summaries])
+    write_csv('team_records.csv',report['teams']);write_csv('yearly_mobility.csv',[{k:v for k,v in r.items() if k!='transition_matrix'} for r in transitions])
+    write_csv('team_movement.csv',report['movements']);write_csv('pooled_mobility.csv',report['pooled']);write_csv('coverage.csv',audit)
+    write_csv('recovery_speed.csv',report['recovery'])
+
+def build(matched_weeks=False,through_week=None):
     OUT.mkdir(parents=True,exist_ok=True)
     with (OUT/'source/nfl_games.csv').open(encoding='utf-8-sig') as f:nfl=list(csv.DictReader(f))
     games=[];audit=[];scopes=[]
-    for year in range(2021,2027):
+    summaries=[];teams=[];transitions=[];movements=[]
+    years=range(2021,2027)
+    if through_week is not None:
+        previous=json.loads((OUT/'report.json').read_text())
+        if previous['matched_weeks']!=matched_weeks:
+            raise ValueError('The historical snapshot uses a different NFL comparison window.')
+        years=[2026]
+        summaries=[r for r in previous['seasons'] if r['season']<2026]
+        teams=[r for r in previous['teams'] if r['season']<2026]
+        transitions=[r for r in previous['transitions'] if r['to_season']<2026]
+        movements=[r for r in previous['movements'] if r['to_season']<2026]
+        scopes=[r for r in previous['scopes'] if r['season']<2026]
+        with (OUT/'coverage.csv').open(encoding='utf-8-sig',newline='') as f:
+            audit=[r for r in csv.DictReader(f) if int(r['season'])<2026]
+        for row in itertools.chain(teams,movements):
+            if row['league'] in ('NFL','NFL12'):
+                row['team_id']=row['team']=mfl_team(row['team_id'],strict=True)
+    for year in years:
         league=json.loads((ADL/f'{year}_league.json').read_text())['league']
         # The local ADL playoff script defines a 12-week regular season.
         # Historical MFL metadata incorrectly marks postseason as regular.
         adl_max=12
         nfl_max=12 if matched_weeks else 17
+        if year==2026 and through_week is not None:
+            nfl_max=min(nfl_max,through_week)
         nfl_year=[r for r in nfl if int(r['season'])==year and r['game_type']=='REG' and int(r['week'])<=nfl_max]
         if year==2026:
             complete_weeks=[w for w in range(1,nfl_max+1) if any(int(r['week'])==w for r in nfl_year) and all(r['home_score'] and r['away_score'] for r in nfl_year if int(r['week'])==w)]
+            if through_week is not None and complete_weeks!=list(range(1,through_week+1)):
+                raise ValueError(f'Incomplete NFL coverage through Week {through_week}: {complete_weeks}')
             nfl_max=max(complete_weeks);adl_max=min(adl_max,nfl_max)
         franchises={r['id']:r['name'] for r in records(league['franchises']['franchise'])}
         seen={}
@@ -197,8 +226,7 @@ def build(matched_weeks=False):
             games.append({'season':year,'week':int(r['week']),'league':'NFL','team_a':home,'team_b':away,
                           'name_a':home,'name_b':away,'score_a':a,'score_b':b,'outcome':(a>b)-(a<b)})
         scopes.append({'season':year,'adl_max_week':adl_max,'nfl_max_week':nfl_max,'adl_regular_season_end':12,'mfl_reported_regular_season_end':int(league['lastRegularSeasonWeek']),'provisional':year==2026,'nfl_unscored_games_excluded':nfl_missing})
-    summaries=[];teams=[]
-    for year in range(2021,2027):
+    for year in years:
         for league in ['NFL','ADL']:
             s,t=season_summary(games,year,league);summaries.append(s);teams.extend(t)
         s,t=regular_season([t for t in teams if t['season']==year and t['league']=='ADL'],summaries[-1],scopes[year-2021]['adl_max_week'])
@@ -207,12 +235,18 @@ def build(matched_weeks=False):
         s['league']='NFL12'
         for row in t: row['league']='NFL12'
         summaries.append(s);teams.extend(t)
-    transitions=[];movements=[]
-    for end in range(2022,2027):
+    for end in (y for y in years if y>2021):
         for league in ['NFL12','ADL','NFL','ADL Reg Season']:
             a=[t for t in teams if t['season']==end-1 and t['league']==league];b=[t for t in teams if t['season']==end and t['league']==league]
             result,rows=mobility(a,b,league,end-1,end,end==2026)
+            if league=='ADL Reg Season': result['margin_beta']=None
             transitions.append(result);movements.extend(rows)
+    if through_week is not None:
+        report=dict(previous,seasons=summaries,teams=teams,transitions=transitions,movements=movements,scopes=scopes,
+                    captured_at_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
+        write_report(report,audit)
+        print('Refreshed 2026 parity through Week',through_week)
+        return
     pooled=[];recovery=[]
     for league in ['NFL12','ADL','NFL','ADL Reg Season']:
         rows=[r for r in movements if r['league']==league and not r['provisional']]
@@ -246,19 +280,18 @@ def build(matched_weeks=False):
     for p in pooled:
         p['twelve_week_beta']=nfl_check['beta'] if p['league']=='NFL' else p['beta']
         p['twelve_week_regression_to_mean']=1-p['twelve_week_beta']
-    for p in pooled+transitions:
+    for p in pooled:
         if p['league']=='ADL Reg Season': p['margin_beta']=None
     report={'seasons':summaries,'teams':teams,'transitions':transitions,'movements':movements,'pooled':pooled,'recovery':recovery,'scopes':scopes,'matched_weeks':matched_weeks,
             'captured_at_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()}
-    (OUT/'report.json').write_text(json.dumps(report,separators=(',',':')))
-    write_csv('season_metrics.csv',[{k:v for k,v in r.items() if k not in ['record_histogram','margin_histogram','percentile_gap_histogram']} for r in summaries])
-    write_csv('team_records.csv',teams);write_csv('yearly_mobility.csv',[{k:v for k,v in r.items() if k!='transition_matrix'} for r in transitions])
-    write_csv('team_movement.csv',movements);write_csv('pooled_mobility.csv',pooled);write_csv('coverage.csv',audit)
-    write_csv('recovery_speed.csv',recovery)
+    write_report(report,audit)
     print('Built parity:',len(games),'head-to-head games;',len(teams),'team-seasons;',len(movements),'team-year transitions.')
     print('Completed-season persistence / bounce-back:',[(r['league'],round(r['beta'],3),round(r['bottom_to_winning'],3)) for r in pooled])
 
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser();parser.add_argument('--matched-weeks',action='store_true')
-    build(parser.parse_args().matched_weeks)
+    parser.add_argument('--through-week',type=int,choices=range(1,18),
+                        help='Refresh 2026 through this week and reuse completed-season aggregates.')
+    args=parser.parse_args()
+    build(args.matched_weeks,args.through_week)

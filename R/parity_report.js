@@ -76,7 +76,7 @@
     const selected=latest,scope=data.scopes.find(r=>r.season===latest),label=ytd?`${latest} season-to-date`:`${minimum}–${maximum} pooled`;
     const [b,a,n,rs]=leagues.map(league=>ytd?data.seasons.find(r=>r.season===latest&&r.league===league):pooledSeason(league));
     $('context').textContent=`Regular-season comparisons · ${label}`;
-    $('partial').hidden=!ytd;$('partial').textContent='2026 is provisional and stays separate from completed-season pools.';
+    $('partial').hidden=!ytd;$('partial').textContent=`${latest} is provisional and stays separate from completed-season pools. ADL through Week ${scope.adl_max_week} · NFL through Week ${scope.nfl_max_week}.`;
     $('sample').textContent=`${ytd?32:32*(maximum-minimum+1)} team-seasons per league · NFL weeks 1–12: ${b.games} games · ADL H2H: ${a.games} games · NFL weeks 1–17: ${n.games} games. Team-seasons weighted equally; performance gaps pool games.`;
     const mainWithin=['win_pct_sd','middle_band_share','mean_percentile_gap','percentile_close_share','percentile_lopsided_share'];
     $('metrics').innerHTML=metricRows(within.filter(r=>mainWithin.includes(r[0])),b,n,a,rs);
@@ -114,7 +114,7 @@
   $('minimum').addEventListener('change',()=>{minimum=Number($('minimum').value);if(minimum>maximum){maximum=minimum;$('maximum').value=maximum;}render();});
   $('maximum').addEventListener('change',()=>{maximum=Number($('maximum').value);if(maximum<minimum){minimum=maximum;$('minimum').value=minimum;}render();});
   $('completed').addEventListener('click',()=>{ytd=false;render();});$('ytd').addEventListener('click',()=>{ytd=true;render();});
-  $('method-scope').textContent=data.matched_weeks?'Both leagues use regular-season weeks 1–12 in completed seasons, and completed weeks only in 2026.':'Completed seasons use ADL regular-season weeks 1–12 and NFL regular-season weeks 1–17, excluding NFL week 18. The 2026 season stops at the latest fully completed NFL week.';
+  $('method-scope').textContent=data.matched_weeks?'Both leagues use regular-season weeks 1–12 in completed seasons, and completed weeks only in 2026.':'Completed seasons use ADL regular-season weeks 1–12 and NFL regular-season weeks 1–17. The 2026 YTD view shows its coverage cutoff above.';
   $('provenance').textContent='Frozen comparison captured '+data.captured_at_utc+'.';
   function selectTab(){const tab=location.hash.startsWith('#parity')?'parity-report':location.hash.startsWith('#formations')?'formations-report':'roster-composition';for(const id of ['roster-composition','formations-report','parity-report']){const e=document.getElementById(id);if(e)e.hidden=id!==tab;}document.querySelectorAll('[aria-label="NFL Realism Report tabs"] a').forEach(a=>{if(a.hash==='#'+tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});}
   window.addEventListener('hashchange',selectTab);selectTab();render();
