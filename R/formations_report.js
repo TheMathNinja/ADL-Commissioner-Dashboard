@@ -80,7 +80,7 @@
     sortableHeaders($(id).closest('table').tHead, {1: 'NFL', 2: 'ADL', 3: 'Gap'});
   }
   const franchiseHead = $('franchise-head');
-  franchiseHead.innerHTML = '<tr><th scope="col">Franchise</th><th scope="col">OFF / DEF lineups</th>' +
+  franchiseHead.innerHTML = '<tr><th scope="col">Franchise</th><th scope="col">OFF / DEF<br>lineups</th>' +
     franchisePositions.map(p => `<th scope="col">${p}</th>`).join('') + '</tr>';
   sortableHeaders(franchiseHead, Object.fromEntries(franchisePositions.map((p, i) => [i + 2, p])));
 
@@ -141,8 +141,22 @@
       const o = summarize(selected, 'ADL', 'OFF', team), d = summarize(selected, 'ADL', 'DEF', team);
       return {team, games: `${o.games} / ${d.games}`, values: [null, null, ...o.mean, ...extended(d.mean)]};
     });
+    const summary = franchisePositions.map((_, i) => {
+      const values = franchiseRows.map(row => row.values[i + 2]).filter(Number.isFinite).sort((a, b) => a - b);
+      if (!values.length) return {};
+      const middle = (values.length - 1) / 2;
+      return {
+        Min: values[0],
+        Median: (values[Math.floor(middle)] + values[Math.ceil(middle)]) / 2,
+        Mean: values.reduce((sum, value) => sum + value, 0) / values.length,
+        Max: values[values.length - 1],
+      };
+    });
     $('franchises').innerHTML = sortRows(franchiseHead, franchiseRows).map(({team, games, values}) =>
       `<tr><th scope="row">${escape(team)}</th><td>${games}</td>${values.slice(2).map(v=>`<td>${fmt(v)}</td>`).join('')}</tr>`
+    ).join('');
+    $('franchise-summary').innerHTML = ['Min','Median','Mean','Max'].map(label =>
+      `<tr class="formations-total"><th scope="row">${label}</th><td></td>${summary.map(stats => `<td>${fmt(stats[label])}</td>`).join('')}</tr>`
     ).join('');
     const coverage=data.coverage.filter(r=>r.season===selected&&inWindow(r));
     const ties=coverage.filter(r=>r.league==='NFL'&&r.boundary_tie).length;
