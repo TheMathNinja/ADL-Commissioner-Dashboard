@@ -8,6 +8,10 @@
 .formations-sort:focus-visible{outline:2px solid #174ea6;outline-offset:2px}
 .formations-sort-indicator{min-width:1ch;text-align:center}
 .formations-trend-gap{display:block;margin-top:2px;color:var(--muted);font-size:.85em}
+.formations-average-error{position:relative;display:inline-block;cursor:help}
+.formations-average-error small{display:block;color:var(--muted);font-size:.8em}
+.formations-error-tooltip{position:absolute;z-index:2;right:0;bottom:100%;width:190px;padding:8px 10px;border-radius:6px;background:#172b4d;color:#fff;visibility:hidden;text-align:left;white-space:normal;font-size:12px;font-weight:400}
+.formations-average-error:hover .formations-error-tooltip,.formations-average-error:focus .formations-error-tooltip{visibility:visible}
 </style>
 <section id="formations-report" hidden>
 <h2>Formations Report</h2>

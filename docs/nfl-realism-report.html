@@ -516,6 +516,10 @@ ADL Mispl. = IR (I), Holdout (H), or Suspended (S) players held on Active Roster
 .formations-sort:focus-visible{outline:2px solid #174ea6;outline-offset:2px}
 .formations-sort-indicator{min-width:1ch;text-align:center}
 .formations-trend-gap{display:block;margin-top:2px;color:var(--muted);font-size:.85em}
+.formations-average-error{position:relative;display:inline-block;cursor:help}
+.formations-average-error small{display:block;color:var(--muted);font-size:.8em}
+.formations-error-tooltip{position:absolute;z-index:2;right:0;bottom:100%;width:190px;padding:8px 10px;border-radius:6px;background:#172b4d;color:#fff;visibility:hidden;text-align:left;white-space:normal;font-size:12px;font-weight:400}
+.formations-average-error:hover .formations-error-tooltip,.formations-average-error:focus .formations-error-tooltip{visibility:visible}
 </style>
 <section id="formations-report" hidden>
 <h2>Formations Report</h2>
@@ -649,7 +653,18 @@ ADL Mispl. = IR (I), Holdout (H), or Suspended (S) players held on Active Roster
     const excluded=data.coverage.filter(r=>r.season===selected&&r.league==='ADL'&&r.side===side&&inWindow(r)&&!r.included).length;
     $(id+'-sample').textContent=`NFL: ${n.games} team-games · ADL: ${a.games} complete lineups · ${excluded} incomplete or missing`;
     const nm=side==='DEF'?extended(n.mean):n.mean, am=side==='DEF'?extended(a.mean):a.mean;
-    $(id+'-means').innerHTML=displayOrder(side).map((p,i)=>`<tr><th scope="row">${p}</th><td>${fmt(nm[i])}</td><td>${fmt(am[i])}</td><td>${diff(am[i],nm[i])}</td></tr>`).join('')+`<tr class="formations-total"><th scope="row">Total</th><td>${fmt(n.mean.some(v=>v==null)?null:n.mean.reduce((s,v)=>s+v,0))}</td><td>${fmt(a.mean.some(v=>v==null)?null:a.mean.reduce((s,v)=>s+v,0))}</td><td></td></tr>`;
+    const nflTotal = n.mean.every(Number.isFinite) ? n.mean.reduce((sum, value) => sum + value, 0) : null;
+    const adlTotal = a.mean.every(Number.isFinite) ? a.mean.reduce((sum, value) => sum + value, 0) : null;
+    // Use the base positions to avoid counting the same starters again in DL and DB.
+    const error = nflTotal == null || adlTotal == null
+      ? null
+      : n.mean.reduce((sum, value, i) => sum + Math.abs(a.mean[i] - value), 0) / n.mean.length;
+    const tooltipId = `formations-${id}-average-error`;
+    $(id+'-means').innerHTML = displayOrder(side).map((p,i) =>
+      `<tr><th scope="row">${p}</th><td>${fmt(nm[i])}</td><td>${fmt(am[i])}</td><td>${diff(am[i],nm[i])}</td></tr>`
+    ).join('') + `<tr class="formations-total"><th scope="row">Total</th><td>${fmt(nflTotal)}</td><td>${fmt(adlTotal)}</td>
+      <td><span class="formations-average-error" tabindex="0" aria-describedby="${tooltipId}">${fmt(error)}<small>Avg. abs. error</small>
+      <span class="formations-error-tooltip" id="${tooltipId}" role="tooltip">Average absolute error is the mean size of the ADL–NFL starter gaps across ${order(side).join(', ')}.</span></span></td></tr>`;
     renderFrequency(id+'-frequency', n.frequencies, a.frequencies, n.teams, a.teams);
   }
   function renderDefenseGroups() {
