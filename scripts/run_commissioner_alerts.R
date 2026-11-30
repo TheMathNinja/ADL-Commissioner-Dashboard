@@ -154,6 +154,7 @@ if (include_inseason && exists("evaluate_lineup_submission_warnings", mode = "fu
   }
 }
 lineup_review_digest <- tibble::tibble()
+lineup_delivery <- NULL
 if (mode %in% c("check", "inseason") && exists("build_inseason_inactivity_alerts", mode = "function")) {
   message("Checking confirmed inactivity and completed lineup submission evidence.")
   inactivity_alerts <- build_inseason_inactivity_alerts(season = season, force_live = force_live, run_time = checked_at)
@@ -189,6 +190,18 @@ message("Wrote ", nrow(alerts), " commissioner alert row(s).")
 message(alerts_path)
 
 if (send_email) {
+  lineup_delivery_error <- NULL
+  if (nrow(lineup_review_digest)) {
+    source("R/final_lineup_delivery.R")
+    lineup_delivery <- tryCatch(prepare_lineup_delivery(lineup_review_digest, season), error = identity)
+    if (inherits(lineup_delivery, "error")) {
+      lineup_delivery_error <- lineup_delivery
+      lineup_delivery <- NULL
+      lineup_review_digest <- lineup_review_digest[0, ]
+    } else {
+      lineup_review_digest <- lineup_delivery$rows
+    }
+  }
   email_alerts <- if (nrow(lineup_review_digest)) {
     bind_rows(mutate(alerts, week = as.character(.data$week)), lineup_review_digest)
   } else alerts
@@ -197,11 +210,13 @@ if (send_email) {
     season = season,
     week = if (is.na(week)) NULL else week,
     send_empty = send_empty,
-    run_time = checked_at
+    run_time = checked_at,
+    final_review_delivery = lineup_delivery
   )
   message("Email status: ", email_status$reason[[1]])
   message("Outbox: ", email_status$outbox_path[[1]])
   if (!isTRUE(email_status$sent[[1]]) && !identical(email_status$reason[[1]], "no_alerts")) {
     stop("Commissioner alert email was requested but not sent: ", email_status$reason[[1]], call. = FALSE)
   }
+  if (!is.null(lineup_delivery_error)) stop(lineup_delivery_error)
 }

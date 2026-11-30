@@ -284,8 +284,10 @@ derive_udfa_price <- function(rosters, season = get_current_season()) {
 }
 
 commissioner_only_alert_types <- function() {
-  c("MFL Salary Data Error", "Salary Adjustments", "Final Lineup Review")
+  c("MFL Salary Data Error", "Salary Adjustments", final_lineup_digest_types())
 }
+
+final_lineup_digest_types <- function() c("Final Lineup Review", "Final Lineup Review Correction")
 
 is_commissioner_only_alert <- function(alerts) {
   alert_tbl <- tibble::as_tibble(alerts)
@@ -3218,7 +3220,7 @@ render_commissioner_alert_email <- function(
   group_order <- vapply(groups, function(rows) min(rows$alert_sort_order, na.rm = TRUE), numeric(1))
   groups <- groups[order(group_order, names(group_order))]
 
-  ordinary_count <- sum(alerts$alert_type != "Final Lineup Review", na.rm = TRUE)
+  ordinary_count <- sum(!alerts$alert_type %in% final_lineup_digest_types(), na.rm = TRUE)
   lines <- c(title, "", clean_run_block, compliance_line,
              if (ordinary_count) commissioner_alert_count_label(ordinary_count), "")
   if (isTRUE(gm_emails_sent)) {
@@ -3228,7 +3230,7 @@ render_commissioner_alert_email <- function(
     rows <- groups[[alert_type]] |>
       arrange(.data$franchise_sort_order, .data$alert_sort_order, .data$rule)
     lines <- c(lines, paste0("**", alert_type, "**"), strrep("-", nchar(alert_type)))
-    if (identical(alert_type, "Final Lineup Review")) {
+    if (alert_type %in% final_lineup_digest_types()) {
       lines <- c(lines, render_final_lineup_review_lines(rows))
       next
     }
@@ -3528,9 +3530,18 @@ send_commissioner_alert_email <- function(
   digest_title = NULL,
   gm_title_prefix = NULL,
   compliant_teams = NULL,
-  run_time = Sys.time()
+  run_time = Sys.time(),
+  final_review_delivery = NULL
 ) {
   alerts <- filter_lineup_email_days(alerts, run_time)
+  send_digest <- function(subject, body, to) {
+    if (is.null(final_review_delivery) || !nrow(final_review_delivery$rows)) {
+      return(send_alert_mail(subject, body, to))
+    }
+    status <- send_alert_mail(subject, body, to, delivery_key = final_review_delivery$key)
+    if (isTRUE(status$sent)) final_review_delivery$save()
+    status
+  }
   lineup_types <- c(roster_readiness_type, "Illegal Lineup", "Illegal Lineup Warning")
   lineup_warnings <- alerts[alerts$alert_type %in% lineup_types, , drop = FALSE]
   recipient_directory <- NULL
@@ -3556,11 +3567,11 @@ send_commissioner_alert_email <- function(
   checked_date <- as.Date(run_time, tz = "America/New_York")
   date_label <- commissioner_alert_date_label(checked_date)
   write_digest_outbox <- function(body, gm_emails_sent = FALSE) {
-    if (any(alerts$alert_type == "Final Lineup Review", na.rm = TRUE)) {
+    if (any(alerts$alert_type %in% final_lineup_digest_types())) {
       # The workflow uploads normal outboxes as artifacts. Keep the review in
       # the email sent to commissioners and out of the uploaded outbox.
       body <- render_commissioner_alert_email(
-        filter(alerts, .data$alert_type != "Final Lineup Review"), season = season,
+        filter(alerts, !.data$alert_type %in% final_lineup_digest_types()), season = season,
         week = week, checked_date = checked_date, gm_emails_sent = gm_emails_sent,
         title = digest_title, compliant_teams = compliant_teams
       )
@@ -3599,7 +3610,7 @@ send_commissioner_alert_email <- function(
   if (!nrow(alerts)) {
     body <- render_commissioner_alert_email(alerts, season = season, week = week, checked_date = checked_date, title = digest_title, compliant_teams = compliant_teams)
     outbox_path <- write_commissioner_alert_outbox(body, season = season, week = week, name = "email_outbox_digest")
-    digest_status <- send_alert_mail(subject = subject, body = body, to = recipients$email)
+    digest_status <- send_digest(subject = subject, body = body, to = recipients$email)
     return(tibble(
       sent = isTRUE(digest_status$sent),
       reason = digest_status$reason,
@@ -3612,7 +3623,7 @@ send_commissioner_alert_email <- function(
   if (!length(offender_franchises)) {
     body <- render_commissioner_alert_email(alerts, season = season, week = week, checked_date = checked_date, title = digest_title, compliant_teams = compliant_teams)
     outbox_path <- write_digest_outbox(body)
-    digest_status <- send_alert_mail(subject = subject, body = body, to = recipients$email)
+    digest_status <- send_digest(subject = subject, body = body, to = recipients$email)
     return(tibble(
       sent = isTRUE(digest_status$sent),
       reason = digest_status$reason,
@@ -3720,7 +3731,7 @@ send_commissioner_alert_email <- function(
     compliant_teams = compliant_teams
   )
   outbox_path <- write_digest_outbox(body, gm_emails_sent)
-  digest_status <- send_alert_mail(subject = subject, body = body, to = recipients$email)
+  digest_status <- send_digest(subject = subject, body = body, to = recipients$email)
   if (!isTRUE(digest_status$sent)) {
     return(tibble(
       sent = FALSE,

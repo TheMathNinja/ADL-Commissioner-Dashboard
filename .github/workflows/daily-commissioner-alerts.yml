@@ -108,9 +108,12 @@ jobs:
           Rscript tests/test_commissioner_recipient_directory.R
           Rscript tests/test_lineup_email_grouping.R
           Rscript tests/test_final_lineup_confirmation.R
+          Rscript tests/test_final_lineup_delivery.R
           Rscript tests/test_emergency_adds.R
 
       - name: Run commissioner alerts
+        env:
+          ADL_FINAL_REVIEW_RECORD_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
         run: |
           CUTDOWN_ID="${{ inputs.cutdown_id }}"
           SEND_EMAIL="${{ inputs.send_email }}"

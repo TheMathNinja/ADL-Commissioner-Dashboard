@@ -1,0 +1,77 @@
+# Compare the findings, not their prose or the timestamps of supporting evidence.
+lineup_delivery_findings <- function(rows) {
+  if (!nrow(rows)) return(data.frame(key = character(), ruling = character()))
+  observed <- trimws(rows$observed)
+  low_snap <- rows$review_outcome == "Low snap share"
+  subject <- sub(" (started |was marked ).*$", "", observed)
+  subject[low_snap] <- sub(":.*$", "", observed[low_snap])
+  alternative <- ifelse(is.na(rows$details), "", rows$details)
+  alternative <- ifelse(grepl("Available Player Suggestion: ", alternative, fixed = TRUE),
+    sub("[:(].*$", "", sub("^.*Available Player Suggestion: ", "", alternative)), "")
+  ruling <- ifelse(low_snap, paste(rows$review_outcome, trimws(alternative), sep = "|"), rows$review_outcome)
+  key <- paste(rows$conference, rows$franchise, subject, sep = "|")
+  result <- data.frame(key = tolower(key), ruling = ruling)
+  if (anyDuplicated(result$key)) stop("Ambiguous final lineup findings; cannot compare delivery records.")
+  result
+}
+
+lineup_delivery_changes <- function(current, delivered = NULL) {
+  if (is.null(delivered)) return(list(initial = TRUE, changed = seq_len(nrow(current)), removed = integer()))
+  previous <- match(current$key, delivered$key)
+  list(initial = FALSE,
+    changed = which(is.na(previous) | current$ruling != delivered$ruling[previous]),
+    removed = which(!delivered$key %in% current$key))
+}
+
+lineup_delivery_record <- function(season, week) {
+  stopifnot(length(season) == 1L, length(week) == 1L, season %in% 2026:2100, week %in% 1:18)
+  token <- Sys.getenv("ADL_FINAL_REVIEW_RECORD_TOKEN")
+  if (!nzchar(token)) stop("Private final lineup delivery record token is missing.", call. = FALSE)
+  api <- "https://api.github.com/repos/TheMathNinja/Chicago-Bears-Lineup-Guardian"
+  auth <- httr::add_headers(Authorization = paste("Bearer", token), Accept = "application/vnd.github+json")
+  visibility <- httr::GET(api, auth, httr::timeout(20))
+  if (httr::status_code(visibility) != 200L ||
+      !isTRUE(httr::content(visibility, as = "parsed")$private)) {
+    stop("Could not verify private final lineup delivery storage.", call. = FALSE)
+  }
+  url <- paste0(api, "/contents/data/adl_final_lineup_delivery/", season, "-", week, ".json")
+  response <- httr::GET(paste0(url, "?ref=main"), auth, httr::timeout(20))
+  status <- httr::status_code(response)
+  if (!status %in% c(200L, 404L)) stop("Private final lineup delivery record unavailable.", call. = FALSE)
+  record <- if (status == 200L) httr::content(response, as = "parsed") else NULL
+  findings <- if (!is.null(record)) jsonlite::fromJSON(rawToChar(jsonlite::base64_dec(record$content)))
+  if (!is.null(findings) && (!is.data.frame(findings) ||
+      !identical(names(findings), c("key", "ruling")) || anyNA(findings) || anyDuplicated(findings$key))) {
+    stop("Invalid private final lineup delivery record.", call. = FALSE)
+  }
+  if (is.null(record) && season == 2026L && week == 11L) {
+    stop("Verified Week 11 delivery baseline is missing; refusing to resend.", call. = FALSE)
+  }
+  list(findings = findings, save = function(current) {
+    payload <- list(message = "Record delivered ADL final lineup findings", branch = "main",
+      content = jsonlite::base64_enc(charToRaw(jsonlite::toJSON(current))))
+    if (!is.null(record)) payload$sha <- record$sha
+    response <- httr::PUT(url, auth, body = payload, encode = "json", httr::timeout(20))
+    if (!httr::status_code(response) %in% c(200L, 201L)) {
+      stop("Could not confirm the private final lineup delivery record update.", call. = FALSE)
+    }
+  })
+}
+
+prepare_lineup_delivery <- function(rows, season, read_record = lineup_delivery_record) {
+  week <- unique(as.integer(rows$week))
+  record <- read_record(season, week)
+  # Coverage notices aren't dispositions. Incomplete evidence must not retract findings.
+  rows <- rows[rows$review_outcome != "Snap coverage" & !is.na(rows$franchise), , drop = FALSE]
+  current <- lineup_delivery_findings(rows)
+  changes <- lineup_delivery_changes(current, record$findings)
+  selected <- rows[changes$changed, , drop = FALSE]
+  if (nrow(selected) && !changes$initial) selected$alert_type <- "Final Lineup Review Correction"
+  # Preserve past rulings when the current evidence doesn't establish a replacement ruling.
+  retained <- if (!is.null(record$findings)) record$findings[changes$removed, , drop = FALSE]
+  merged <- rbind(current, retained)
+  merged <- merged[order(merged$key), , drop = FALSE]
+  list(rows = selected, save = function() record$save(merged),
+    key = paste("adl-final-review", season, week,
+      digest::digest(list(record$findings, merged), algo = "sha256"), sep = ":"))
+}
