@@ -1091,6 +1091,49 @@ def deployed_pages_replacement(repo, run, later, completed):
         return False
 
 
+FAFL_REBUILD_REPLACEMENT_GRACE = timedelta(minutes=45)
+
+
+def fafl_unstarted_rebuild(repo, run, job_list):
+    return (repo == fafl_repair.REPO and not job_list and run.get('status') == 'completed'
+            and run.get('conclusion') == 'cancelled' and run.get('path') == fafl_repair.PATH
+            and run.get('event') == 'push' and run.get('head_branch') == 'main'
+            and fafl_repair.sha(run.get('head_sha')))
+
+
+def fafl_cancelled_rebuild_replacement(repo, run, history):
+    for candidate in history:
+        if (candidate.get('id') == run['id'] or candidate.get('path') != fafl_repair.PATH
+                or candidate.get('event') != 'push' or candidate.get('head_branch') != 'main'
+                or candidate.get('conclusion') != 'success' or candidate.get('status') != 'completed'
+                or candidate.get('created_at', '') <= run['created_at']):
+            continue
+        try:
+            if not fafl_repair.descends(repo, run['head_sha'], candidate.get('head_sha'), api):
+                continue
+            for job in jobs(repo, candidate):
+                passed = {step.get('name'): step for step in job.get('steps', [])
+                          if step.get('conclusion') == 'success'}
+                if (job.get('name') != 'rebuild' or job.get('conclusion') != 'success'
+                        or not fafl_repair.STEPS <= passed.keys()):
+                    continue
+                saved = passed['Save generated module'].get('completed_at')
+                if not saved:
+                    continue
+                for deployment in history:
+                    if (not native_pages_run(deployment) or deployment.get('status') != 'completed'
+                            or deployment.get('conclusion') != 'success'
+                            or deployment.get('created_at', '') < saved
+                            or not fafl_repair.descends(repo, candidate['head_sha'],
+                                                       deployment.get('head_sha'), api)):
+                        continue
+                    if any(pages_deploy_succeeded(item) for item in jobs(repo, deployment)):
+                        return deployment
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # Unknown evidence is not proof of recovery.
+    return None
+
+
 def queued_fafl_rebuild_recovered(repo, run, later, original, completed):
     """A queued, serialized rebuild can start after the failed writer exits."""
     path = '.github/workflows/rebuild_bonus_games.yml'
@@ -1836,7 +1879,16 @@ def main():
                             continue
                     if key in state['checked']:
                         continue
-                recovery = None if rebuild or assessor_wait else verified_recovery(repo, run, job_list, history)
+                fafl_wait = None
+                if fafl_unstarted_rebuild(repo, run, job_list):
+                    deployed = fafl_cancelled_rebuild_replacement(repo, run, history)
+                    if deployed:
+                        state['checked'][key] = 'verified replacement FAFL rebuild and Pages deploy: ' + deployed['html_url']
+                        continue
+                    if datetime.now(timezone.utc) < gameday_time(run['updated_at']) + FAFL_REBUILD_REPLACEMENT_GRACE:
+                        continue
+                    fafl_wait = 'retry_deadline'
+                recovery = None if rebuild or assessor_wait or fafl_wait else verified_recovery(repo, run, job_list, history)
                 if recovery:
                     remember_recovery(state, repo, run, recovery, failures(run, job_list), job_list)
                     state['checked'][key] = 'resolved before notification; verified recovery: ' + recovery['html_url']
@@ -1956,7 +2008,7 @@ def main():
                     failed = available
                     if not failed:
                         continue  # Not delivered or acknowledged; keep the safety net visible.
-                repair = (assessor_wait or gm_wait or (live_repair[0] if live_repair else
+                repair = (assessor_wait or fafl_wait or gm_wait or (live_repair[0] if live_repair else
                           repair_disposition(repo, run, history, datetime.now(timezone.utc))))
                 if rebuild and args.deadlines and failed == rebuild_steps:
                     try:
