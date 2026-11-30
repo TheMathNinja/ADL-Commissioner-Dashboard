@@ -10,13 +10,80 @@
   const fmt = n => n == null ? '—' : n.toFixed(2);
   const percent = n => (100*n).toFixed(1)+'%';
   const bar=v=>`<span class="formations-frequency-value"><span class="formations-bar"><i style="width:${Math.min(100,v*100)}%"></i></span><span class="formations-frequency-percent">${percent(v)}</span></span>`;
-  const signed = (n,digits=2) => (n>0?'+':'')+n.toFixed(digits);
-  const diff = (a,b,digits=2,suffix='') => a==null||b==null?'—':`<span class="${a>b?'formations-positive':a<b?'formations-negative':''}">${signed(a-b,digits)}${suffix}</span>`;
+  function diff(a, b, digits=2, suffix='') {
+    if (a == null || b == null) return '—';
+    const rounded = Number((a - b).toFixed(digits));
+    const color = rounded > 0 ? 'formations-positive' : rounded < 0 ? 'formations-negative' : '';
+    return `<span class="${color}">${rounded > 0 ? '+' : ''}${rounded.toFixed(digits)}${suffix}</span>`;
+  }
   const order = side => data.positions[side];
   const counts = row => row.counts;
   const extended = mean => [...mean, mean[0]==null?null:mean[0]+mean[1], mean[3]==null?null:mean[3]+mean[4]];
   const displayOrder = side => side==='DEF'?[...order(side),'DL','DB']:order(side);
   const inWindow = row => true;
+  const franchisePositions = [...order('OFF'), ...displayOrder('DEF')];
+  const sortState = new Map();
+
+  function sortableHeaders(head, columns) {
+    for (const [column, label] of Object.entries(columns)) {
+      const header = head.rows[0].cells[column];
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'formations-sort';
+      button.textContent = label;
+      const indicator = document.createElement('span');
+      indicator.className = 'formations-sort-indicator';
+      indicator.setAttribute('aria-hidden', 'true');
+      indicator.textContent = '↕';
+      button.append(indicator);
+      header.replaceChildren(button);
+      button.addEventListener('click', () => {
+        const previous = sortState.get(head);
+        const direction = previous?.column === column ? -previous.direction : -1;
+        sortState.set(head, {column, direction});
+        const active = head.querySelector('[aria-sort]');
+        if (active) {
+          active.removeAttribute('aria-sort');
+          active.querySelector('.formations-sort-indicator').textContent = '↕';
+        }
+        header.setAttribute('aria-sort', direction === -1 ? 'descending' : 'ascending');
+        indicator.textContent = direction === -1 ? '↓' : '↑';
+        render();
+      });
+    }
+  }
+
+  function sortRows(head, rows) {
+    const state = sortState.get(head);
+    if (!state) return rows;
+    return rows.sort((left, right) => {
+      const a = left.values[state.column], b = right.values[state.column];
+      if (a == null) return b == null ? 0 : 1;
+      if (b == null) return -1;
+      return Math.abs(a - b) < 1e-12 ? 0 : state.direction * (a - b);
+    });
+  }
+
+  function renderFrequency(id, nfl, adl, hasNfl, hasAdl) {
+    const body = $(id);
+    const rows = [...new Set([...nfl.keys(), ...adl.keys()])].map(label => {
+      const nf = nfl.get(label) || 0, ad = adl.get(label) || 0;
+      return {label, nf, ad, values: [null, nf, ad, ad - nf]};
+    });
+    rows.sort((a, b) => Math.max(b.nf, b.ad) - Math.max(a.nf, a.ad));
+    body.innerHTML = sortRows(body.closest('table').tHead, rows).map(({label, nf, ad}) =>
+      `<tr><th scope="row">${label}</th><td>${bar(nf)}</td><td>${bar(ad)}</td><td>${diff(100*ad,100*nf,1,' pp')}</td></tr>`
+    ).join('') + `<tr class="formations-total"><th scope="row">Total</th><td>${hasNfl?'100.0%':'—'}</td><td>${hasAdl?'100.0%':'—'}</td><td></td></tr>`;
+  }
+
+  for (const id of ['off-frequency', 'def-frequency', 'def-groups-frequency']) {
+    sortableHeaders($(id).closest('table').tHead, {1: 'NFL', 2: 'ADL', 3: 'Gap'});
+  }
+  const franchiseHead = $('franchise-head');
+  franchiseHead.innerHTML = '<tr><th scope="col">Franchise</th><th scope="col">OFF / DEF lineups</th>' +
+    franchisePositions.map(p => `<th scope="col">${p}</th>`).join('') + '</tr>';
+  sortableHeaders(franchiseHead, Object.fromEntries(franchisePositions.map((p, i) => [i + 2, p])));
+
   function summarize(season,league,side,team) {
     const rows=data.observations.filter(r=>r.season===season&&r.league===league&&r.side===side&&inWindow(r)&&(!team||r.team===team));
     const teams=new Map();
@@ -34,8 +101,7 @@
     $(id+'-sample').textContent=`NFL: ${n.games} team-games · ADL: ${a.games} complete lineups · ${excluded} incomplete or missing`;
     const nm=side==='DEF'?extended(n.mean):n.mean, am=side==='DEF'?extended(a.mean):a.mean;
     $(id+'-means').innerHTML=displayOrder(side).map((p,i)=>`<tr><th scope="row">${p}</th><td>${fmt(nm[i])}</td><td>${fmt(am[i])}</td><td>${diff(am[i],nm[i])}</td></tr>`).join('')+`<tr class="formations-total"><th scope="row">Total</th><td>${fmt(n.mean.some(v=>v==null)?null:n.mean.reduce((s,v)=>s+v,0))}</td><td>${fmt(a.mean.some(v=>v==null)?null:a.mean.reduce((s,v)=>s+v,0))}</td><td></td></tr>`;
-    const keys=[...new Set([...n.frequencies.keys(),...a.frequencies.keys()])].sort((x,y)=>Math.max(n.frequencies.get(y)||0,a.frequencies.get(y)||0)-Math.max(n.frequencies.get(x)||0,a.frequencies.get(x)||0));
-    $(id+'-frequency').innerHTML=keys.map(k=>{const nf=n.frequencies.get(k)||0,ad=a.frequencies.get(k)||0;return `<tr><th scope="row">${k}</th><td>${bar(nf)}</td><td>${bar(ad)}</td><td>${diff(100*ad,100*nf,1,' pp')}</td></tr>`;}).join('')+`<tr class="formations-total"><th>Total</th><td>${n.teams?'100.0%':'—'}</td><td>${a.teams?'100.0%':'—'}</td><td></td></tr>`;
+    renderFrequency(id+'-frequency', n.frequencies, a.frequencies, n.teams, a.teams);
   }
   function renderDefenseGroups() {
     const groupFrequencies = league => {
@@ -44,8 +110,7 @@
       return groups;
     };
     const n=groupFrequencies('NFL'),a=groupFrequencies('ADL');
-    const keys=[...new Set([...n.keys(),...a.keys()])].sort((x,y)=>Math.max(n.get(y)||0,a.get(y)||0)-Math.max(n.get(x)||0,a.get(x)||0));
-    $('def-groups-frequency').innerHTML=keys.map(k=>{const nf=n.get(k)||0,ad=a.get(k)||0;return `<tr><th scope="row">${k}</th><td>${bar(nf)}</td><td>${bar(ad)}</td><td>${diff(100*ad,100*nf,1,' pp')}</td></tr>`;}).join('')+`<tr class="formations-total"><th>Total</th><td>100.0%</td><td>100.0%</td><td></td></tr>`;
+    renderFrequency('def-groups-frequency', n, a, n.size, a.size);
   }
   function render() {
     [...$('years').querySelectorAll('button')].forEach(b=>b.setAttribute('aria-selected',Number(b.dataset.season)===selected?'true':'false'));
@@ -53,17 +118,21 @@
     $('context').textContent=`League averages · ${selected}${selected===latest?' season-to-date':''} · weeks ${weeks[0]}–${weeks[weeks.length-1]}`;
     $('def-order').textContent='Order: '+order('DEF').join(' / ');
     renderSide('OFF');renderSide('DEF');renderDefenseGroups();
-    const positions=[...order('OFF'),...displayOrder('DEF')];
-    $('trend-head').innerHTML='<tr><th>Season</th><th>Weeks</th>'+positions.map(p=>`<th>${p}</th>`).join('')+'</tr>';
+    $('trend-head').innerHTML='<tr><th>Season</th><th>Weeks</th>'+franchisePositions.map(p=>`<th>${p}</th>`).join('')+'</tr>';
     $('trends').innerHTML=seasons.map(year=>{
       const nf=[...summarize(year,'NFL','OFF').mean,...extended(summarize(year,'NFL','DEF').mean)],ad=[...summarize(year,'ADL','OFF').mean,...extended(summarize(year,'ADL','DEF').mean)];
       const w=[...new Set(data.observations.filter(r=>r.season===year&&inWindow(r)).map(r=>r.week))].sort((a,b)=>a-b);
-      return `<tr class="${year===selected?'current':''}"><th scope="row">${year}${year===latest?' YTD':''}</th><td>${w[0]}–${w[w.length-1]}</td>${nf.map((v,i)=>`<td>${fmt(v)} / ${fmt(ad[i])}</td>`).join('')}</tr>`;
+      return `<tr class="${year===selected?'current':''}"><th scope="row">${year}${year===latest?' YTD':''}</th><td>${w[0]}–${w[w.length-1]}</td>${nf.map((v,i)=>`<td>${fmt(v)} / ${fmt(ad[i])}<span class="formations-trend-gap">${v==null||ad[i]==null?'—':`(${diff(ad[i],v)})`}</span></td>`).join('')}</tr>`;
     }).join('');
-    $('trend-note').textContent=`Historical seasons use weeks 1–17; ${latest} uses available weeks ${latestWeeks[0]}–${latestWeeks[latestWeeks.length-1]}. Each cell is NFL / ADL.`;
+    $('trend-note').textContent=`Historical seasons use weeks 1–17. ${latest} covers weeks ${latestWeeks[0]}–${latestWeeks[latestWeeks.length-1]}.`;
     const franchises=[...new Set(data.coverage.filter(r=>r.season===selected&&r.league==='ADL').map(r=>r.team))].sort();
-    $('franchise-head').innerHTML='<tr><th>Franchise</th><th>OFF / DEF lineups</th>'+positions.map(p=>`<th>${p}</th>`).join('')+'</tr>';
-    $('franchises').innerHTML=franchises.map(team=>{const o=summarize(selected,'ADL','OFF',team),d=summarize(selected,'ADL','DEF',team);return `<tr><th scope="row">${escape(team)}</th><td>${o.games} / ${d.games}</td>${[...o.mean,...extended(d.mean)].map(v=>`<td>${fmt(v)}</td>`).join('')}</tr>`;}).join('');
+    const franchiseRows = franchises.map(team => {
+      const o = summarize(selected, 'ADL', 'OFF', team), d = summarize(selected, 'ADL', 'DEF', team);
+      return {team, games: `${o.games} / ${d.games}`, values: [null, null, ...o.mean, ...extended(d.mean)]};
+    });
+    $('franchises').innerHTML = sortRows(franchiseHead, franchiseRows).map(({team, games, values}) =>
+      `<tr><th scope="row">${escape(team)}</th><td>${games}</td>${values.slice(2).map(v=>`<td>${fmt(v)}</td>`).join('')}</tr>`
+    ).join('');
     const coverage=data.coverage.filter(r=>r.season===selected&&inWindow(r));
     const ties=coverage.filter(r=>r.league==='NFL'&&r.boundary_tie).length;
     $('coverage').textContent=`${selected}: ${coverage.filter(r=>r.league==='NFL').length} NFL team-game sides, with ${ties} tied cutoffs. ADL: ${coverage.filter(r=>r.league==='ADL'&&r.included).length} complete team-week sides; ${coverage.filter(r=>r.league==='ADL'&&!r.included).length} incomplete or missing sides excluded. A side means offense or defense, checked separately.`;

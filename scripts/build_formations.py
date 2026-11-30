@@ -1,7 +1,9 @@
 """Frozen NFL snap-leader / ADL submitted-lineup aggregates. Sources stay local."""
-import collections, csv, gzip, itertools, json, math
+import argparse
+import collections, csv, datetime, gzip, itertools, json, math
 from fractions import Fraction
 from pathlib import Path
+from nfl_teams import MFL_TEAMS, mfl_team
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'data/formations'
@@ -59,7 +61,7 @@ def write_csv(name,rows):
     with (OUT/name).open('w',newline='',encoding='utf-8') as f:
         writer=csv.DictWriter(f,fieldnames=list(rows[0]));writer.writeheader();writer.writerows(rows)
 
-def build():
+def build(through_week=None):
     ids=read_csv(SOURCE/'ff_playerids.csv')
     pfr_lookup=unique_index((norm(r.get('pfr_id')),r.get('mfl_id')) for r in ids)
     # Prior local PositionLimits ID matches supplement the shared crosswalk, never names alone.
@@ -68,10 +70,29 @@ def build():
         pairs=[(norm(r.get('pfr_id')),r.get('mfl_id')) for r in read_csv(legacy) if r.get('map_method')=='ffpid']
         pfr_lookup=unique_index(list(pfr_lookup.items())+pairs)
     observations=[]; coverage=[]; mapping_audit=[]
-    for year in range(2021,2027):
+    manifest=json.loads((OUT/'retrieval_manifest.json').read_text())
+    corrections=json.loads((ROOT/'config/formations_snap_corrections.json').read_text())
+    seasons=range(2021,2027)
+    if through_week is not None:
+        previous=json.loads((OUT/'report.json').read_text())
+        observations=[r for r in previous['observations'] if r['season']!=2026]
+        coverage=[r for r in previous['coverage'] if r['season']!=2026]
+        mapping_audit=[
+            {'season':int(r['season']),'week':int(r['week']),'side':r['side'],
+             'method':r['method'],'weight':float(r['starter_equivalents'])}
+            for r in read_csv(OUT/'position_coverage.csv') if r['season']!='2026'
+        ]
+        manifest['historical_captured_at_utc']=manifest.get('historical_captured_at_utc',manifest['captured_at_utc'])
+        manifest['captured_at_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat()
+        manifest['current_season_through_week']=through_week
+        seasons=[2026]
+    for year in seasons:
         nfl=read_csv(SOURCE/f'nfl_snaps_{year}.csv.gz')
-        nfl=[r for r in nfl if r['game_type']=='REG' and 1<=int(r['week'])<=17]
+        last_week=through_week if year==2026 and through_week is not None else 17
+        nfl=[r for r in nfl if r['game_type']=='REG' and 1<=int(r['week'])<=last_week]
         weeks=sorted({int(r['week']) for r in nfl})
+        if year==2026 and through_week is not None and weeks!=list(range(1,through_week+1)):
+            raise ValueError(f'Incomplete NFL week coverage: {weeks}')
         mfl=json.loads((SOURCE/f'{year}_players.json').read_text())['players']['player']
         positions={r['id']:r['position'] for r in mfl}
         # Supplemental stable PFR IDs from the saved annual GSIS/ADL maps.
@@ -94,8 +115,16 @@ def build():
             if pos not in sum(POSITIONS.values(),[]):raise ValueError(f'Unknown NFL position {year} {raw}')
             side='OFF' if pos in POSITIONS['OFF'] else 'DEF'
             snaps=int(float(row['offense_snaps' if side=='OFF' else 'defense_snaps']))
+            if side=='OFF':
+                correction=corrections.get(str(year),{}).get(row['game_id'],{}).get(row['pfr_player_id'])
+                if correction:
+                    if snaps not in (correction['source_offense_snaps'], correction['offense_snaps']):
+                        raise ValueError(f'Unexpected snap count for {pid} in {row["game_id"]}: {snaps}')
+                    snaps=correction['offense_snaps']
             if snaps<=0:continue
-            key=(int(row['week']),row['game_id'],row['team'],side)
+            team=mfl_team(row['team'],strict=True)
+            if team not in MFL_TEAMS: raise ValueError(f'Missing NFL club for {row["game_id"]}')
+            key=(int(row['week']),row['game_id'],team,side)
             grouped[key].append({'position':pos,'snaps':snaps,'id':pid,'method':method})
         for (week,game,team,side),players in grouped.items():
             if len({p['id'] for p in players})!=len(players):raise ValueError('Duplicate NFL player/game')
@@ -132,10 +161,16 @@ def build():
                     slots=sum(count.values()); complete=slots==LIMIT[side]
                     coverage.append({'season':year,'week':week,'league':'ADL','team':name,'side':side,'slots':slots,'included':complete,'boundary_tie':False})
                     if complete:observations.append({'season':year,'week':week,'league':'ADL','team':name,'side':side,'counts':[count[p] for p in order],'weight':1.0})
+    for row in itertools.chain(observations, coverage):
+        if row['league']=='NFL':
+            row['team']=mfl_team(row['team'],strict=True)
+            if row['team'] not in MFL_TEAMS: raise ValueError('Missing NFL club in aggregate')
     # Serialize aggregate formations only: no player IDs, scores, ownership or contracts.
     payload={'positions':POSITIONS,'observations':observations,'coverage':coverage,
-             'manifest':json.loads((OUT/'retrieval_manifest.json').read_text())}
+             'manifest':manifest}
     (OUT/'report.json').write_text(json.dumps(payload,separators=(',',':')))
+    if through_week is not None:
+        (OUT/'retrieval_manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     weekly=[{k:v for k,v in r.items() if k!='counts'}|{'formation':' / '.join(f'{n} {p}' for p,n in zip(POSITIONS[r['side']],r['counts']))} for r in observations]
     write_csv('weekly_formations.csv',weekly);write_csv('coverage.csv',coverage)
     summary_rows=[]; frequency_rows=[]
@@ -164,4 +199,8 @@ def build():
         c=[r for r in coverage if r['season']==year and r['league']=='ADL']
         print(year,'ADL complete:',sum(r['included'] for r in c),'/',len(c),'NFL cutoff ties:',sum(r['boundary_tie'] for r in coverage if r['season']==year and r['league']=='NFL'))
 
-if __name__=='__main__':build()
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--through-week',type=int,choices=range(1,18),
+                        help='Refresh 2026 through this inclusive week using local inputs and the frozen historical aggregates.')
+    build(parser.parse_args().through_week)

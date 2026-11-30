@@ -4,9 +4,11 @@ Compare NFL top 7 offensive entries after combining all QB snaps into one "All Q
 
 ## Scope and seasons
 
-2021–2025: regular-season weeks 1–17. 2026: weeks 1–4 in the source captured for this release. The report uses every available week within each season. The missing 2021 injury reports that affected Roster Composition do not affect submitted starters and snap counts, so 2021 is included here.
+2021–2025 cover regular-season weeks 1–17. The 2026 YTD release covers regular-season weeks 1–11. The missing 2021 injury reports that affected Roster Composition do not affect submitted starters and snap counts, so 2021 is included here.
 
 ## NFL selection and ties
+
+The [NFL Week 8 BAL–BUF gamebook](https://static.www.nfl.com/gamecenter/aaf70dac-4feb-11f1-abca-2c54536568a9.pdf) credits Joe Fagnano with 40 offensive snaps. The 2026 build applies that correction to the nflverse input when calculating BAL’s combined QB entry. The raw input is preserved.
 
 This extends the user's local `LeagueFeatures/PositionLimits/PositionLimits.R` and its top-N cutoff logic. For offense, sum the offensive snaps of all positive-snap players classified as QB in each team-game into one synthetic "All QB" entry. Rank that combined entry alongside eligible non-QBs and select the top seven. The QB entry contributes one player slot regardless of how many quarterbacks played; the next eligible non-QB fills the former substitute slot. QB position-method coverage is allocated in proportion to each contributing QB’s snaps. Defense still ranks all eligible positive-snap candidates for twelve slots. Side eligibility follows the ADL position; for example, ADL DT Scott Matlock is not included among offensive candidates even when PFR lists him as an NFL FB. This differs from three of the legacy 2024 offensive selections and keeps the seven offensive slots at ADL offensive positions. Players above the cutoff contribute one slot. Players tied at the cutoff split the remaining slots equally. For readable integer formation frequencies, enumerate all possible position-count allocations of the tied slots and weight each by its number of player combinations divided by the total combinations. This produces exactly the same mean position counts as fractional starter weights without arbitrarily selecting a player from a tie. One team-game can therefore contribute fractions to several formations.
 
@@ -24,6 +26,6 @@ Average games/weeks within each team, then average teams equally within each sea
 
 ## Rebuild
 
-From the repository root, run `python scripts/fetch_formations.py` to cache public sources, `python scripts/build_formations.py` to rebuild aggregates, then `Rscript scripts/build_nfl_realism.R` to render the full NFL Realism Report. Ordinary dashboard builds reuse the frozen `report.json`. Refresh requires removing only the specific cached source files to be refreshed; the cache is intentionally preserved by default. The current year and week coverage are derived from sources, not from future scheduled games.
+From the repository root, run `python scripts/fetch_formations.py` to cache public sources, `python scripts/build_formations.py` to rebuild aggregates, then `Rscript scripts/build_nfl_realism.R` to render the full NFL Realism Report. With the 2026 snaps, player and league exports, submitted lineups, and player crosswalk cached in `data/formations/source`, use `python scripts/build_formations.py --through-week 11` to refresh 2026 through Week 11 using the frozen historical seasons. Ordinary dashboard builds reuse the frozen `report.json`. Refresh requires removing only the specific cached source files to be refreshed; the cache is intentionally preserved by default.
 
 Sources: [nflreadr snap counts](https://nflreadr.nflverse.com/reference/load_snap_counts.html), [fantasy ID crosswalk](https://github.com/dynastyprocess/data), MFL `weeklyResults`, `players`, and `league` exports.
