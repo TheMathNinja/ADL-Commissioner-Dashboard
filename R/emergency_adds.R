@@ -129,11 +129,14 @@ assess_emergency_adds <- function(adds, posts, pool, rosters, kickoffs, season, 
     correct <- isTRUE(abs(current$prev_salary[[1]] - salary) < 0.0001) &&
       isTRUE(current$prev_years[[1]] == 1) && identical(toupper(trimws(current$contract[[1]])), paste(season, "UFA"))
     if (correct) next
+    current_salary <- current$prev_salary[[1]]
+    salary_label <- if (is.finite(current_salary)) sprintf("$%.2f", current_salary) else "blank"
     contracts[[length(contracts) + 1L]] <- tibble(
       alert_type = "Emergency Add Contract", severity = "warning", commissioner_only = TRUE,
       conference = add$conference, franchise = add$franchise, franchise_name = add$franchise_name,
-      rule = "Verify emergency-add contract in MFL",
-      observed = paste0(add$player_name, " | MFL contract: $", sprintf("%.2f", current$prev_salary[[1]]),
+      player_id = as.character(add$player_id),
+      rule = "Correct verified emergency-add contract in MFL before the next official cap snapshot",
+      observed = paste0(add$player_name, " | MFL contract: ", salary_label,
                         " / ", current$prev_years[[1]], " year / ", current$contract[[1]]),
       details = paste0("Emergency add declared ", format(relevant$declared_at[[1]], "%b %d, %Y %I:%M %p %Z"),
                        ". Required: Set the MFL contract to $", sprintf("%.2f", salary), " / 1 year / ", season,

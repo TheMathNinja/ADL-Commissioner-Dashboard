@@ -314,7 +314,8 @@ empty_adjustment_alert_rows <- function() {
   )
 }
 
-evaluate_salary_adjustment_alerts <- function(rosters, season = get_current_season(), checked_at = Sys.time()) {
+evaluate_salary_adjustment_alerts <- function(rosters, season = get_current_season(), checked_at = Sys.time(),
+                                              emergency_contracts = tibble()) {
   if (as.POSIXct(checked_at, tz = "America/New_York") < udfa_salary_check_start(season)) {
     return(empty_adjustment_alert_rows())
   }
@@ -322,7 +323,12 @@ evaluate_salary_adjustment_alerts <- function(rosters, season = get_current_seas
     mutate(prev_salary = suppressWarnings(as.numeric(.data$prev_salary)))
 
   salary_data_errors <- roster_tbl |>
-    filter(is.na(.data$prev_salary) | .data$prev_salary <= 0) |>
+    filter(!is.finite(.data$prev_salary) | .data$prev_salary <= 0)
+  if (nrow(emergency_contracts)) {
+    salary_data_errors <- anti_join(salary_data_errors, emergency_contracts,
+      by = c("conference", "franchise", "player_id"), na_matches = "never")
+  }
+  salary_data_errors <- salary_data_errors |>
     transmute(
       alert_type = "MFL Salary Data Error",
       severity = "warning",
@@ -330,8 +336,8 @@ evaluate_salary_adjustment_alerts <- function(rosters, season = get_current_seas
       franchise,
       franchise_name,
       rule = "Every rostered player must have a valid non-zero MFL salary",
-      observed = paste0(.data$player, " is showing $0.00 in MFL"),
-      details = "Restore the player's correct MFL salary before the next official cap snapshot.",
+      observed = paste0(.data$player, ": missing or invalid MFL salary"),
+      details = "Verify whether this was an emergency add or an accidental or unauthorized add. Resolve the acquisition and contract before the next official cap snapshot.",
       commissioner_only = TRUE
     )
 
@@ -2804,14 +2810,19 @@ build_commissioner_alerts <- function(
   }
   alerts <- list()
 
+  emergency_contracts <- if (isTRUE(force_live) && isTRUE(include_inseason) &&
+      exists("emergency_add_context", mode = "function")) {
+    emergency_add_context(season, checked_at, rosters)$contracts
+  } else tibble()
   alerts$adjustments <- bind_rows(
-    evaluate_salary_adjustment_alerts(rosters, season = season, checked_at = checked_at),
+    evaluate_salary_adjustment_alerts(rosters, season = season, checked_at = checked_at,
+                                     emergency_contracts = emergency_contracts),
     evaluate_bid_adjustment_alerts(rosters, season = season, checked_at = checked_at, force_live = force_live)
   )
   alerts$cash_trade_limit <- evaluate_cash_trade_limit_alerts(rosters, season = season)
-  if (isTRUE(force_live) && isTRUE(include_inseason) && exists("emergency_add_context", mode = "function")) {
-    alerts$emergency_add_contract <- emergency_add_context(season, checked_at, rosters)$contracts
-  }
+  alerts$emergency_add_contract <- if (nrow(emergency_contracts)) {
+    distinct(emergency_contracts, conference, franchise, player_id, .keep_all = TRUE)
+  } else emergency_contracts
 
   if (include_offseason) {
     alerts$roster_cap <- evaluate_roster_cap_alerts(rosters, rule = roster_cap_rule, season = season, checked_at = checked_at)

@@ -37,6 +37,17 @@ stopifnot(length(result$accepted) == 1L, nrow(result$contracts) == 1L,
           result$contracts$commissioner_only, grepl("2.10 / 1 year / 2026 UFA", result$contracts$details, fixed = TRUE),
           is_commissioner_only_alert(result$contracts))
 bad <- roster; bad$prev_years <- 2
+for (missing_salary in c(NA_real_, 0)) {
+  pending <- transform(roster, prev_salary = missing_salary)
+  contract_alert <- check(r = pending)$contracts
+  stopifnot(nrow(contract_alert) == 1L, !grepl("$NA", contract_alert$observed, fixed = TRUE))
+  inputs <- bind_rows(
+    mutate(pending, conference = "AFC", franchise_name = "Houston Texans", player = "Cam Johnston"),
+    mutate(pending, conference = "NFC", franchise = "CHI", franchise_name = "Chicago Bears", player = "Cam Johnston")
+  )
+  unmatched <- evaluate_salary_adjustment_alerts(inputs, 2026, add_time, contract_alert)
+  stopifnot(nrow(unmatched) == 1L, unmatched$franchise == "CHI")
+}
 stopifnot(nrow(check(r = bad)$contracts) == 1L)
 bad <- roster; bad$contract <- "2026 SD"
 stopifnot(nrow(check(r = bad)$contracts) == 1L)
