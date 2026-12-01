@@ -489,7 +489,27 @@ class CompletionEmailTest(unittest.TestCase):
             self.assertEqual(m.gotw_elo('example/repo', 6), current)
             rows.assert_called_once_with('example/repo', 'data/elo_ratings.csv')
 
-    def test_game_of_week_is_sent_only_once(self):
+    def test_postseason_gotw_uses_four_factors_and_no_swing(self):
+        teams = [dict(id=f'{i:04d}', name=f'Team {i}') for i in range(1, 33)]
+        projections = [dict(season='2026', through_week='12', target_week='13',
+                            franchise_id=t['id'], projected_points=str(p))
+                       for t, p in zip(teams, [215, 213, 165, 185] + [180]*28)]
+        elo = [dict(season='2026', week='12', franchise_name=t['name'], elo=e)
+               for t, e in zip(teams, [1650, 1640, 1400, 1460] + [1500]*28)]
+        bracket = dict(league='ADL', season=2026, completedWeek=12, games=[
+            dict(week=13, teams=teams[2:4], combined_swing=999),
+            dict(week=13, teams=teams[:2], combined_swing=0),
+            dict(week=13, teams=teams[4:7]),
+            dict(week=12, teams=teams[7:9]),
+        ])
+        ranked = m.postseason_gotw_candidates('ADL', 2026, 12, projections, elo, bracket, teams)
+        self.assertEqual([r['selection_score'] for r in ranked], [2, 1])
+        self.assertEqual(ranked[0]['team_a_id'], '0001')
+        with self.assertRaises(ValueError):
+            m.postseason_gotw_candidates('ADL', 2026, 12, projections[:-1], elo, bracket, teams)
+
+    @patch.object(m, 'document', return_value=None)
+    def test_game_of_week_is_sent_only_once(self, _):
         state={'sent': {'gotw:2026:5': {}}}
         with patch.object(m, 'csv_document') as csv_rows, patch.object(m, 'mfl'), \
                 patch.object(m, 'gotw_candidates', return_value=(5, [])), patch.object(m, 'send_email') as send:
@@ -501,7 +521,8 @@ class CompletionEmailTest(unittest.TestCase):
             self.assertFalse(m.maybe_send_gotw(state))
             send.assert_not_called()
 
-    def test_missing_league_dispatches_calculation_only_repair(self):
+    @patch.object(m, 'document', return_value=None)
+    def test_missing_league_dispatches_calculation_only_repair(self, _):
         state={'sent': {}}
         swing=[{'season':'2026','through_week':'4','target_week':'5'}]
         elo=[{'week':'4','franchise_name':'Team 1','elo':'1500'}]
@@ -513,7 +534,8 @@ class CompletionEmailTest(unittest.TestCase):
             self.assertFalse(m.maybe_send_gotw(state))
             repair.assert_called_once_with('FAFL', 4)
 
-    def test_lagging_league_dispatches_only_that_repair(self):
+    @patch.object(m, 'document', return_value=None)
+    def test_lagging_league_dispatches_only_that_repair(self, _):
         state={'sent': {}}
         def rows(repo, path):
             through = '4' if 'ADL-' in repo else '3'

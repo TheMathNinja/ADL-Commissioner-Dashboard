@@ -9,6 +9,7 @@ from functools import lru_cache
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -20,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 from verify_bonus_receipt import validate_bonus_receipt
-from weekly_email_support import ET, mfl, priced_rank, snapshot
+from weekly_email_support import ET, mfl, priced_rank, rows, snapshot
 from gotw_blurbs import fetch_context, history_games, make_blurb
 from smtp_delivery import send_message_with_retries
 from email_delivery_state import deliver_once
@@ -279,6 +280,109 @@ def competition_rank(values, value, reverse=False):
     return 1 + sum(v > target if reverse else v < target for v in rounded)
 
 
+def rank_postseason_gotw(matchups):
+    """Rank actual head-to-head pairings from verified team-point estimates."""
+    if not matchups:
+        raise ValueError("No postseason head-to-head matchups")
+    factors = (("combined_elo", True), ("elo_difference", False),
+               ("combined_points", True), ("points_difference", False))
+    rows = []
+    seen = set()
+    for matchup in matchups:
+        row = dict(matchup)
+        a, b = row["team_a_id"], row["team_b_id"]
+        if not a or not b or a == b or a in seen or b in seen:
+            raise ValueError("Invalid or duplicate postseason pairing")
+        seen.update((a, b))
+        ae, be, ap, bp = (float(row[key]) for key in
+                          ("a_elo", "b_elo", "a_projected_points", "b_projected_points"))
+        if not all(math.isfinite(value) for value in (ae, be, ap, bp)) or min(ap, bp) < 0:
+            raise ValueError("Invalid postseason Elo or projected points")
+        row.update(combined_elo=ae + be, elo_difference=abs(ae - be),
+                   combined_points=ap + bp, points_difference=abs(ap - bp))
+        rows.append(row)
+    for name, reverse in factors:
+        values = [row[name] for row in rows]
+        for row in rows:
+            row[name + "_rank"] = competition_rank(values, row[name], reverse)
+    for row in rows:
+        row["selection_score"] = sum(len(rows) + 1 - row[name + "_rank"]
+                                     for name, _ in factors) / 4
+    return sorted(rows, key=lambda row: (-row["selection_score"],
+                  *sorted((row["team_a_id"], row["team_b_id"]))))
+
+
+def postseason_gotw_candidates(league, season, through, projections, elo, bracket, franchises):
+    target = through + 1
+    points = {r['franchise_id']: float(r['projected_points']) for r in projections
+              if (int(r['season']), int(r['through_week']), int(r['target_week'])) ==
+              (season, through, target)}
+    names = {str(f['id']): f['name'] for f in franchises}
+    ratings = {r['franchise_name']: float(r['elo']) for r in elo
+               if (int(r['season']), int(r['week'])) == (season, through)}
+    if len(projections) != 32 or len(names) != 32 or set(points) != set(names) or set(ratings) != set(names.values()):
+        raise ValueError('Incomplete or mismatched postseason team projections or Elo')
+    if (bracket.get('league'), bracket.get('season'), bracket.get('completedWeek')) != (league, season, through):
+        raise ValueError('Published postseason bracket is not current')
+    ids = {name: id for id, name in names.items()}
+    candidates = []
+    for matchup in bracket['games']:
+        if matchup['week'] != target or len(matchup['teams']) != 2:
+            continue  # Byes and multi-team contests are not head-to-head.
+        a, b = (ids[t['name']] for t in matchup['teams'])
+        candidates.append(dict(team_a_id=a, team_b_id=b, team_a=names[a], team_b=names[b],
+            a_elo=ratings[names[a]], b_elo=ratings[names[b]],
+            a_projected_points=points[a], b_projected_points=points[b]))
+    return rank_postseason_gotw(candidates)
+
+
+def maybe_send_postseason_gotw(state, receipts, dry_run, force):
+    weeks = {(r.get('season'), r.get('week')) for r in receipts.values()
+             if r.get('status') == 'success' and r.get('payouts_verified') is True}
+    if len(receipts) != 2 or len(weeks) != 1 or any(r.get('status') != 'success'
+            or r.get('payouts_verified') is not True for r in receipts.values()):
+        print('Game of the Week: waiting for both postseason publication receipts')
+        return False
+    season, through = next(iter(weeks))
+    if not 12 <= through < 17:
+        return False
+    target = through + 1
+    key = f'gotw:{season}:{target}'
+    if key in state['sent'] and not force:
+        print('Game of the Week: suggestions already sent')
+        return False
+    subject = f'{season} Week {target}: ADL & FAFL Game of the Week suggestions'
+    lines = [subject, '', '25% each: combined Elo, Elo closeness, combined projected points, projected-point closeness.',
+             'Predicted points come from the Playoff Picture team models, not live Gameday.', '']
+    for league, (repo, lid, _) in LEAGUES.items():
+        if str(receipts[league].get('league_id')) != lid:
+            raise ValueError(f'{league} postseason receipt belongs to the wrong league')
+        projections = csv_document(repo, 'data/postseason_gotw_points.csv')
+        if not projections:
+            print(f'Game of the Week: waiting for {league} postseason point projections')
+            return False
+        meta = mfl('league', season, lid, target)
+        bracket = document(repo, 'docs/playoff-picture/bracket-data.json') or {}
+        candidates = postseason_gotw_candidates(league, season, through, projections, gotw_elo(repo, through),
+                                                bracket, rows(meta['franchises']['franchise']))
+        lines += [league, '---']
+        for i, row in enumerate(candidates, 1):
+            lines.append(f'{i}. {row["team_a"]} vs. {row["team_b"]} | '
+                         f'Predicted points: {float(row["a_projected_points"]):.1f}–{float(row["b_projected_points"]):.1f} | '
+                         f'Elo: {float(row["a_elo"]):.0f}–{float(row["b_elo"]):.0f}')
+        lines.append('')
+    body = '\n'.join(lines)
+    if dry_run:
+        print(body)
+        return False
+    delivery_key = key + (':manual:' + os.environ['GITHUB_RUN_ID'] if force else '')
+    deliver_once(state, delivery_key, lambda: send_email(subject, body, delivery_key), lambda: save_state(state))
+    state['sent'][key] = dict(sent_at=datetime.now(timezone.utc).isoformat(), subject=subject)
+    save_state(state)
+    print('Game of the Week: postseason suggestions submitted to the configured sole recipient')
+    return True
+
+
 def bonus_streak(team, through, games, bonus_rows):
     rows = [r for r in bonus_rows if str(r['franchise_id']).zfill(4) == team]
     outcomes = []
@@ -509,6 +613,10 @@ def gotw_message(season, target_week, candidates, seeds, history=None):
 
 
 def maybe_send_gotw(state, dry_run=False, force=False):
+    receipts = {league: document(repo, 'data/refresh_receipts/preliminary.json') or {}
+                for league, (repo, _, _) in LEAGUES.items()}
+    if any(type(r.get('week')) is int and r['week'] >= 12 for r in receipts.values()):
+        return maybe_send_postseason_gotw(state, receipts, dry_run, force)
     started = time.perf_counter()
     candidates = {}; season = target = None; inputs = {}; standings_inputs = {}
     for league, (repo, league_id, _) in LEAGUES.items():
