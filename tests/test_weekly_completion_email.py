@@ -508,6 +508,20 @@ class CompletionEmailTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.postseason_gotw_candidates('ADL', 2026, 12, projections[:-1], elo, bracket, teams)
 
+    def test_week_13_template_omits_all_regular_season_swing_rows(self):
+        row = dict(team_a='Team A', team_b='Team B', team_a_id='0001', team_b_id='0002',
+                   a_record='9-3', b_record='8-4', a_elo_rank=1, b_elo_rank=2,
+                   a_elo=1600, b_elo=1590, a_projected_points=200, b_projected_points=198,
+                   blurb='A close matchup.')
+        ranked = m.rank_postseason_gotw([row])
+        candidates = dict(ADL=ranked, FAFL=ranked)
+        seeds = {league: {'0001': 2, '0002': 7} for league in candidates}
+        _, body = m.gotw_message(2027, 13, candidates, seeds)
+        self.assertIn('25% combined Elo', body)
+        self.assertIn('Projected Points: 200.0/198.0', body)
+        for label in ('Playoff Percentage Points Up For Grabs:', 'Playoff Seed Swing:', 'Draft-Order Swing:'):
+            self.assertNotIn(label, body)
+
     @patch.object(m, 'document', return_value=None)
     def test_game_of_week_is_sent_only_once(self, _):
         state={'sent': {'gotw:2026:5': {}}}

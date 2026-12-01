@@ -598,7 +598,19 @@ def published_gotw_seeds(league, repo, season, target):
     return gotw_seed_lookup(data['NFC'] + data['AFC'])
 
 
+GOTW_REGULAR_SEASON_TEMPLATE = (
+    'ADL weights: 30% playoff percentage-point swing, 20% average seed swing, 20% projected draft-order swing, 20% average Elo, and 10% Elo closeness.',
+    'FAFL weights: 30% playoff percentage-point swing, 20% average seed swing, 30% average Elo, and 20% Elo closeness.',
+    'Seed averages count missed playoffs as seed 8.',
+)
+GOTW_PLAYOFF_TEMPLATE = (
+    'Weights: 25% combined Elo, 25% Elo closeness, 25% combined projected points, and 25% projected-point closeness.',
+    'Team points are pre-matchup Playoff Picture projections. Postseason records and seeds are from the published bracket.',
+)
+
+
 def gotw_message(season, target_week, candidates, seeds, history=None, postseason=False):
+    postseason = postseason or target_week >= 13
     abbreviations = franchise_abbreviations()
     def scenarios(row, metric, digits):
         teams = []
@@ -608,14 +620,8 @@ def gotw_message(season, target_week, candidates, seeds, history=None, postseaso
             teams.append(f'{team} {win:.{digits}f}/{loss:.{digits}f}')
         return '[' + '; '.join(teams) + ']'
     subject = f'{season} Week {target_week}: ADL & FAFL Game of the Week suggestions'
-    lines = [subject, '',
-             'ADL weights: 30% playoff percentage-point swing, 20% average seed swing, 20% projected draft-order swing, 20% average Elo, and 10% Elo closeness.',
-             'FAFL weights: 30% playoff percentage-point swing, 20% average seed swing, 30% average Elo, and 20% Elo closeness.',
-             'Seed averages count missed playoffs as seed 8.', '']
-    if postseason:
-        lines = [subject, '',
-                 'Weights: 25% combined Elo, 25% Elo closeness, 25% combined projected points, and 25% projected-point closeness.',
-                 'Team points are pre-matchup Playoff Picture projections. Postseason records and seeds are from the published bracket.', '']
+    template = GOTW_PLAYOFF_TEMPLATE if postseason else GOTW_REGULAR_SEASON_TEMPLATE
+    lines = [subject, '', *template, '']
     if not postseason and target_week in (4, 7, 10, 13):
         lines += [f'* Records include unofficial Q{(target_week - 1)//3} Bonus Game results.', '']
     for league in ('ADL', 'FAFL'):
@@ -631,13 +637,9 @@ def gotw_message(season, target_week, candidates, seeds, history=None, postseaso
             ]
             if postseason:
                 lines += [
-                    f'Playoff Percentage Points Up For Grabs: unavailable after the regular season ({r["bracket_title"]})',
-                    'Playoff Seed Swing: unavailable after the regular season',
                     f'Average Elo: {r["combined_elo"]/2:.0f}; Combined Elo: {r["combined_elo"]:.1f} (#{r["combined_elo_rank"]} of {total}); Elo Difference: {r["elo_difference"]:.1f} (#{r["elo_difference_rank"]} of {total}, closest first)',
                     f'Projected Points: {r["a_projected_points"]:.1f}/{r["b_projected_points"]:.1f}; Combined: {r["combined_points"]:.1f} (#{r["combined_points_rank"]} of {total}); Difference: {r["points_difference"]:.1f} (#{r["points_difference_rank"]} of {total}, closest first)',
                 ]
-                if league == 'ADL':
-                    lines.append('Draft-Order Swing: unavailable in the postseason forecast')
                 lines.append('')
                 continue
             lines += [
