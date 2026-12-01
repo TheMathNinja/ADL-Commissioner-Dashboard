@@ -37,13 +37,11 @@ FAILURE_STATE_COMPACTION_BYTES = 950_000
 MAX_COMPLETION_EMAIL_AGE = timedelta(hours=6)
 GOTW_SEED = {
     'ADL': [
-        dict(season=2026, week=3, team_a='San Francisco 49ers', team_b='Los Angeles Rams'),
         dict(season=2026, week=4, team_a='Kansas City Chiefs', team_b='Indianapolis Colts'),
         dict(season=2026, week=5, team_a='Tampa Bay Buccaneers', team_b='New Orleans Saints'),
         dict(season=2026, week=6, team_a='Miami Dolphins', team_b='Houston Texans'),
     ],
     'FAFL': [
-        dict(season=2026, week=3, team_a='Indianapolis Colts', team_b='Houston Texans'),
         dict(season=2026, week=4, team_a='Pittsburgh Steelers', team_b='Tennessee Titans'),
         dict(season=2026, week=5, team_a='Philadelphia Eagles', team_b='New York Giants'),
         dict(season=2026, week=6, team_a='Jacksonville Jaguars', team_b='Denver Broncos'),
@@ -336,10 +334,10 @@ def postseason_gotw_candidates(league, season, through, projections, elo, bracke
             a_elo=ratings[names[a]], b_elo=ratings[names[b]],
             a_elo_rank=competition_rank(ratings.values(), ratings[names[a]], reverse=True),
             b_elo_rank=competition_rank(ratings.values(), ratings[names[b]], reverse=True),
-            a_record=matchup['teams'][0]['record'].removesuffix('-0') if matchup['teams'][0]['record'].count('-') == 2 else matchup['teams'][0]['record'],
-            b_record=matchup['teams'][1]['record'].removesuffix('-0') if matchup['teams'][1]['record'].count('-') == 2 else matchup['teams'][1]['record'],
-            a_seed=matchup['teams'][0]['seed'], b_seed=matchup['teams'][1]['seed'],
-            bracket_title=matchup['title'], bracket_category=matchup['category'],
+            a_record=matchup['teams'][0].get('record', 'unavailable'),
+            b_record=matchup['teams'][1].get('record', 'unavailable'),
+            a_seed=matchup['teams'][0].get('seed'), b_seed=matchup['teams'][1].get('seed'),
+            bracket_title=matchup.get('title'), bracket_category=matchup.get('category'),
             a_projected_points=points[a], b_projected_points=points[b]))
     return rank_postseason_gotw(candidates)
 
@@ -349,7 +347,7 @@ def postseason_blurb(row):
     if row['bracket_category'] == 'championship':
         if row['points_difference'] < 10:
             return f'The {a} and {b} open {row["bracket_title"].lower()} play with fewer than 10 projected points between them'
-        favorite, underdog = (a, b) if row['a_seed'] < row['b_seed'] else (b, a)
+        favorite, underdog = (a, b) if row['a_projected_points'] >= row['b_projected_points'] else (b, a)
         return f'The {underdog} look to make the {favorite} sweat in the {row["bracket_title"].lower()}'
     if row['points_difference'] < 10:
         return f'The {a} and {b} meet in the consolation bracket with fewer than 10 projected points between them'
