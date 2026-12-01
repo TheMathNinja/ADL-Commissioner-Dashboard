@@ -37,11 +37,13 @@ FAILURE_STATE_COMPACTION_BYTES = 950_000
 MAX_COMPLETION_EMAIL_AGE = timedelta(hours=6)
 GOTW_SEED = {
     'ADL': [
+        dict(season=2026, week=3, team_a='San Francisco 49ers', team_b='Los Angeles Rams'),
         dict(season=2026, week=4, team_a='Kansas City Chiefs', team_b='Indianapolis Colts'),
         dict(season=2026, week=5, team_a='Tampa Bay Buccaneers', team_b='New Orleans Saints'),
         dict(season=2026, week=6, team_a='Miami Dolphins', team_b='Houston Texans'),
     ],
     'FAFL': [
+        dict(season=2026, week=3, team_a='Indianapolis Colts', team_b='Houston Texans'),
         dict(season=2026, week=4, team_a='Pittsburgh Steelers', team_b='Tennessee Titans'),
         dict(season=2026, week=5, team_a='Philadelphia Eagles', team_b='New York Giants'),
         dict(season=2026, week=6, team_a='Jacksonville Jaguars', team_b='Denver Broncos'),
@@ -332,8 +334,27 @@ def postseason_gotw_candidates(league, season, through, projections, elo, bracke
         a, b = (ids[t['name']] for t in matchup['teams'])
         candidates.append(dict(team_a_id=a, team_b_id=b, team_a=names[a], team_b=names[b],
             a_elo=ratings[names[a]], b_elo=ratings[names[b]],
+            a_elo_rank=competition_rank(ratings.values(), ratings[names[a]], reverse=True),
+            b_elo_rank=competition_rank(ratings.values(), ratings[names[b]], reverse=True),
+            a_record=matchup['teams'][0]['record'].removesuffix('-0') if matchup['teams'][0]['record'].count('-') == 2 else matchup['teams'][0]['record'],
+            b_record=matchup['teams'][1]['record'].removesuffix('-0') if matchup['teams'][1]['record'].count('-') == 2 else matchup['teams'][1]['record'],
+            a_seed=matchup['teams'][0]['seed'], b_seed=matchup['teams'][1]['seed'],
+            bracket_title=matchup['title'], bracket_category=matchup['category'],
             a_projected_points=points[a], b_projected_points=points[b]))
     return rank_postseason_gotw(candidates)
+
+
+def postseason_blurb(row):
+    a, b = (row[f'team_{side}'].split()[-1] for side in ('a', 'b'))
+    if row['bracket_category'] == 'championship':
+        if row['points_difference'] < 10:
+            return f'The {a} and {b} open {row["bracket_title"].lower()} play with fewer than 10 projected points between them'
+        favorite, underdog = (a, b) if row['a_seed'] < row['b_seed'] else (b, a)
+        return f'The {underdog} look to make the {favorite} sweat in the {row["bracket_title"].lower()}'
+    if row['points_difference'] < 10:
+        return f'The {a} and {b} meet in the consolation bracket with fewer than 10 projected points between them'
+    favorite, underdog = (a, b) if row['a_projected_points'] > row['b_projected_points'] else (b, a)
+    return f'The {underdog} look to upset the {favorite} in the consolation bracket'
 
 
 def maybe_send_postseason_gotw(state, receipts, dry_run, force):
@@ -351,9 +372,8 @@ def maybe_send_postseason_gotw(state, receipts, dry_run, force):
     if key in state['sent'] and not force:
         print('Game of the Week: suggestions already sent')
         return False
-    subject = f'{season} Week {target}: ADL & FAFL Game of the Week suggestions'
-    lines = [subject, '', '25% each: combined Elo, Elo closeness, combined projected points, projected-point closeness.',
-             'Predicted points come from the Playoff Picture team models, not live Gameday.', '']
+    ranked = {}
+    seeds = {}
     for league, (repo, lid, _) in LEAGUES.items():
         if str(receipts[league].get('league_id')) != lid:
             raise ValueError(f'{league} postseason receipt belongs to the wrong league')
@@ -363,15 +383,20 @@ def maybe_send_postseason_gotw(state, receipts, dry_run, force):
             return False
         meta = mfl('league', season, lid, target)
         bracket = document(repo, 'docs/playoff-picture/bracket-data.json') or {}
-        candidates = postseason_gotw_candidates(league, season, through, projections, gotw_elo(repo, through),
-                                                bracket, rows(meta['franchises']['franchise']))
-        lines += [league, '---']
-        for i, row in enumerate(candidates, 1):
-            lines.append(f'{i}. {row["team_a"]} vs. {row["team_b"]} | '
-                         f'Predicted points: {float(row["a_projected_points"]):.1f}–{float(row["b_projected_points"]):.1f} | '
-                         f'Elo: {float(row["a_elo"]):.0f}–{float(row["b_elo"]):.0f}')
-        lines.append('')
-    body = '\n'.join(lines)
+        ranked[league] = postseason_gotw_candidates(league, season, through, projections,
+                                                   gotw_elo(repo, through), bracket,
+                                                   rows(meta['franchises']['franchise']))
+        games = history_games(fetch_context(season, lid).get('schedule'), through)
+        bonus = [r for r in csv_document(repo, 'data/bonus_games.csv') or [] if int(r['season']) == season]
+        seeds[league] = {}
+        for row in ranked[league]:
+            row['blurb'] = postseason_blurb(row)
+            for side in ('a', 'b'):
+                team_id = row[f'team_{side}_id']
+                seeds[league][team_id] = row[f'{side}_seed']
+                row[f'{side}_streak'] = bonus_streak(team_id, through, games, bonus)
+    history = gotw_history(state, season, through)
+    subject, body = gotw_message(season, target, ranked, seeds, history, postseason=True)
     if dry_run:
         print(body)
         return False
@@ -575,7 +600,7 @@ def published_gotw_seeds(league, repo, season, target):
     return gotw_seed_lookup(data['NFC'] + data['AFC'])
 
 
-def gotw_message(season, target_week, candidates, seeds, history=None):
+def gotw_message(season, target_week, candidates, seeds, history=None, postseason=False):
     abbreviations = franchise_abbreviations()
     def scenarios(row, metric, digits):
         teams = []
@@ -589,17 +614,35 @@ def gotw_message(season, target_week, candidates, seeds, history=None):
              'ADL weights: 30% playoff percentage-point swing, 20% average seed swing, 20% projected draft-order swing, 20% average Elo, and 10% Elo closeness.',
              'FAFL weights: 30% playoff percentage-point swing, 20% average seed swing, 30% average Elo, and 20% Elo closeness.',
              'Seed averages count missed playoffs as seed 8.', '']
-    if target_week in (4, 7, 10, 13):
+    if postseason:
+        lines = [subject, '',
+                 'Weights: 25% combined Elo, 25% Elo closeness, 25% combined projected points, and 25% projected-point closeness.',
+                 'Team points are pre-matchup Playoff Picture projections. Postseason records and seeds are from the published bracket.', '']
+    if not postseason and target_week in (4, 7, 10, 13):
         lines += [f'* Records include unofficial Q{(target_week - 1)//3} Bonus Game results.', '']
     for league in ('ADL', 'FAFL'):
         lines += [league, '---']
         if history is not None:
             lines += gotw_history_lines(league, history.get(league, []), target_week - 1)
+        total = len(candidates[league])
         for rank, r in enumerate(candidates[league], 1):
             lines += [
                 f'{rank}. {r["team_a"]} ({r["a_record"]} | #{r["a_elo_rank"]} Elo: {r["a_elo"]:.0f} | Seed #{seeds[league][r["team_a_id"]]} | Streak: {r.get("a_streak", "unavailable")}) vs. '
                 f'{r["team_b"]} ({r["b_record"]} | #{r["b_elo_rank"]} Elo: {r["b_elo"]:.0f} | Seed #{seeds[league][r["team_b_id"]]} | Streak: {r.get("b_streak", "unavailable")})',
                 'Blurb: ' + (r.get('blurb') or make_blurb(league, r)['text']),
+            ]
+            if postseason:
+                lines += [
+                    f'Playoff Percentage Points Up For Grabs: unavailable after the regular season ({r["bracket_title"]})',
+                    'Playoff Seed Swing: unavailable after the regular season',
+                    f'Average Elo: {r["combined_elo"]/2:.0f}; Combined Elo: {r["combined_elo"]:.1f} (#{r["combined_elo_rank"]} of {total}); Elo Difference: {r["elo_difference"]:.1f} (#{r["elo_difference_rank"]} of {total}, closest first)',
+                    f'Projected Points: {r["a_projected_points"]:.1f}/{r["b_projected_points"]:.1f}; Combined: {r["combined_points"]:.1f} (#{r["combined_points_rank"]} of {total}); Difference: {r["points_difference"]:.1f} (#{r["points_difference_rank"]} of {total}, closest first)',
+                ]
+                if league == 'ADL':
+                    lines.append('Draft-Order Swing: unavailable in the postseason forecast')
+                lines.append('')
+                continue
+            lines += [
                 f'Playoff Percentage Points Up For Grabs: {float(r["combined_swing"]):.1f} (#{r["impact_rank"]} of 16) {scenarios(r, "playoff", 0)}',
                 f'Playoff Seed Swing: {float(r["combined_seed_swing"]):.2f} slots (#{r["seed_rank"]} of 16) {scenarios(r, "seed", 1)}',
                 f'Average Elo: {r["combined_elo"]/2:.0f} (#{r["combined_rank"]} of 16); Elo Difference: {r["elo_difference"]:.1f} (#{r["difference_rank"]} of 16)',
@@ -607,7 +650,7 @@ def gotw_message(season, target_week, candidates, seeds, history=None):
             if league == 'ADL':
                 lines.append(f'Draft-Order Swing: {float(r["combined_draft_swing"]):.2f} slots (#{r["draft_rank"]} of 16) {scenarios(r, "draft", 1)}')
             lines.append('')
-        if league == 'ADL':
+        if league == 'ADL' and not postseason:
             lines += ['ADL draft slots are conference-specific projections: non-playoff teams by potential points; playoff-team order is provisional until postseason results. Pick ownership is not included.', '']
     return subject, '\n'.join(lines)
 
@@ -993,4 +1036,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-
