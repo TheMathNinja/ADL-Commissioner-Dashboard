@@ -1220,6 +1220,62 @@ def gm_dashboard_unstarted_recovered(repo, run, later, original, completed):
         return False
 
 
+WEEKLY_MAIL_PATH = '.github/workflows/email_weekly_completion.yml'
+WEEKLY_MAIL_STEP = 'Verify live publication and email the owner'
+WEEKLY_MAIL_GRACE = timedelta(minutes=30)
+
+
+def weekly_mail_replacement(repo, run, job_list, history, at):
+    if (repo != COMMISSIONER or run.get('path') != WEEKLY_MAIL_PATH
+            or run.get('conclusion') != 'cancelled' or run.get('head_branch') != 'main'
+            or failures(run, job_list) != [f'report: {WEEKLY_MAIL_STEP}']):
+        return None, None
+    from weekly_refresh_reliability import fetch_job_log
+
+    def default_delivery(job):
+        start = next((s.get('started_at') for s in job.get('steps', [])
+                      if s.get('name') == WEEKLY_MAIL_STEP), None)
+        if not start:
+            return None
+        raw = fetch_job_log(repo, job['id'])
+        messages = []
+        for line in raw.splitlines():
+            entry = re.search(r'(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?Z\s+(.*)', line)
+            if entry and entry[1] >= start[:19]:
+                messages.append(entry[2].strip())
+        required = {'DRY_RUN: false', 'TARGET_LEAGUE:', 'TARGET_PROCESS:',
+                    'RECIPIENT_OVERRIDE:', 'FORCE_RESEND: false', 'FORCE_GOTW: false'}
+        return set(messages) if required <= set(messages) else None
+
+    ended = gameday_time(run['updated_at'])
+    try:
+        original = next(j for j in job_list if j.get('name') == 'report')
+        if default_delivery(original) is None:
+            return None, None
+        for later in history:
+            if (later.get('id') == run['id'] or later.get('path') != WEEKLY_MAIL_PATH
+                    or later.get('head_branch') != 'main' or later.get('conclusion') != 'success'
+                    or later.get('created_at', '') <= run['created_at']
+                    or later.get('updated_at', '') <= run['updated_at']):
+                continue
+            completed = next((j for j in jobs(repo, later) if j.get('name') == 'report'
+                              and j.get('conclusion') == 'success'
+                              and any(s.get('name') == WEEKLY_MAIL_STEP and s.get('conclusion') == 'success'
+                                      for s in j.get('steps', []))), None)
+            if not completed:
+                continue
+            messages = default_delivery(completed)
+            if messages and all(any(f'{league} {process}: {result}' in messages for result in allowed)
+                    for league in ('ADL', 'FAFL')
+                    for process, allowed in (
+                        ('preliminary', ('report submitted', 'report already sent')),
+                        ('corrections', ('report submitted', 'report already sent', 'waiting for completion receipt')))):
+                return later, None
+    except (OSError, RuntimeError, ValueError, KeyError, StopIteration):
+        pass  # Missing logs are not delivery evidence.
+    return None, ('pending' if at < ended + WEEKLY_MAIL_GRACE else 'retry_deadline')
+
+
 def verified_recovery(repo, run, job_list, history):
     """Suppress historical alerts only when the same production work passed."""
     if run.get('conclusion') not in BAD:
@@ -1879,6 +1935,13 @@ def main():
                             continue
                     if key in state['checked']:
                         continue
+                mail_replacement, mail_wait = weekly_mail_replacement(
+                    repo, run, job_list, history, datetime.now(timezone.utc))
+                if mail_replacement:
+                    state['checked'][key] = 'verified replacement weekly mail delivery: ' + mail_replacement['html_url']
+                    continue
+                if mail_wait == 'pending':
+                    continue
                 fafl_wait = None
                 if fafl_unstarted_rebuild(repo, run, job_list):
                     deployed = fafl_cancelled_rebuild_replacement(repo, run, history)
@@ -1888,7 +1951,7 @@ def main():
                     if datetime.now(timezone.utc) < gameday_time(run['updated_at']) + FAFL_REBUILD_REPLACEMENT_GRACE:
                         continue
                     fafl_wait = 'retry_deadline'
-                recovery = None if rebuild or assessor_wait or fafl_wait else verified_recovery(repo, run, job_list, history)
+                recovery = None if rebuild or assessor_wait or fafl_wait or mail_wait else verified_recovery(repo, run, job_list, history)
                 if recovery:
                     remember_recovery(state, repo, run, recovery, failures(run, job_list), job_list)
                     state['checked'][key] = 'resolved before notification; verified recovery: ' + recovery['html_url']
@@ -2008,7 +2071,7 @@ def main():
                     failed = available
                     if not failed:
                         continue  # Not delivered or acknowledged; keep the safety net visible.
-                repair = (assessor_wait or fafl_wait or gm_wait or (live_repair[0] if live_repair else
+                repair = (assessor_wait or mail_wait or fafl_wait or gm_wait or (live_repair[0] if live_repair else
                           repair_disposition(repo, run, history, datetime.now(timezone.utc))))
                 if rebuild and args.deadlines and failed == rebuild_steps:
                     try:
