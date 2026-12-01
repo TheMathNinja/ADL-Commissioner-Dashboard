@@ -17,6 +17,18 @@ def column(n):
     return (column((n - 1) // 26) if n > 26 else "") + chr(65 + (n - 1) % 26)
 
 
+def accepted_legette_difference(year, team, archived, mfl_adj, sheet_adj, corr):
+    """Keep the agreed 2026 split out of the CORR worklist."""
+    if (year, team, mfl_adj, sheet_adj, corr) != (
+        "2026", "HOU", Decimal("2.57"), Decimal("2.70"), Decimal(0)
+    ):
+        return False
+    matches = [row for row in archived
+               if "legette" in row.get("description", "").casefold()]
+    return (len(matches) == 1 and money(matches[0]["amount"]) == Decimal("2.57")
+            and "dropped 9/7/26 " in matches[0]["description"].casefold())
+
+
 def sheet(tab, cells):
     key = os.getenv("CONTRACT_ADMIN_SHEET_ID", "1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw")
     query = urlencode(dict(tqx="out:csv", sheet=tab, range=cells, headers=0))
@@ -36,11 +48,13 @@ def review(year, week):
     if len(set(teams)) != 32 or teams != ids:
         raise ValueError("Cap Rollover franchise list differs from snapshot")
     mfl = dict.fromkeys(teams, Decimal(0))
+    archived = {team: [] for team in teams}
     for row in load("adjustment_snapshots", "adjustments"):
         i = int(row["franchise_id"])
         if not 1 <= i <= 32:
             raise ValueError("unexpected MFL franchise ID")
         mfl[teams[i-1]] += money(row["amount"])
+        archived[teams[i-1]].append(row)
     admin = {}
     for conf in ("NFC", "AFC"):
         tab = conf + " Sal Adj"
@@ -61,12 +75,14 @@ def review(year, week):
         if rs != salary or ra != adj or mfl[team] != adj:
             issues.append(f"{team}: snapshot roster/ADJ ${salary:.2f}/${adj:.2f}; rollover ${rs:.2f}/${ra:.2f}; archived MFL ADJ ${mfl[team]:.2f}; Sal Adj tab ${admin[team]:.2f}. Verify source or repair writeback before changing CORR.")
         elif admin[team] != adj:
+            if accepted_legette_difference(year, team, archived[team], adj, admin[team], corr):
+                continue
             delta = admin[team] - adj
             issues.append(f"{team}: snapshot/MFL ADJ ${adj:.2f}; Sal Adj tab ${admin[team]:.2f}. Week {week} adjustment difference: {delta:+.2f}; existing CORR: {corr:+.2f}. " +
                           ("Already covered if this CORR is for these entries; do not add again." if corr == delta else
                            "If the sheet entries applied at capture, use this difference as CORR." if not corr else
                            "Check what existing CORR covers before combining adjustments."))
-    return "\n".join(["Salary reconciliation: review needed" if issues else "Salary reconciliation: all 32 adjustment totals and roster-salary writebacks agree.", *issues])
+    return "\n".join(["Salary reconciliation: review needed" if issues else "Salary reconciliation: no actionable differences across 32 franchises.", *issues])
 
 
 if __name__ == "__main__":
