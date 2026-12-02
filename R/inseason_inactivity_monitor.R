@@ -934,6 +934,7 @@ build_inseason_inactivity_alerts <- function(season = get_current_season(), forc
   }
 
   attr(new_alerts, "final_lineup_review") <- review
+  attr(new_alerts, "final_lineup_expected_week") <- locked_week
   new_alerts
 }
 

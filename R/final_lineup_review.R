@@ -202,7 +202,19 @@ evaluate_final_lineup_review <- function(season, week, run_time, submissions,
       details = "The results and weekly injury report may establish lineup issues, but the timing of inactive designations cannot be verified."
     ))
   }
+  attr(review, "reviewed_week") <- as.integer(week)
   review
+}
+
+final_lineup_review_status <- function(review, expected_week) {
+  if (is.na(expected_week)) return("not_due")
+  if (!identical(attr(review, "reviewed_week"), as.integer(expected_week))) {
+    return(if (nrow(review)) "unavailable" else "pending")
+  }
+  if (nrow(review) && (anyNA(review$franchise) || any(review$outcome %in% "Snap coverage"))) {
+    return("partial")
+  }
+  if (nrow(review)) "findings" else "clean"
 }
 
 final_lineup_review_violations <- function(review, season) {

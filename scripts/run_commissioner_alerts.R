@@ -159,6 +159,10 @@ if (mode %in% c("check", "inseason") && exists("build_inseason_inactivity_alerts
   message("Checking confirmed inactivity and completed lineup submission evidence.")
   inactivity_alerts <- build_inseason_inactivity_alerts(season = season, force_live = force_live, run_time = checked_at)
   final_lineup_review <- attr(inactivity_alerts, "final_lineup_review") %||% tibble::tibble()
+  expected_review_week <- attr(inactivity_alerts, "final_lineup_expected_week") %||% NA_integer_
+  review_status <- final_lineup_review_status(final_lineup_review, expected_review_week)
+  message("Final lineup review status: season=", season, "; week=", expected_review_week,
+          "; status=", review_status)
   lineup_review_digest <- final_lineup_review_digest(final_lineup_review)
   if (nrow(final_lineup_review)) {
     write_csv(final_lineup_review, commissioner_alert_path("final_lineup_review", season,

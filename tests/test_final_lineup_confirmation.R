@@ -1,5 +1,12 @@
 source("R/inseason_inactivity_monitor.R")
 
+stopifnot(final_lineup_review_status(tibble(), NA_integer_) == "not_due",
+          final_lineup_review_status(tibble(), 12L) == "pending",
+          final_lineup_review_status(tibble(franchise = NA_character_, outcome = "Needs review"), 12L) == "unavailable",
+          final_lineup_review_status(structure(tibble(), reviewed_week = 12L), 12L) == "clean",
+          final_lineup_review_status(structure(tibble(franchise = NA_character_, outcome = "Snap coverage"),
+                                                reviewed_week = 12L), 12L) == "partial")
+
 empty_lineup <- normalize_lineups(tibble())
 stopifnot(is.character(empty_lineup$conference))
 empty_designations <- select_72h_designations_for_lineup(
