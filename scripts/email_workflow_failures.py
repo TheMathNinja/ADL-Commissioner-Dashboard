@@ -2188,6 +2188,12 @@ def notification_pending(repo, run, now):
     return now - ended < timedelta(minutes=delay)
 
 
+def weekly_completion_delivery_recorded(state, process, league, receipt):
+    key = mail.report_key(process, [{'league': league, 'receipt': receipt}])
+    return bool(state.get('sent', {}).get(key, {}).get('sent_at')
+                or state.get('delivery_receipts', {}).get(key, {}).get('status') == 'accepted')
+
+
 def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
     local=now.astimezone(ZoneInfo('America/New_York'))
     if local.hour<10:return
@@ -2219,9 +2225,18 @@ def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
         overdue(repo,'daily maintenance','Daily maintenance has not finished: '+today[0]['html_url'])
     process={1:'preliminary',3:'corrections'}.get(day.weekday())
     if not process or not 1<=week<=17:return
+    email_state = None
     for repo,league in zip(REPOS[:2],['60206','22686']):
         receipt=mail.document(repo,'data/refresh_receipts/'+process+'.json') or {}
-        if (receipt.get('season'),str(receipt.get('league_id')),receipt.get('week'),receipt.get('process'),receipt.get('status'),receipt.get('payouts_verified'))==(season,league,week,process,'success',True) and (process!='corrections' or receipt.get('bonus_mfl_verified') is True):continue
+        if (receipt.get('season'),str(receipt.get('league_id')),receipt.get('week'),receipt.get('process'),receipt.get('status'),receipt.get('payouts_verified'))==(season,league,week,process,'success',True) and (process!='corrections' or receipt.get('bonus_mfl_verified') is True):
+            if receipt.get('run_id') and receipt.get('completed_at') and now - gameday_time(receipt['completed_at']) >= timedelta(minutes=30):
+                if email_state is None:
+                    email_state = mail.document(COMMISSIONER, mail.STATE_PATH) or {}
+                short_league = {'60206': 'ADL', '22686': 'FAFL'}[league]
+                if not weekly_completion_delivery_recorded(email_state, process, short_league, receipt):
+                    overdue(repo, f'Week {week} {process} confirmation email',
+                            f'{season} Week {week} {process} publication succeeded, but no delivery receipt was found for its confirmation email. Check the mailer before resending.')
+            continue
         # An already-notified failure of this delivery owns the incident.
         known=[entry for entry in state['sent'].values() if entry.get('delivery')==[repo,str(day),process,week]]
         if known and not any(r.get('conclusion')=='success' and incident_scope(repo,r)==entry['scope']
