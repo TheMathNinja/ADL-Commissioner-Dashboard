@@ -71,8 +71,52 @@ review_inactive_starter <- function(history, kickoff, submitted, submission_stat
     ". Kickoff: ", stamp(kickoff), "."))
 }
 
+parse_final_lineup_history <- function(html, franchise, week) {
+  doc <- xml2::read_html(html)
+  tables <- rvest::html_elements(doc, "table.report")
+  tables <- tables[vapply(tables, function(table) length(rvest::html_elements(
+    table, paste0("caption a.franchise_", franchise))) == 1L, logical(1))]
+  tables <- tables[grepl("Date/Time Lineup Submitted", rvest::html_text2(tables), fixed = TRUE)]
+  if (length(tables) != 1L) stop("MFL lineup history table could not be verified.")
+  rows <- lapply(rvest::html_elements(tables[[1]], "tr"), function(row) {
+    cells <- rvest::html_elements(row, "td")
+    if (!length(cells) || any(grepl("Lineup Submission Failed:", rvest::html_text2(
+      rvest::html_elements(row, "span.warning")), fixed = TRUE))) return(NULL)
+    values <- trimws(gsub("[[:space:]\u00a0]+", " ", rvest::html_text2(cells)))
+    if (length(values) != 5L || !grepl("^([1-9]|1[0-8])$", values[1])) stop("Unverified MFL lineup history row.")
+    if (as.integer(values[1]) != week || startsWith(values[4], "No starting lineup submitted")) return(NULL)
+    xml2::xml_remove(rvest::html_elements(cells[[3]], 'span[title^="Player reserved after kickoff"]'))
+    starters <- trimws(gsub("[[:space:]\u00a0]+", " ", rvest::html_text2(cells[[3]])))
+    stamp <- sub(" ([ap])\\.m\\. ET ", " \\1m ", values[5])
+    at <- as.POSIXct(stamp, format = "%a %b %d %I:%M:%S %p %Y", tz = "America/New_York")
+    if (is.na(at) || !nzchar(starters)) stop("Unverified MFL lineup history evidence.")
+    tibble(at = at, commissioner = nzchar(values[2]), starters = starters)
+  })
+  bind_rows(rows)
+}
+
+fetch_final_lineup_history <- function(season, week, franchise) {
+  if (!grepl("^\\d{4}$", franchise)) stop("Invalid MFL franchise identity.")
+  url <- paste0(lineup_submission_report_url(season, "210", week), "&FRANCHISE=", franchise)
+  response <- httr::GET(url, httr::timeout(8),
+    httr::user_agent(get_env_or_default("MFL_USER_AGENT", "ADLCommissionerDashboard")))
+  httr::stop_for_status(response)
+  parse_final_lineup_history(httr::content(response, "text", encoding = "UTF-8"), franchise, week)
+}
+
+final_lineup_history_submission <- function(events, kickoff, player_label) {
+  if (!nrow(events) || is.na(kickoff)) return(NULL)
+  rows <- events[events$at < kickoff, , drop = FALSE]
+  if (!nrow(rows)) return(NULL)
+  last <- rows[rows$at == max(rows$at), , drop = FALSE]
+  if (nrow(last) != 1L || isTRUE(last$commissioner[[1]]) ||
+      !grepl(paste0(", ", player_label, ","), paste0(", ", last$starters[[1]], ","), fixed = TRUE)) return(NULL)
+  last$at[[1]]
+}
+
 build_final_lineup_review <- function(lineups, kickoffs, history, submissions, byes, week,
-    final_designations = tibble(), grace_hours = lineup_designation_grace_hours()) {
+    final_designations = tibble(), grace_hours = lineup_designation_grace_hours(),
+    fetch_submission_history = function(franchise) tibble()) {
   if (!nrow(lineups)) return(tibble())
   if (is.null(history)) history <- tibble()
   if (nrow(history)) history$player_team <- mfl_player_team(history$player_team)
@@ -91,6 +135,7 @@ build_final_lineup_review <- function(lineups, kickoffs, history, submissions, b
     } else tibble()
     submitted <- if (nrow(stamp) == 1L) final_lineup_time(stamp$submitted_at[[1]]) else as.POSIXct(NA)
     submission_status <- if (nrow(stamp) == 1L) stamp$submission_status[[1]] else "unknown"
+    events <- NULL
     record <- function(outcome, observed, details = "") {
       tibble(week = as.character(week), conference = club$conference, franchise = club$franchise,
              franchise_name = club$franchise_name, outcome = outcome, observed = observed, details = details)
@@ -129,7 +174,18 @@ build_final_lineup_review <- function(lineups, kickoffs, history, submissions, b
       }
       if (!is.null(archived)) {
         archived <- archived |> filter(.data$player_team == .env$nfl_team)
-        result <- review_inactive_starter(archived, unname(by_team[nfl_team]), submitted, submission_status, grace_hours)
+        kickoff <- unname(by_team[nfl_team])
+        result <- review_inactive_starter(archived, kickoff, submitted, submission_status, grace_hours)
+        if (!is.null(result) && !is.na(kickoff)) {
+          if (is.null(events)) events <<- fetch_submission_history(as.character(club$franchise_id[[1]]))
+          verified <- final_lineup_history_submission(events, kickoff, label)
+          if (!is.null(verified)) {
+            result <- review_inactive_starter(archived, kickoff, verified, "submitted", grace_hours)
+            result$evidence <- paste(result$evidence, "Submission verified in MFL lineup history.")
+          } else if (nrow(events)) {
+            result <- review_inactive_starter(archived, kickoff, as.POSIXct(NA), "unknown", grace_hours)
+          }
+        }
         if (!is.null(result)) {
           if (result$outcome != "Needs review" && !reported_inactive) {
             return(record("Needs review", paste(label, "was marked inactive in an archived snapshot."),
@@ -159,7 +215,8 @@ evaluate_final_lineup_review <- function(season, week, run_time, submissions,
     fetch_kickoffs = read_nfl_team_kickoffs,
     fetch_history = read_designation_snapshot_history, fetch_byes = read_bye_weeks,
     fetch_injuries = fetch_mfl_injury_payload, fetch_snap_evidence = load_adl_snap_evidence,
-    fetch_transactions = fetch_backup_lineup_transactions, fetch_scoring = fetch_adl_snap_scoring) {
+    fetch_transactions = fetch_backup_lineup_transactions, fetch_scoring = fetch_adl_snap_scoring,
+    fetch_submission_history = fetch_final_lineup_history) {
   if (is.na(week)) return(tibble())
   kickoffs <- fetch_kickoffs(season = season, week = week)
   last_kickoff <- lineup_week_last_kickoff(kickoffs)
@@ -176,7 +233,12 @@ evaluate_final_lineup_review <- function(season, week, run_time, submissions,
     }
   )
   byes <- fetch_byes(season)
-  review <- build_final_lineup_review(lineups, kickoffs, history, submissions, byes, week, injuries)
+  review <- build_final_lineup_review(lineups, kickoffs, history, submissions, byes, week, injuries,
+    fetch_submission_history = function(franchise) tryCatch(fetch_submission_history(season, week, franchise),
+      error = function(e) {
+        warning("Detailed MFL lineup history unavailable; using existing submission evidence.", call. = FALSE)
+        tibble()
+      }))
   if (week >= 2L) {
     snap_review <- tryCatch({
       evidence <- fetch_snap_evidence(season)

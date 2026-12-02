@@ -1,5 +1,27 @@
 source("R/inseason_inactivity_monitor.R")
 
+lineup_html <- paste0('<table class="report"><caption><a class="franchise_0028">TEN</a></caption>',
+  '<tr><th>Date/Time Lineup Submitted</th></tr>',
+  '<tr><td>12</td><td>&nbsp;</td><td>Benford, Christian BUF CB</td>',
+  '<td>No starting lineup submitted - Initial lineup set same as last week</td><td>Tue Nov 24 12:03:40 a.m. ET 2026</td></tr>',
+  '<tr><td>12</td><td>&nbsp;</td><td>Benford, Christian BUF CB, Smith, Tykee TBB S</td><td></td>',
+  '<td>Wed Nov 25 12:16:36 a.m. ET 2026</td></tr>',
+  '<tr><td>12</td><td>&nbsp;</td><td>Benford, Christian BUF CB</td><td></td>',
+  '<td>Sun Nov 29 8:24:40 a.m. ET 2026</td></tr></table>')
+lineup_events <- parse_final_lineup_history(lineup_html, "0028", 12L)
+lineup_kickoff <- as.POSIXct("2026-11-26 20:20:00", tz = "America/New_York")
+stopifnot(nrow(lineup_events) == 2L,
+          identical(final_lineup_history_submission(lineup_events, lineup_kickoff,
+            "Benford, Christian BUF CB"), as.POSIXct("2026-11-25 00:16:36", tz = "America/New_York")),
+          is.null(final_lineup_history_submission(lineup_events, lineup_kickoff, "Benford, Other BUF CB")))
+injury_history <- tibble(player_status = c("Questionable", "Out"),
+  snapshot_time = as.POSIXct(c("2026-11-26 18:53:09", "2026-11-26 19:22:45"), tz = "America/New_York"))
+stopifnot(review_inactive_starter(injury_history, lineup_kickoff, lineup_events$at[[2]],
+  "submitted", 48)$outcome == "Needs review",
+  review_inactive_starter(injury_history, lineup_kickoff,
+    final_lineup_history_submission(lineup_events, lineup_kickoff, "Benford, Christian BUF CB"),
+    "submitted", 48)$outcome == "Excused")
+
 stopifnot(final_lineup_review_status(tibble(), NA_integer_) == "not_due",
           final_lineup_review_status(tibble(), 12L) == "pending",
           final_lineup_review_status(tibble(franchise = NA_character_, outcome = "Needs review"), 12L) == "unavailable",
