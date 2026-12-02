@@ -1,5 +1,14 @@
 source("R/inseason_inactivity_monitor.R")
 
+empty_lineup <- normalize_lineups(tibble())
+stopifnot(is.character(empty_lineup$conference))
+empty_designations <- select_72h_designations_for_lineup(
+  tibble(), tibble(conference = "NFC", player_id = "1", player_status = "Out",
+                   snapshot_time = as.POSIXct("2026-11-01", tz = "UTC")),
+  tibble(player_team = "NYG", kickoff_at = as.POSIXct("2026-11-08", tz = "UTC"))
+)
+stopifnot(nrow(empty_designations) == 0L, is.character(empty_designations$conference))
+
 commissioner_alert_status_week <- function(...) 9L
 now <- as.POSIXct("2026-11-05 12:00:00", tz = "America/New_York")
 kickoffs <- tibble(kickoff_at = as.POSIXct(c("2026-10-22 20:15:00", "2026-10-26 20:15:00"), tz = "America/New_York"))

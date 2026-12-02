@@ -1015,7 +1015,8 @@ normalize_lineups <- function(starters, franchises = NULL) {
     return(tibble(
       franchise_id = character(), franchise = character(), franchise_name = character(),
       player_id = character(), player_name = character(), player_team = character(),
-      player_pos = character(), lineup_slot = character(), player_score = numeric()
+      player_pos = character(), lineup_slot = character(), player_score = numeric(),
+      conference = character()
     ))
   }
 
@@ -1570,7 +1571,8 @@ lineup_designation_grace_hours <- function() {
 }
 
 select_72h_designations_for_lineup <- function(lineups, designation_history, kickoffs) {
-  if (is.null(designation_history) || !nrow(designation_history) || is.null(kickoffs) || !nrow(kickoffs)) {
+  if (!nrow(lineups) || is.null(designation_history) || !nrow(designation_history) ||
+      is.null(kickoffs) || !nrow(kickoffs)) {
     return(tibble(
       conference = character(),
       player_id = character(),
