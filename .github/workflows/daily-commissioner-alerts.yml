@@ -19,6 +19,10 @@ on:
         type: string
   workflow_dispatch:
     inputs:
+      final_review_week:
+        description: Recover only the latest locked final lineup review.
+        required: false
+        type: number
       cutdown_id:
         description: Optional roster cutdown benchmark to run instead of the regular daily check.
         required: false
@@ -42,7 +46,7 @@ on:
         type: string
 
 name: daily-commissioner-alerts
-run-name: ${{ inputs.orchestrator_run_id != '' && format('Daily maintenance {0} - Commissioner alerts', inputs.orchestrator_run_id) || 'daily-commissioner-alerts' }}
+run-name: ${{ inputs.final_review_week && format('Recover final lineup review - Week {0}', inputs.final_review_week) || (inputs.orchestrator_run_id != '' && format('Daily maintenance {0} - Commissioner alerts', inputs.orchestrator_run_id) || 'daily-commissioner-alerts') }}
 
 permissions:
   contents: write
@@ -112,6 +116,7 @@ jobs:
           Rscript tests/test_emergency_adds.R
 
       - name: Run commissioner alerts
+        if: ${{ !inputs.final_review_week }}
         env:
           ADL_FINAL_REVIEW_RECORD_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
         run: |
@@ -132,12 +137,19 @@ jobs:
             Rscript scripts/run_commissioner_alerts.R --mode=check --season=${CURRENT_SEASON} --force-live ${EMAIL_ARGS}
           fi
 
+      - name: Recover only the final lineup review
+        if: ${{ inputs.final_review_week }}
+        env:
+          ADL_FINAL_REVIEW_RECORD_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
+          FINAL_REVIEW_WEEK: ${{ inputs.final_review_week }}
+        run: Rscript scripts/run_commissioner_alerts.R --mode=final-lineup-recovery --season="${CURRENT_SEASON}" --week="${FINAL_REVIEW_WEEK}" --force-live --send-email
+
       - name: Build dashboard site
-        if: always()
+        if: ${{ always() && !inputs.final_review_week }}
         run: Rscript scripts/build_dashboard.R
 
       - name: Commit public violation reports
-        if: always()
+        if: ${{ always() && !inputs.final_review_week }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -158,7 +170,7 @@ jobs:
           exit 1
 
       - name: Upload alert results
-        if: always()
+        if: ${{ always() && !inputs.final_review_week }}
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:

@@ -277,11 +277,20 @@ def production(run):
     return IMPACT.get(filename)
 
 
+FINAL_LINEUP_WORKFLOW = 'daily-commissioner-alerts.yml'
+FINAL_LINEUP_RUN_PREFIX = 'Recover final lineup review - Week '
+FINAL_LINEUP_WAIT = timedelta(minutes=45)
+
+
 def independently_monitored(repo, run):
     # The Apps Script health timer retries this reporter and checks healthyAt.
     # Reporting individual attempts here would duplicate that incident.
-    return (repo == COMMISSIONER and
-            run.get('path', '').split('@', 1)[0] == '.github/workflows/email_workflow_failures.yml')
+    if repo != COMMISSIONER:
+        return False
+    path = run.get('path', '').split('@', 1)[0]
+    return (path == '.github/workflows/email_workflow_failures.yml' or
+            (path == f'.github/workflows/{FINAL_LINEUP_WORKFLOW}'
+             and re.fullmatch(re.escape(FINAL_LINEUP_RUN_PREFIX) + r'\d{1,2}', run.get('display_title', ''))))
 
 
 def runs(repo):
@@ -2194,14 +2203,93 @@ def weekly_completion_delivery_recorded(state, process, league, receipt):
                 or state.get('delivery_receipts', {}).get(key, {}).get('status') == 'accepted')
 
 
+def verified_final_lineup(season, week):
+    path = f'data/adl_final_lineup_outcomes/{season}-{week}.json'
+    item = api(GUARDIAN, f'contents/{path}?ref=main', allow_missing=True)
+    if item is None:
+        return False
+    receipt = json.loads(base64.b64decode(item['content']))
+    return ((receipt.get('season'), receipt.get('week')) == (season, week)
+            and (receipt.get('status'), receipt.get('delivery')) in {
+                ('clean', 'not_needed'), ('findings', 'accepted'), ('findings', 'previously_delivered')})
+
+
+def dispatch_final_lineup(week):
+    url = f'https://api.github.com/repos/{COMMISSIONER}/actions/workflows/{FINAL_LINEUP_WORKFLOW}/dispatches'
+    token = os.environ.get('PRIVATE_REPORT_TOKEN')
+    if not token:
+        return 'credential unavailable'
+    request = urllib.request.Request(url, method='POST',
+        data=json.dumps({'ref': 'main', 'inputs': {'final_review_week': str(week)}}).encode(),
+        headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
+                 'Accept': 'application/vnd.github+json', 'User-Agent': 'League-incident-reporter'})
+    try:
+        with urllib.request.urlopen(request, timeout=20):
+            return 'requested'
+    except urllib.error.HTTPError as error:
+        return f'dispatch HTTP {error.code}'
+    except (OSError, http.client.HTTPException):
+        return 'dispatch unconfirmed'
+
+
+def final_lineup_run_state(local, week):
+    history = api(COMMISSIONER, f'actions/workflows/{FINAL_LINEUP_WORKFLOW}/runs?branch=main&per_page=20')['workflow_runs']
+    title = f'{FINAL_LINEUP_RUN_PREFIX}{week}'
+    tuesday = local.date() - timedelta(days=local.weekday() - 1)
+    replacement = any(r.get('display_title') == title
+                      and gameday_time(r['created_at']).astimezone(local.tzinfo).date() >= tuesday
+                      for r in history)
+    return replacement, any(r.get('status') != 'completed' for r in history)
+
+
+def check_final_lineup(state, dry, now, local, season, week, overdue):
+    # Week 12 and earlier in 2026 predate these receipts and have already been reviewed.
+    if local.weekday() == 0 or not 1 <= week <= 17 or (season == 2026 and week <= 12):
+        return
+    key = f'final-lineup:{season}:{week}'
+    if key in state['sent'] or verified_final_lineup(season, week):
+        return
+    repairs = state.setdefault('final_lineup_recovery', {})
+    attempt = repairs.get(key)
+    if attempt is None:
+        replacement_exists, active = final_lineup_run_state(local, week)
+        if dry:
+            print(f'{key}: would track or request a review-only recovery')
+            return
+        # Save before dispatch so an ambiguous POST is never repeated.
+        attempt = {'started_at': now.isoformat(), 'result': 'dispatch unconfirmed'}
+        repairs[key] = attempt
+        save(state)
+        if replacement_exists or active:
+            attempt['result'] = 'waiting for existing review'
+        else:
+            attempt['result'] = dispatch_final_lineup(week)
+        save(state)
+        return
+    elapsed = now - gameday_time(attempt['started_at'])
+    if attempt['result'] == 'waiting for existing review' and not dry and elapsed < FINAL_LINEUP_WAIT:
+        replacement_exists, active = final_lineup_run_state(local, week)
+        if not active and not replacement_exists:
+            attempt.update(started_at=now.isoformat(), result='dispatch unconfirmed')
+            save(state)
+            attempt['result'] = dispatch_final_lineup(week)
+            save(state)
+            return
+    if elapsed >= FINAL_LINEUP_WAIT:
+        overdue(COMMISSIONER, f'Week {week} final lineup review',
+                f'No verified final lineup review and delivery receipt for {season} Week {week}. '
+                f'Review-only recovery: {attempt["result"]}. Check the review outcome before resending the digest.',
+                key=key)
+
+
 def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
     local=now.astimezone(ZoneInfo('America/New_York'))
     if local.hour<10:return
     day=local.date();season=day.year-(day.month==1)
     sept=day.replace(year=season,month=9,day=1)
     week=(day-(sept+timedelta(days=(-sept.weekday())%7+7))).days//7+1
-    def overdue(repo,capability,detail):
-        key=f'deadline:{repo}:{day}:{capability}'
+    def overdue(repo,capability,detail,*,key=None):
+        key=key or f'deadline:{repo}:{day}:{capability}'
         if key in state['sent']:return
         subject=f'[League automation overdue] {repo.split("/")[-1]}: {capability}'
         if dry:print(subject,detail);return
@@ -2215,6 +2303,12 @@ def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
             delivery_errors.append(key + ': ' + type(error).__name__)
             return
         state['sent'][key]={'subject':subject,'sent_at':now.isoformat()};save(state)
+    try:
+        check_final_lineup(state, dry, now, local, season, week, overdue)
+    except Exception as error:
+        if delivery_errors is None:
+            raise
+        delivery_errors.append('Final lineup watchdog: ' + type(error).__name__)
     repo=REPOS[0]
     daily=api(repo,'actions/workflows/daily_adl_league_maintenance.yml/runs?branch=main&per_page=50')['workflow_runs']
     today=[r for r in daily if r.get('display_title')=='Daily ADL League Maintenance' and

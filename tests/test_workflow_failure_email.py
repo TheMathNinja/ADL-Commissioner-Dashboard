@@ -1006,6 +1006,50 @@ class FailureReports(unittest.TestCase):
         _, count, _ = self.exercise(state, send_error=RuntimeError('must not send again'))
         self.assertEqual(count, 0)
 
+    def test_final_lineup_recovery_waits_for_delivery_and_alerts_once(self):
+        now = m.datetime.fromisoformat('2026-12-08T15:10:00+00:00')
+        local = now.astimezone(m.ZoneInfo('America/New_York'))
+        state = {'sent': {}}
+        notices = []
+        def overdue(repo, capability, detail, *, key):
+            notices.append((repo, capability, detail))
+            state['sent'][key] = True
+        def check(at=now, week=13):
+            m.check_final_lineup(state, False, at, local, 2026, week, overdue)
+        with patch.object(m, 'verified_final_lineup', return_value=False) as verified, \
+             patch.object(m, 'final_lineup_run_state', return_value=(False, False)), \
+             patch.object(m, 'save'), patch.object(m, 'dispatch_final_lineup', return_value='requested') as dispatch:
+            check(week=12)
+            verified.assert_not_called()
+            check()
+            check(now + m.timedelta(minutes=40))
+            dispatch.assert_called_once_with(13)
+            self.assertFalse(notices)
+            verified.return_value = True
+            check(now + m.timedelta(minutes=50))
+            self.assertFalse(notices)
+            verified.return_value = False
+            check(now + m.timedelta(minutes=50))
+            check(now + m.timedelta(hours=4))
+            self.assertEqual(len(notices), 1)
+            dispatch.assert_called_once_with(13)
+
+    def test_final_lineup_requires_matching_completion_and_delivery(self):
+        def item(season, week, status, delivery):
+            payload = m.json.dumps(dict(season=season, week=week, status=status, delivery=delivery))
+            return {'content': m.base64.b64encode(payload.encode()).decode()}
+        for receipt, expected in (
+            (None, False),
+            (item(2026, 12, 'findings', 'accepted'), False),
+            (item(2026, 13, 'partial', 'accepted'), False),
+            (item(2026, 13, 'findings', 'unconfirmed'), False),
+            (item(2026, 13, 'findings', 'accepted'), True),
+            (item(2026, 13, 'findings', 'previously_delivered'), True),
+            (item(2026, 13, 'clean', 'not_needed'), True),
+        ):
+            with patch.object(m, 'api', return_value=receipt):
+                self.assertEqual(m.verified_final_lineup(2026, 13), expected)
+
     def test_missing_dispatch_and_receipts_notify_once_per_delivery(self):
         now=m.datetime.fromisoformat('2026-11-03T16:00:00+00:00')
         state={'sent':{}}

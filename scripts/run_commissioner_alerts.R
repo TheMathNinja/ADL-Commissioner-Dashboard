@@ -58,6 +58,34 @@ if (identical(mode, "snapshot")) {
   quit(save = "no")
 }
 
+if (identical(mode, "final-lineup-recovery")) {
+  source("R/final_lineup_delivery.R")
+  if (is.na(week) || !(week %in% 1:18) ||
+      !identical(week, latest_locked_lineup_week(season, checked_at)) || !send_email) {
+    stop("Recovery requires the latest locked week and Commissioner delivery.", call. = FALSE)
+  }
+  submissions <- read_locked_lineup_submissions(season, week, TRUE, persist = FALSE)
+  review <- evaluate_final_lineup_review(season, week, checked_at, submissions)
+  status <- final_lineup_review_status(review, week)
+  if (!(status %in% c("clean", "findings"))) {
+    stop("Final lineup review is incomplete: ", status, call. = FALSE)
+  }
+  delivery <- "not_needed"
+  if (status == "findings") {
+    prepared <- prepare_lineup_delivery(final_lineup_review_digest(review), season)
+    delivery <- "previously_delivered"
+    if (nrow(prepared$rows)) {
+      result <- send_commissioner_alert_email(prepared$rows, season = season, week = week,
+        run_time = checked_at, final_review_delivery = prepared,
+        digest_subject = paste0("ADL Final Lineup Review - Week ", week))
+      if (!isTRUE(result$sent[[1]])) stop("Final lineup digest delivery was not verified.", call. = FALSE)
+      delivery <- "accepted"
+    }
+  }
+  record_final_lineup_outcome(season, week, status, delivery)
+  quit(save = "no")
+}
+
 if (!mode %in% c("check", "offseason", "inseason", "cutdown")) {
   stop("--mode must be one of: snapshot, check, offseason, inseason, cutdown.", call. = FALSE)
 }
@@ -155,6 +183,7 @@ if (include_inseason && exists("evaluate_lineup_submission_warnings", mode = "fu
 }
 lineup_review_digest <- tibble::tibble()
 lineup_delivery <- NULL
+review_status <- "not_due"
 if (mode %in% c("check", "inseason") && exists("build_inseason_inactivity_alerts", mode = "function")) {
   message("Checking confirmed inactivity and completed lineup submission evidence.")
   inactivity_alerts <- build_inseason_inactivity_alerts(season = season, force_live = force_live, run_time = checked_at)
@@ -195,6 +224,7 @@ message(alerts_path)
 
 if (send_email) {
   lineup_delivery_error <- NULL
+  review_delivery <- "not_needed"
   if (nrow(lineup_review_digest)) {
     source("R/final_lineup_delivery.R")
     lineup_delivery <- tryCatch(prepare_lineup_delivery(lineup_review_digest, season), error = identity)
@@ -204,6 +234,15 @@ if (send_email) {
       lineup_review_digest <- lineup_review_digest[0, ]
     } else {
       lineup_review_digest <- lineup_delivery$rows
+      review_delivery <- "previously_delivered"
+      if (nrow(lineup_review_digest)) {
+        original_save <- lineup_delivery$save
+        lineup_delivery$save <- function() {
+          original_save()
+          review_delivery <<- "accepted"
+        }
+        review_delivery <- "unverified"
+      }
     }
   }
   email_alerts <- if (nrow(lineup_review_digest)) {
@@ -223,4 +262,13 @@ if (send_email) {
     stop("Commissioner alert email was requested but not sent: ", email_status$reason[[1]], call. = FALSE)
   }
   if (!is.null(lineup_delivery_error)) stop(lineup_delivery_error)
+  if (review_status == "clean" ||
+      (review_status == "findings" && review_delivery %in% c("accepted", "previously_delivered"))) {
+    source("R/final_lineup_delivery.R")
+    tryCatch(
+      record_final_lineup_outcome(season, expected_review_week, review_status, review_delivery),
+      error = function(e) warning("Final lineup outcome receipt unavailable; watchdog will verify recovery.",
+                                 call. = FALSE)
+    )
+  }
 }

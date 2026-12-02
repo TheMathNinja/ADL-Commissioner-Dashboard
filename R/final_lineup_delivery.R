@@ -23,7 +23,7 @@ lineup_delivery_changes <- function(current, delivered = NULL) {
     removed = which(!delivered$key %in% current$key))
 }
 
-lineup_delivery_record <- function(season, week) {
+private_lineup_record <- function(season, week, directory) {
   stopifnot(length(season) == 1L, length(week) == 1L, season %in% 2026:2100, week %in% 1:18)
   token <- Sys.getenv("ADL_FINAL_REVIEW_RECORD_TOKEN")
   if (!nzchar(token)) stop("Private final lineup delivery record token is missing.", call. = FALSE)
@@ -34,28 +34,43 @@ lineup_delivery_record <- function(season, week) {
       !isTRUE(httr::content(visibility, as = "parsed")$private)) {
     stop("Could not verify private final lineup delivery storage.", call. = FALSE)
   }
-  url <- paste0(api, "/contents/data/adl_final_lineup_delivery/", season, "-", week, ".json")
+  url <- paste0(api, "/contents/data/", directory, "/", season, "-", week, ".json")
   response <- httr::GET(paste0(url, "?ref=main"), auth, httr::timeout(20))
   status <- httr::status_code(response)
   if (!status %in% c(200L, 404L)) stop("Private final lineup delivery record unavailable.", call. = FALSE)
   record <- if (status == 200L) httr::content(response, as = "parsed") else NULL
-  findings <- if (!is.null(record)) jsonlite::fromJSON(rawToChar(jsonlite::base64_dec(record$content)))
+  value <- if (!is.null(record)) jsonlite::fromJSON(rawToChar(jsonlite::base64_dec(record$content)))
+  list(value = value, save = function(current) {
+    if (identical(value, current)) return(invisible(NULL))
+    payload <- list(message = "Record ADL final lineup review", branch = "main",
+      content = jsonlite::base64_enc(charToRaw(jsonlite::toJSON(current, auto_unbox = TRUE))))
+    if (!is.null(record)) payload$sha <- record$sha
+    response <- httr::PUT(url, auth, body = payload, encode = "json", httr::timeout(20))
+    if (!httr::status_code(response) %in% c(200L, 201L)) {
+      stop("Could not confirm the private final lineup record update.", call. = FALSE)
+    }
+  })
+}
+
+record_final_lineup_outcome <- function(season, week, status, delivery) {
+  stopifnot((status == "clean" && delivery == "not_needed") ||
+            (status == "findings" && delivery %in% c("accepted", "previously_delivered")))
+  record <- private_lineup_record(season, week, "adl_final_lineup_outcomes")
+  record$save(list(season = as.integer(season), week = as.integer(week),
+                   status = status, delivery = delivery))
+}
+
+lineup_delivery_record <- function(season, week) {
+  record <- private_lineup_record(season, week, "adl_final_lineup_delivery")
+  findings <- record$value
   if (!is.null(findings) && (!is.data.frame(findings) ||
       !identical(names(findings), c("key", "ruling")) || anyNA(findings) || anyDuplicated(findings$key))) {
     stop("Invalid private final lineup delivery record.", call. = FALSE)
   }
-  if (is.null(record) && season == 2026L && week == 11L) {
+  if (is.null(findings) && season == 2026L && week == 11L) {
     stop("Verified Week 11 delivery baseline is missing; refusing to resend.", call. = FALSE)
   }
-  list(findings = findings, save = function(current) {
-    payload <- list(message = "Record delivered ADL final lineup findings", branch = "main",
-      content = jsonlite::base64_enc(charToRaw(jsonlite::toJSON(current))))
-    if (!is.null(record)) payload$sha <- record$sha
-    response <- httr::PUT(url, auth, body = payload, encode = "json", httr::timeout(20))
-    if (!httr::status_code(response) %in% c(200L, 201L)) {
-      stop("Could not confirm the private final lineup delivery record update.", call. = FALSE)
-    }
-  })
+  list(findings = findings, save = record$save)
 }
 
 prepare_lineup_delivery <- function(rows, season, read_record = lineup_delivery_record) {
