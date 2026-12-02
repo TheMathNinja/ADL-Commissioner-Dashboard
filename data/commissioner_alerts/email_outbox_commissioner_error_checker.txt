@@ -1,32 +1,25 @@
 Salary-adjustment action report
 This is the complete current worklist. Previously reported items are included for context, not as new errors. Unchecked ENTD? entries are warnings until a completed official snapshot is missed.
-Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_11_27_ADLSalAdjCurator.csv
+Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_02_ADLSalAdjCurator.csv
 
 1. Items to Enter into Contract Admin and MFL
 Enter these missing source contracts in Contract Admin and verify the calculated adjustment.
-Previously reported; still outstanding:
-- Dropped 11/24/2026 00:59:39 ET by NEP: Daniel Jones IND QB ($2.50 / 1 yr / 2026 UFA)
-  Notes: CLEARED WAIVERS
-Previously reported; still outstanding:
-- Dropped 11/24/2026 07:02:11 ET by IND: DK Metcalf PIT WR ($13.99 / 1 yr / 2023 oEXT)
-  Notes: CLEARED WAIVERS
-Previously reported; still outstanding:
-- Dropped 11/24/2026 17:49:53 ET by NOS: Javon Kinlaw WAS DT ($2.09 / 3 yr / 2026 oEXT)
-  Notes: CLEARED WAIVERS
 New entry request:
-- Dropped 11/26/2026 11:05:30 ET by DET: Aaron Rodgers PIT QB ($8.70 / 1 yr / 2026 UFA)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Nov 28, 2026
+- Dropped 12/1/2026 10:09:46 ET by IND: David Montgomery HOU RB ($17.03 / 1 yr / 2024 iEXT)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 3, 2026
+- Dropped 12/1/2026 15:13:56 ET by BUF: Ian Thomas LVR TE ($2.10 / 1 yr / 2026 UFA)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 3, 2026
+- Dropped 12/1/2026 09:47:53 ET by CAR: Josh Jacobs GBP RB ($21.20 / 1 yr / 2026 mEXT)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 3, 2026
+- Dropped 12/1/2026 09:47:53 ET by CAR: Quincy Williams CLE LB ($5.75 / 1 yr / 2025 UFA)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 3, 2026
+- Dropped 12/1/2026 09:50:51 ET by CAR: Danielle Hunter HOU DE ($10.45 / 1 yr / 2025 UFA)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 3, 2026
 
 2. Items in Contract Admin to be Entered into MFL
 None outstanding.
 
 3. Items that Need Correcting in Contract Admin or MFL
-Error Type: Incorrect current-season ADJ total in AFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: HOU | $2.70
-MFL roster-page total: HOU | $2.57
-Discrepancy includes one or more individual entries; review the entry-level findings in this report.
-Individual-entry totals: Contract Admin $2.70; MFL $2.57.
-Required: Resolve the individual-entry differences listed elsewhere in this report before changing the summary total.
-
+None outstanding.
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.
