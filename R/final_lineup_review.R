@@ -43,7 +43,12 @@ review_inactive_starter <- function(history, kickoff, submitted, submission_stat
   } else {
     "Needs review"
   }
-  stamp <- function(time) if (is.na(time)) "unverified" else format(time, "%b %d %H:%M:%S %Z", tz = "America/New_York")
+  stamp <- function(time) {
+    if (is.na(time)) return("unverified")
+    local <- as.POSIXlt(time, tz = "America/New_York")
+    weekday <- c("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")[[local$wday + 1L]]
+    paste(weekday, format(local, "%b %d %H:%M:%S %Z"))
+  }
   reason <- if (post_notice) {
     "GM submitted after the player was confirmed inactive and before kickoff."
   } else if (first_out < deadline) {
