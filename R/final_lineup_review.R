@@ -253,6 +253,11 @@ render_final_lineup_review_lines <- function(rows) {
                     ": ", sum(rows$review_outcome %in% "Violation"), " confirmed violation(s), ",
                     sum(rows$review_outcome %in% "Excused"), " excused, ",
                     sum(rows$review_outcome %in% "Needs review"), " needing review."), "")
+  if ("running_total_weeks" %in% names(rows) && any(!is.na(rows$running_total_weeks))) {
+    lines <- c(lines, paste0("Running totals use recorded weeks: ",
+      paste(unique(na.omit(rows$running_total_weeks)), collapse = "; "),
+      ". Excused cases and low-snap advisories are not strikes."), "")
+  }
   for (outcome in names(headings)) {
     selected <- rows[rows$review_outcome %in% outcome, , drop = FALSE]
     if (!nrow(selected)) next
@@ -265,6 +270,10 @@ render_final_lineup_review_lines <- function(rows) {
         row <- selected[i, ]
         team <- if (is.na(row$franchise) || !nzchar(row$franchise)) row$franchise_name else
           paste0(row$franchise, " (", row$conference, ")")
+        if ("running_total" %in% names(row) && !is.na(row$running_total)) {
+          label <- if (outcome == "Excused") "excused" else "low-snap flags"
+          team <- paste0(team, " [", row$running_total, " ", label, " to date]")
+        }
         details <- if (!is.na(row$details) && nzchar(row$details)) {
           parts <- strsplit(row$details, "\n", fixed = TRUE)[[1]]
           c(paste0("  ", parts[1]), parts[-1])

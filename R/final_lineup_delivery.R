@@ -86,7 +86,33 @@ prepare_lineup_delivery <- function(rows, season, read_record = lineup_delivery_
   retained <- if (!is.null(record$findings)) record$findings[changes$removed, , drop = FALSE]
   merged <- rbind(current, retained)
   merged <- merged[order(merged$key), , drop = FALSE]
+  if (nrow(selected) && any(selected$review_outcome %in% c("Excused", "Low snap share"))) {
+    totals <- tryCatch(
+      add_lineup_running_totals(selected, merged, season, week, read_record),
+      error = function(e) {
+        warning("Private lineup totals unavailable; delivering review without totals.", call. = FALSE)
+        selected
+      }
+    )
+    selected <- totals
+  }
   list(rows = selected, save = function() record$save(merged),
     key = paste("adl-final-review", season, week,
       digest::digest(list(record$findings, merged), algo = "sha256"), sep = ":"))
+}
+
+add_lineup_running_totals <- function(rows, current, season, week, read_record) {
+  first <- if (season == 2026L) 11L else 1L
+  previous <- if (week > first) seq.int(first, week - 1L) else integer()
+  history <- lapply(previous, function(w) read_record(season, w)$findings)
+  covered <- c(previous[!vapply(history, is.null, logical(1))], week)
+  records <- do.call(rbind, c(history, list(current)))
+  rows$running_total <- vapply(seq_len(nrow(rows)), function(i) {
+    outcome <- rows$review_outcome[i]
+    if (!outcome %in% c("Excused", "Low snap share")) return(NA_integer_)
+    prefix <- tolower(paste0(rows$conference[i], "|", rows$franchise[i], "|"))
+    sum(startsWith(records$key, prefix) & sub("\\|.*$", "", records$ruling) == outcome)
+  }, integer(1))
+  rows$running_total_weeks <- paste(covered, collapse = ", ")
+  rows
 }
