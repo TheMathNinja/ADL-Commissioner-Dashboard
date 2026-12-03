@@ -492,8 +492,7 @@ def incident_key(repo, run):
 
 
 def save(state):
-    mail.STATE_PATH = STATE_PATH
-    mail.save_state(state)
+    mail.save_state(state, path=STATE_PATH)
 
 
 def failure_evidence(repo,run,job_list):

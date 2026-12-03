@@ -1094,6 +1094,29 @@ class FailureReports(unittest.TestCase):
         with patch.object(m,'api',return_value={'workflow_runs':[daily]}),patch.object(m.mail,'document',side_effect=receipt),patch.object(m.mail,'send_email')as send:
             m.check_deadlines({'sent':{}},False,now);send.assert_not_called()
 
+    def test_failure_state_checkpoint_does_not_hide_weekly_delivery_receipt(self):
+        now = m.datetime.fromisoformat('2026-11-05T16:00:00+00:00')
+        daily = {'display_title': 'Daily ADL League Maintenance', 'status': 'completed',
+                 'created_at': '2026-11-05T10:18:00Z'}
+        state = {'sent': {}}
+        def document(repo, path):
+            if path == 'data/weekly_email_state.json':
+                return {'sent': {'corrections:ADL-47108677450': {'sent_at': '2026-11-05T13:01:00Z'}}}
+            if path == 'data/refresh_receipts/corrections.json':
+                return dict(season=2026, week=8, league_id='60206' if repo == m.REPOS[0] else '22686',
+                    process='corrections', status='success', payouts_verified=True, bonus_mfl_verified=True,
+                    run_id='47108677450', completed_at='2026-11-05T13:00:00Z')
+            return {}
+        with patch.object(m.mail, 'STATE_PATH', 'data/weekly_email_state.json'), \
+                patch.object(m.mail, 'save_state') as save, patch.object(m.mail, 'send_email') as send, \
+                patch.object(m, 'api', return_value={'workflow_runs': [daily]}), \
+                patch.object(m.mail, 'document', side_effect=document):
+            m.save(state)
+            save.assert_called_once_with(state, path=m.STATE_PATH)
+            m.check_deadlines(state, False, now)
+            send.assert_called_once()
+            self.assertIn('FAFL-GM-Dashboard', send.call_args.args[0])
+
     def test_wrong_recipient_rejected_before_any_scan(self):
         with patch.dict(os.environ, {'WEEKLY_REPORT_EMAIL_TO': 'someone@example.com'}), \
              patch.object(sys, 'argv', ['report']), patch.object(m, 'runs') as scan:
