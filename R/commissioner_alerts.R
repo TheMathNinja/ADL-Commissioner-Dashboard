@@ -1122,11 +1122,13 @@ normalize_mfl_weekly_result_lineups <- function(raw, include_bench = FALSE) {
 }
 
 fetch_live_lineups <- function(season = get_current_season(), week, include_bench = FALSE) {
-  conn <- connect_adl_mfl(season)
-  franchises <- ffscrapr::ff_franchises(conn)
-  weekly_results <- ffscrapr::mfl_getendpoint(conn, "weeklyResults", W = week, YEAR = season)[["content"]][["weeklyResults"]][["matchup"]]
+  conn <- retry_commissioner_mfl_read(function() connect_adl_mfl(season))
+  franchises <- retry_commissioner_mfl_read(function() ffscrapr::ff_franchises(conn))
+  weekly_results <- retry_commissioner_mfl_read(function() {
+    ffscrapr::mfl_getendpoint(conn, "weeklyResults", W = week, YEAR = season)
+  })[["content"]][["weeklyResults"]][["matchup"]]
   starters <- normalize_mfl_weekly_result_lineups(weekly_results, include_bench = include_bench)
-  players_response <- ffscrapr::mfl_getendpoint(conn, "players")
+  players_response <- retry_commissioner_mfl_read(function() ffscrapr::mfl_getendpoint(conn, "players"))
   players_raw <- players_response[["content"]][["players"]][["player"]]
   player_records <- list_records(players_raw, record_names = c("id", "name", "team", "position"))
   players <- tibble(

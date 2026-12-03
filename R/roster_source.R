@@ -326,10 +326,26 @@ fetch_mfl_roster_report_statuses <- function(conn, season = get_current_season()
   tibble(player_id = character(), player_status = character())
 }
 
+retry_commissioner_mfl_read <- function(read, sleep = Sys.sleep) {
+  for (attempt in 1:3) {
+    result <- tryCatch(read(), error = identity)
+    if (!inherits(result, "error")) return(result)
+    message_text <- conditionMessage(result)
+    permanent <- inherits(result, c("http_401", "http_403")) ||
+      grepl("401|403|forbidden|unauthorized|certificate", message_text, ignore.case = TRUE)
+    transient <- inherits(result, c("curl_error_operation_timedout", "curl_error_couldnt_connect",
+      "http_408", "http_429", "http_500", "http_502", "http_503", "http_504")) ||
+      grepl("timeout|timed out|connection reset|\\((408|429|500|502|503|504)\\)", message_text, ignore.case = TRUE)
+    if (permanent || !transient || attempt == 3L) stop(result)
+    message("Transient MFL read failure; retry ", attempt + 1L, "/3.")
+    sleep(c(5, 15)[attempt])
+  }
+}
+
 fetch_live_rosters <- function(season = get_current_season(), week = NULL) {
-  conn <- connect_adl_mfl(season)
-  rosters <- ffscrapr::ff_rosters(conn, week = week)
-  players_tbl <- ffscrapr::mfl_players(conn) |>
+  conn <- retry_commissioner_mfl_read(function() connect_adl_mfl(season))
+  rosters <- retry_commissioner_mfl_read(function() ffscrapr::ff_rosters(conn, week = week))
+  players_tbl <- retry_commissioner_mfl_read(function() ffscrapr::mfl_players(conn)) |>
     tibble::as_tibble()
   players <- players_tbl |>
     tibble::as_tibble() |>
@@ -353,7 +369,7 @@ fetch_live_rosters <- function(season = get_current_season(), week = NULL) {
     left_join(visible_statuses, by = "player_id") |>
     mutate(player_status = coalesce(na_if(.data$injury_player_status, ""), na_if(.data$visible_player_status, ""), na_if(.data$player_status, ""))) |>
     select(-injury_player_status, -visible_player_status)
-  franchises <- ffscrapr::ff_franchises(conn)
+  franchises <- retry_commissioner_mfl_read(function() ffscrapr::ff_franchises(conn))
   normalize_rosters(rosters, franchises)
 }
 

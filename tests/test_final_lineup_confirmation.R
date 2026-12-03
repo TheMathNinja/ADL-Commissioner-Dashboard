@@ -1,5 +1,19 @@
 source("R/inseason_inactivity_monitor.R")
 
+attempts <- 0L
+delays <- numeric()
+read_result <- retry_commissioner_mfl_read(function() {
+  attempts <<- attempts + 1L
+  if (attempts < 3L) stop("SSL connection timeout")
+  "verified"
+}, function(delay) delays <<- c(delays, delay))
+stopifnot(identical(read_result, "verified"), identical(delays, c(5, 15)))
+for (problem in c("Forbidden (403)", "invalid roster schema", "certificate timeout")) {
+  observed <- tryCatch(retry_commissioner_mfl_read(function() stop(problem),
+    function(delay) stop("Unexpected retry")), error = conditionMessage)
+  stopifnot(identical(observed, problem))
+}
+
 lineup_html <- paste0('<table class="report"><caption><a class="franchise_0028">TEN</a></caption>',
   '<tr><th>Date/Time Lineup Submitted</th></tr>',
   '<tr><td>12</td><td>&nbsp;</td><td>Benford, Christian BUF CB</td>',
