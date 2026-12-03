@@ -1,4 +1,5 @@
 drop_row_key,player_id,player,conference,drop_franchise_id,dropped_at_utc,claimed_at_utc,claiming_franchise_id,salary,contract
+txn=|fr=0026|pl=14071|ts=2026-12-01 15:09:46|ty=FREE_AGENT|td=dropped|cm=NA,14071,David Montgomery,AFC,0026,2026-12-01 15:09:46,2026-12-03 10:00:00,0025,17.03,2024 iEXT
 txn=|fr=0017|pl=14905|ts=2026-12-01 06:58:01|ty=FREE_AGENT|td=dropped|cm=NA,14905,CJ Henderson,AFC,0017,2026-12-01 06:58:01,2026-12-02 10:00:00,0032,1.1,2026 UFA
 txn=|fr=0006|pl=16594|ts=2026-11-21 01:31:45|ty=FREE_AGENT|td=dropped|cm=NA,16594,Trey Benson,NFC,0006,2026-11-21 01:31:45,2026-11-22 10:00:00,0009,2.46,2024 1.16
 txn=|fr=0029|pl=17761|ts=2026-11-17 20:38:02|ty=FREE_AGENT|td=dropped|cm=NA,17761,Brett Thorson,AFC,0029,2026-11-17 20:38:02,2026-11-19 10:00:00,0019,1.1,2026 UFA
