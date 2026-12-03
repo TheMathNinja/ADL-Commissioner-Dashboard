@@ -68,6 +68,7 @@ def parse_lineups(html,season,week):
     for table in parser.tables:
         if not re.search(r'\bWeek\s+'+str(week)+r'\s+lineup\b',' '.join(table['caption']),re.I):continue
         fid=table['fid']
+        if fid == 'BYE':continue  # Postseason placeholder, not a franchise.
         if not fid or fid in result:raise ValueError('Missing or duplicate franchise in lineup report')
         text=re.sub(r'\s+',' ',' '.join(table['text']));lower=text.lower()
         missing=any(marker in lower for marker in ('no starting lineup submitted','no lineup submitted','lineup not submitted','lineup copied from previous week',"previous week's lineup"))

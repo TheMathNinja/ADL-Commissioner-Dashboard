@@ -224,6 +224,13 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(m.parse_lineups(self.html('Set by commissioner '+stamp),2026,8)['0001']['status'],'review')
     def test_duplicate_lineup_reports_are_rejected(self):
         with self.assertRaises(ValueError):m.parse_lineups(self.html('No lineup submitted')*2,2026,8)
+
+    def test_postseason_bye_placeholders_are_not_franchises(self):
+        real = self.html('No lineup submitted')
+        bye = real.replace('F=0001', 'F=BYE')
+        self.assertNotEqual(bye, real)
+        self.assertEqual(m.parse_lineups(real + bye * 4, 2026, 8),
+                         m.parse_lineups(real, 2026, 8))
     def test_incomplete_http_success_retries_then_recovers(self):
         client=Mock();client.read.side_effect=['<html>Temporarily unavailable</html>',self.html('No lineup submitted')]
         sleep=Mock()
