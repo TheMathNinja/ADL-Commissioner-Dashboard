@@ -47,6 +47,21 @@ class MonitorTests(unittest.TestCase):
                     monitor.public_json('https://api.myfantasyleague.com')
                 self.assertEqual(fetch.call_count, attempts)
 
+    def test_transient_fafl_roster_failure_uses_its_own_verified_host(self):
+        row = {'key': 'FAFL', 'leagueId': '22686', 'franchiseId': '0005'}
+        roster = {'rosters': {'franchise': {'id': '0005', 'week': '13'}}}
+        with patch.object(monitor, 'public_json', side_effect=[TimeoutError(), roster]) as read, \
+                patch.object(monitor, 'nfl_week_schedule', return_value={'week': 13}) as calendar:
+            self.assertEqual(monitor.schedule(row, NOW), {'week': 13})
+            self.assertEqual(read.call_args.args[0],
+                'https://www43.myfantasyleague.com/2026/export?JSON=1&TYPE=rosters&L=22686&FRANCHISE=0005')
+            calendar.assert_called_once_with(13, NOW)
+        denied = HTTPError('https://api.myfantasyleague.com', 403, 'Forbidden', {}, None)
+        with patch.object(monitor, 'public_json', side_effect=denied) as read:
+            with self.assertRaises(HTTPError):
+                monitor.schedule(row, NOW)
+            self.assertEqual(read.call_count, 1)
+
     def test_failed_schedule_refresh_still_assesses_cached_window(self):
         original = dict(state(), schedules={'FAFL': schedule({}, NOW)})
         def fail_fafl(league, now):

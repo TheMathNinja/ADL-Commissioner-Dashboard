@@ -21,6 +21,10 @@ REPO = 'TheMathNinja/Chicago-Bears-Lineup-Guardian'
 STATE = 'data/guardian_coverage.json'
 LEDGER = 'data/guardian_health.json'
 SCHEDULE_ERRORS = (OSError, IncompleteRead, ValueError, KeyError, TypeError)
+LEAGUE_ROSTER_HOSTS = {
+    ('ADL', '60206'): 'www46.myfantasyleague.com',
+    ('FAFL', '22686'): 'www43.myfantasyleague.com',
+}
 
 
 class ScheduleReadFailed(RuntimeError):
@@ -89,8 +93,16 @@ def public_json(url):
 
 def schedule(row, now):
     season = now.year if now.month > 2 else now.year - 1
-    root = f'https://api.myfantasyleague.com/{season}/export?JSON=1&'
-    roster = public_json(root + f'TYPE=rosters&L={row["leagueId"]}&FRANCHISE={row["franchiseId"]}')['rosters']['franchise']
+    path = (f'/{season}/export?JSON=1&TYPE=rosters'
+            f'&L={row["leagueId"]}&FRANCHISE={row["franchiseId"]}')
+    try:
+        payload = public_json('https://api.myfantasyleague.com' + path)
+    except SCHEDULE_ERRORS as error:
+        alternate = LEAGUE_ROSTER_HOSTS.get((row['key'], str(row['leagueId'])))
+        if not alternate or not transient_read(error):
+            raise
+        payload = public_json('https://' + alternate + path)
+    roster = payload['rosters']['franchise']
     roster = roster if isinstance(roster, list) else [roster]
     team, = [team for team in roster if str(team['id']) == row['franchiseId']]
     week = int(team['week'])
