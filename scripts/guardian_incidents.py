@@ -134,6 +134,9 @@ def report_missing_checks(coverage, state, dry, deliver, save, send):
     pending = []
     for item in coverage['incidents'].values():
         key = 'guardian-coverage:' + item['key']
+        if (item['mode'] == 'schedule' and 'scheduleFailures' in coverage
+                and item['league'] not in coverage['scheduleFailures']):
+            continue  # Keep the incident identity during recovery, but don't mail a healthy lookup.
         if item['status'] == 'open' and key not in state['sent']:
             # Preserve delivery receipts made before ownership migration.
             if item.get('delivery') == 'sent':

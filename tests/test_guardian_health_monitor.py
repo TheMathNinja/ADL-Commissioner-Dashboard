@@ -76,7 +76,14 @@ class MonitorTests(unittest.TestCase):
         recovered = monitor.evaluate(ledger(), later, NOW + timedelta(minutes=16), schedule)
         self.assertEqual(recovered['scheduleFailures'], {})
         self.assertEqual({p['mode']: p['status'] for p in recovered['incidents'].values() if p['league']=='FAFL'},
-                         {'monitor':'open','schedule':'resolved'})
+                         {'monitor':'open','schedule':'open'})
+        flapped = monitor.evaluate(ledger(), recovered, NOW + timedelta(minutes=31), fail_fafl)
+        schedules = [p for p in flapped['incidents'].values() if p['mode'] == 'schedule']
+        self.assertEqual(len(schedules), 1)
+        self.assertEqual(schedules[0]['kickoff'], NOW.isoformat())
+        good = monitor.evaluate(ledger(), flapped, NOW + timedelta(minutes=32), schedule)
+        confirmed = monitor.evaluate(ledger(), good, NOW + timedelta(minutes=92), schedule)
+        self.assertEqual(confirmed['incidents'][schedules[0]['key']]['status'], 'resolved')
 
     def test_schedule_outage_recovers_from_exact_week_without_inventing_a_receipt(self):
         now = NOW + timedelta(minutes=42)

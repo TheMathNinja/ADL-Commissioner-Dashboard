@@ -21,6 +21,7 @@ REPO = 'TheMathNinja/Chicago-Bears-Lineup-Guardian'
 STATE = 'data/guardian_coverage.json'
 LEDGER = 'data/guardian_health.json'
 SCHEDULE_ERRORS = (OSError, IncompleteRead, ValueError, KeyError, TypeError)
+SCHEDULE_REARM = timedelta(hours=1)
 LEAGUE_ROSTER_HOSTS = {
     ('ADL', '60206'): 'www46.myfantasyleague.com',
     ('FAFL', '22686'): 'www43.myfantasyleague.com',
@@ -167,6 +168,9 @@ def evaluate(ledger, original, now, get_schedule=schedule, get_week_schedule=nfl
     state.setdefault('schedule_history', {})
     schedules = state.setdefault('schedules', {})
     failed_since = state.setdefault('scheduleFailures', {})
+    recovery_since = state.setdefault('scheduleRecoverySince', {})
+    open_schedules = {item['league']: item for item in state.get('incidents', {}).values()
+                      if item['mode'] == 'schedule' and item['status'] == 'open'}
     problems = []
     observed, failures = {}, {}
     for row in ledger['leagues']:
@@ -198,8 +202,11 @@ def evaluate(ledger, original, now, get_schedule=schedule, get_week_schedule=nfl
                 pass
         if key not in observed:
             print(f'Guardian schedule source unavailable for {key} ({type(error).__name__}); retaining verified schedule if present.')
+            recovery_since.pop(key, None)
             failed = failed_since.setdefault(key, now.isoformat())
-            if now - stamp(failed) >= GRACE:
+            if key in open_schedules:
+                problems.append(open_schedules[key])
+            elif now - stamp(failed) >= GRACE:
                 problems.append({'key': key + ':schedule:' + failed, 'league': key, 'week': 0,
                                  'mode': 'schedule', 'kickoff': failed, 'lastVerified': None})
     for key, info in observed.items():
@@ -208,6 +215,13 @@ def evaluate(ledger, original, now, get_schedule=schedule, get_week_schedule=nfl
             state['schedule_history'][key + ':' + str(old['week'])] = {'league': key, 'schedule': old}
         schedules[key] = info
         failed_since.pop(key, None)
+        if key in open_schedules:
+            # One successful poll does not end a flapping schedule incident.
+            recovered = recovery_since.setdefault(key, now.isoformat())
+            if now - stamp(recovered) < SCHEDULE_REARM:
+                problems.append(open_schedules[key])
+            else:
+                recovery_since.pop(key, None)
     activated = stamp(state['activatedAt'])
     problems.extend(assess(ledger['checks'], state['schedules'], now, activated))
     for item in state['schedule_history'].values():
