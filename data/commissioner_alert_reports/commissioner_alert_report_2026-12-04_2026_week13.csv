@@ -1,0 +1,11 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,AFC,LVR,Las Vegas Raiders,Starting lineups require minimum 1 PK,0 PK,Must start 1 additional PK,,"[""position:PK""]",
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,AFC,MIA,Miami Dolphins,Starting lineups require minimum 1 PN,0 PN,Must start 1 additional PN,,"[""position:PN""]",
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,AFC,TEN,Tennessee Titans,Starting lineups require minimum 1 PN,0 PN,Must start 1 additional PN,,"[""position:PN""]",
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,NFC,GBP,Green Bay Packers,Starting lineups require minimum 1 PN,0 PN,Must start 1 additional PN,,"[""position:PN""]",
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,NFC,TBB,Tampa Bay Buccaneers,No starters on bye,"Andrews, Mark BAL TE on Bye in Week 13.  Must replace with eligible WR/TE.",,,"[""player:13671""]",
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,NFC,TBB,Tampa Bay Buccaneers,No starters on bye,"Sadiq, Kenyon NYJ TE on Bye in Week 13.  Must replace with eligible WR/TE.",,,"[""player:17543""]",
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,NFC,TBB,Tampa Bay Buccaneers,No starters on bye,"Jones, Travis BAL DT on Bye in Week 13.  Must replace with eligible DT.",,,"[""player:15863""]",
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,NFC,TBB,Tampa Bay Buccaneers,No starters on bye,"Phillips, Harrison NYJ DT on Bye in Week 13.  Must replace with eligible DT.",,,"[""player:13693""]",
+2026,13,2026-12-04 10:29:03 UTC,Illegal Lineup Warning,warning,NFC,TBB,Tampa Bay Buccaneers,No starters on bye,"Thomas, Azareye'h NYJ CB on Bye in Week 13.  Must replace with eligible CB.",,,"[""player:17143""]",
+2026,13,2026-12-04 10:29:03 UTC,Roster Readiness Warning,warning,NFC,CHI,Chicago Bears,Submitted PN must be an expected NFL starter (ADL V-A),"Your submitted PN, Browning, Jack, is not a projected NFL starter. Please remedy.",,,"[""starter-role:PN""]",
