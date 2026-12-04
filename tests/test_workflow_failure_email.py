@@ -595,6 +595,12 @@ class FailureReports(unittest.TestCase):
         with patch.object(m, 'jobs', return_value=completed), patch.object(
                 m, 'api', return_value={'status': 'ahead', 'behind_by': 0}):
             self.assertEqual(m.verified_recovery(m.REPOS[1], old, failed, [new]), new)
+            cancelled_cleanup = copy.deepcopy(failed)
+            cancelled_cleanup[0]['steps'].append(dict(name='Post cancelled cleanup', conclusion='cancelled'))
+            self.assertEqual(m.verified_recovery(m.REPOS[1], old, cancelled_cleanup, [new]), new)
+            end = m.gameday_time(old['updated_at'])
+            self.assertTrue(m.pages_service_recovery_pending(old, [], {}, end + m.timedelta(minutes=29)))
+            self.assertFalse(m.pages_service_recovery_pending(old, [], {}, end + m.timedelta(minutes=30)))
             for changes in ({'conclusion': 'failure'}, {'head_branch': 'preview'}, {'head_sha': None},
                             {'created_at': '2026-11-17T05:12:21Z'}, {'path': '.github/workflows/other.yml'}):
                 self.assertIsNone(m.verified_recovery(m.REPOS[1], dict(old, **changes), failed, [new]))

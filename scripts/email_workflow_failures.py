@@ -1092,8 +1092,8 @@ def pages_deploy_failure(run, steps):
 
 
 def pages_service_recovery_pending(run, steps, diagnoses, now):
-    return (pages_deploy_failure(run, steps)
-            and diagnoses.get('deploy') == 'pages-deployment-service-error'
+    return ((cancelled_pages_run(run) or (pages_deploy_failure(run, steps)
+            and diagnoses.get('deploy') == 'pages-deployment-service-error'))
             and now - gameday_time(run['updated_at']) < timedelta(minutes=30))
 
 
@@ -1363,8 +1363,9 @@ def verified_recovery(repo, run, job_list, history):
                 return later
             continue
         if cancelled_pages_run(run):
-            if not deployed_pages_replacement(repo, run, later, completed):
-                continue
+            if deployed_pages_replacement(repo, run, later, completed):
+                return later
+            continue
         elif pages_deploy_failure(run, failures(run, job_list)):
             if deployed_pages_replacement(repo, run, later, completed):
                 return later
@@ -1404,8 +1405,6 @@ def verified_recovery(repo, run, job_list, history):
                 return later
             continue
         if not affected:
-            if cancelled_pages and all(job.get('conclusion') == 'success' for job in job_list):
-                return later  # All original jobs succeeded, and the published descendant is verified.
             continue
         recovered = True
         for old in affected:
