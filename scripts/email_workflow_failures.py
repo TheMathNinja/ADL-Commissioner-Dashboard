@@ -1811,7 +1811,10 @@ def main():
                     state['sent'][key] = {'subject': subject}
                     save(state)
             review_sync(api, datetime.now(timezone.utc), args.dry_run, report_sync)
-        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+            status = getattr(error, 'code', None)
+            detail = f'HTTP {status}' if isinstance(status, int) else type(error).__name__
+            print(f'::warning::Private sync request monitor: {detail}')
             coverage_errors.append('Private sync request monitoring unavailable')
     private_since = os.environ.get('PRIVATE_FAILURE_REPORTING_SINCE','')
     forecast_request = None

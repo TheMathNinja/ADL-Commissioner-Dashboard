@@ -1,8 +1,11 @@
 """Relay owner refresh metadata only. All model work stays in private Actions."""
 import json
 import os
+import time
 import uuid
 from datetime import timedelta
+from http.client import IncompleteRead
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from guardian_health_monitor import REPO, stamp
@@ -15,8 +18,20 @@ WORKFLOW = 'sync_chi_team_tools.yml'
 def exchange(body=None):
     request = Request(URL, data=None if body is None else json.dumps(body).encode(), headers={
         'OAI-Sites-Authorization': 'Bearer ' + os.environ['CHI_SITE_SERVICE_TOKEN'], 'Content-Type': 'application/json'})
-    with urlopen(request, timeout=30) as response:
-        return json.load(response)
+    # Retry reads only. A lost response to a mutation does not prove it failed.
+    timeouts = (8, 12, 20) if body is None else (30,)
+    for attempt, timeout in enumerate(timeouts):
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                result = json.load(response)
+            if body is None and (not isinstance(result, dict) or 'current' not in result):
+                raise ValueError('Unexpected CHI sync response shape')
+            return result
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead, json.JSONDecodeError) as error:
+            if (attempt == len(timeouts) - 1 or
+                    isinstance(error, HTTPError) and error.code not in (408, 500, 502, 503, 504)):
+                raise
+            time.sleep(2 ** attempt)
 
 
 def dispatch(request_id, owner_requested=False):

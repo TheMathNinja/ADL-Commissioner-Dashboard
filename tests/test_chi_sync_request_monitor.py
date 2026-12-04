@@ -1,4 +1,5 @@
 import copy
+import io
 import sys
 import unittest
 from datetime import datetime, timezone, timedelta
@@ -11,6 +12,22 @@ import email_workflow_failures as reporter
 
 
 class Requests(unittest.TestCase):
+    def test_site_read_retries_transient_error_but_mutation_and_auth_do_not(self):
+        from urllib.error import HTTPError
+        unavailable = HTTPError(monitor.URL, 503, 'Unavailable', {}, None)
+        denied = HTTPError(monitor.URL, 403, 'Forbidden', {}, None)
+        with patch.dict(monitor.os.environ, {'CHI_SITE_SERVICE_TOKEN': 'fixture'}), \
+                patch.object(monitor.time, 'sleep'), patch.object(monitor, 'urlopen') as read:
+            read.side_effect = [unavailable, io.BytesIO(b'{"current":null}')]
+            self.assertEqual(monitor.exchange(), {'current': None})
+            self.assertEqual(read.call_count, 2)
+            for body, error in (({'action': 'claim'}, unavailable), (None, denied)):
+                read.reset_mock()
+                read.side_effect = error
+                with self.assertRaises(HTTPError):
+                    monitor.exchange(body)
+                read.assert_called_once()
+
     def setUp(self):
         policy = patch.object(monitor, 'paused', return_value=False)
         policy.start()
