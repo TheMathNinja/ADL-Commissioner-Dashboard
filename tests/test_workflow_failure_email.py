@@ -1251,6 +1251,19 @@ class GamedayReports(unittest.TestCase):
                 'teams': [{'projectedScore': 100, 'liveMatchups': [{}]}] * 32,
                 'liveBonusProbabilityBasis': 'final_event_outcome'}
 
+    def test_postseason_forecast_accepts_byes_but_requires_scheduled_matchup_odds(self):
+        now = m.gameday_time('2026-12-04T01:41:00Z')
+        snap = dict(self.snapshot('FAFL', now, False), week=13)
+        bye = dict(projectedScore=100, opponentIds=[], liveMatchups={})
+        playing = dict(projectedScore=100, opponentIds=['0002'],
+                       liveMatchups={'0002': dict(win=.4, loss=.6, tie=0)})
+        snap['teams'] = [bye] * 4 + [playing] * 28
+        self.assertEqual(m.inspect_gameday('FAFL', snap, now), '')
+        snap['teams'][4] = dict(playing, liveMatchups={})
+        self.assertIn('missing', m.inspect_gameday('FAFL', snap, now))
+        snap['teams'][4] = dict(bye, opponentIds=None)
+        self.assertIn('missing', m.inspect_gameday('FAFL', snap, now))
+
     def failed_repair(self, week=11):
         return dict(self.incident, week=week, repairStatus='needs_attention',
                     repairAttemptedAt=(self.start + m.timedelta(minutes=17)).isoformat(),

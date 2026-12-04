@@ -1545,9 +1545,22 @@ def inspect_gameday(league, snapshot, now):
     timestamp = datetime.fromisoformat(snapshot['fetchedAt'].replace('Z','+00:00'))
     if (now - timestamp).total_seconds() >= MAX_AGE_SECONDS:
         return 'The live snapshot is stale.'
+    def matchup_odds_present(team):
+        odds = team.get('liveMatchups')
+        if snapshot['week'] <= 12:
+            return bool(odds)
+        opponents = team.get('opponentIds')
+        return (isinstance(odds, dict) and isinstance(opponents, list)
+                and all(isinstance(opponent, str) for opponent in opponents)
+                and set(odds) == set(opponents)
+                and all(isinstance(row, dict) and all(
+                    type(row.get(key)) in (int, float) and 0 <= row[key] <= 1
+                    for key in ('win', 'tie', 'loss')) for row in odds.values()))
+
     if (snapshot.get('forecastsPending') or snapshot.get('liveProbabilityUnavailable') or
+        not any(t.get('liveMatchups') for t in teams) or
         len(teams) != 32 or any(not isinstance(t.get('projectedScore'), (int,float))
-            or not math.isfinite(t['projectedScore']) or not t.get('liveMatchups') for t in teams)):
+            or not math.isfinite(t['projectedScore']) or not matchup_odds_present(t) for t in teams)):
         return 'Projected points or matchup win probabilities are missing.'
     if snapshot['week'] <= 12 and (snapshot.get('liveBonusProbabilityUnavailable') or
             snapshot.get('liveBonusProbabilityBasis') != 'final_event_outcome'):
