@@ -1264,6 +1264,23 @@ class GamedayReports(unittest.TestCase):
         snap['teams'][4] = dict(bye, opponentIds=None)
         self.assertIn('missing', m.inspect_gameday('FAFL', snap, now))
 
+    def test_adl_watch_restart_claims_once_and_does_not_duplicate_a_running_watch(self):
+        now = m.gameday_time('2026-12-04T01:41:00Z')
+        snapshot = dict(teams=[dict(starters=[dict(kickoff=now.timestamp() - 60)])])
+        record = {}
+        with patch.dict(m.os.environ, {'PRIVATE_REPORT_TOKEN': 'fixture'}), \
+                patch.object(m, 'api') as read, patch.object(m, 'save') as save, \
+                patch.object(m.subprocess, 'run') as launch:
+            read.return_value = {'workflow_runs': [{'status': 'in_progress'}]}
+            m.request_idle_adl_watch({}, record, snapshot, now)
+            launch.assert_not_called()
+            read.return_value = {'workflow_runs': [{'status': 'completed'}]}
+            m.request_idle_adl_watch({}, record, snapshot, now)
+            m.request_idle_adl_watch({}, record, snapshot, now)
+            save.assert_called_once()
+            launch.assert_called_once()
+            self.assertIn('once=false', launch.call_args.args[0])
+
     def failed_repair(self, week=11):
         return dict(self.incident, week=week, repairStatus='needs_attention',
                     repairAttemptedAt=(self.start + m.timedelta(minutes=17)).isoformat(),

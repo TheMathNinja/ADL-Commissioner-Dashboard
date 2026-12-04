@@ -1590,6 +1590,27 @@ def gameday_failed_repair(receipt, week, season, now):
         return False
 
 
+def request_idle_adl_watch(state, record, snapshot, now):
+    if record.get('watch_restart_requested') or not os.environ.get('PRIVATE_REPORT_TOKEN'):
+        return
+    if not any(now.timestamp() - 5 * 3600 <= player.get('kickoff', -1) <= now.timestamp()
+               for team in snapshot.get('teams', []) for player in team.get('starters', [])
+               if type(player.get('kickoff')) in (int, float)):
+        return
+    path = 'actions/workflows/live_bonus_watch.yml'
+    runs = api(DAILY_REPO, path + '/runs?branch=main&per_page=10')['workflow_runs']
+    if any(run.get('status') != 'completed' for run in runs):
+        return
+    # Claim before the write; a lost response is not permission to dispatch twice.
+    record['watch_restart_requested'] = now.isoformat()
+    save(state)
+    subprocess.run(['gh', 'workflow', 'run', 'live_bonus_watch.yml',
+                    '--repo', DAILY_REPO, '--ref', 'main', '-f', 'once=false'],
+                   env={**os.environ, 'GH_TOKEN': os.environ['PRIVATE_REPORT_TOKEN']},
+                   capture_output=True, timeout=20, check=True)
+    print('Requested continuous ADL Watch; awaiting a fresh publication.')
+
+
 def check_gameday_direct(state, dry_run, receipts, coverage_errors, *, now=None):
     now = now or datetime.now(timezone.utc)
     local = now.astimezone(GAMEDAY_EASTERN)
@@ -1630,6 +1651,11 @@ def check_gameday_direct(state, dry_run, receipts, coverage_errors, *, now=None)
         record['last_bad'] = now.isoformat()
         record.pop('healthy_since', None)
         record.pop('last_good', None)
+        if league == 'ADL' and error == 'The live snapshot is stale.' and not dry_run:
+            try:
+                request_idle_adl_watch(state, record, evidence, now)
+            except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                print('::warning::ADL Watch restart could not be verified; retaining existing alert path.')
         receipt = receipts.get(league)
         if receipt and (week is None or receipt['week'] == week):
             legacy = f"gameday:{league}:{receipt['openedAt']}"
