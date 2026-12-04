@@ -1,6 +1,6 @@
 Salary-adjustment action report
 This is the complete current worklist. Previously reported items are included for context, not as new errors. Unchecked ENTD? entries are warnings until a completed official snapshot is missed.
-Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_03_ADLSalAdjCurator.csv
+Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_04_ADLSalAdjCurator.csv
 
 1. Items to Enter into Contract Admin and MFL
 Enter these missing source contracts in Contract Admin and verify the calculated adjustment.
@@ -13,11 +13,13 @@ Previously reported; still outstanding:
   Notes: CLEARED WAIVERS
 - Dropped 12/1/2026 09:50:51 ET by CAR: Danielle Hunter HOU DE ($10.45 / 1 yr / 2025 UFA)
   Notes: CLEARED WAIVERS
-New entry request:
 - Dropped 12/2/2026 13:52:39 ET by SEA: Cody Barton TEN LB ($4.95 / 2 yr / 2025 UFA)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 4, 2026
+  Notes: CLEARED WAIVERS
 - Dropped 12/2/2026 14:29:03 ET by MIN: DeShon Elliott PIT S ($7.70 / 2 yr / 2025 RRFA)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 4, 2026
+  Notes: CLEARED WAIVERS
+New entry request:
+- Dropped 12/3/2026 22:50:36 ET by MIA: Kenneth Gainwell TBB RB ($2.10 / 1 yr / 2026 UFA)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 5, 2026
 
 2. Items in Contract Admin to be Entered into MFL
 None outstanding.
