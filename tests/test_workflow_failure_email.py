@@ -13,6 +13,33 @@ import email_workflow_failures as m
 
 
 class FailureReports(unittest.TestCase):
+    def test_cancelled_correction_poll_requires_fresh_production_reconciliation(self):
+        repo = 'TheMathNinja/FAFL-GM-Dashboard'
+        step = 'Compare MFL player scores and refresh on changes'
+        run = dict(path='.github/workflows/poll_score_corrections.yml', workflow_id=1,
+                   display_title='Poll Thursday score corrections (production)', head_branch='main',
+                   conclusion='cancelled', created_at='2026-12-04T00:49:34Z',
+                   updated_at='2026-12-04T00:58:53Z')
+        later = dict(run, id=47242482142, conclusion='success', created_at='2026-12-04T01:19:38Z',
+                     updated_at='2026-12-04T01:19:52Z')
+        now = m.gameday_time('2026-12-04T01:28:00Z')
+        self.assertEqual(m.correction_poll_replacement(repo, run, [], now), 'pending')
+        expired = m.gameday_time('2026-12-04T01:30:00Z')
+        self.assertIsNone(m.correction_poll_replacement(repo, run, [], expired))
+        result = dict(week=12, league='22686', observed_at='2026-12-04T01:19:46Z',
+                      dry_run=False, ready=True,
+                      reason='Final franchise scores, standings, all-play, potential points and player scores agree')
+        job = dict(id=2, name='check', conclusion='success',
+                   steps=[dict(name=step, conclusion='success')])
+        with patch.object(m, 'jobs', return_value=[job]), \
+                patch('weekly_refresh_reliability.fetch_job_log') as logs:
+            prefix = '2026-12-04T01:19:50.2279733Z '
+            logs.return_value = prefix + json.dumps(result)
+            self.assertEqual(m.correction_poll_replacement(repo, run, [later], now), later['id'])
+            for override in (dict(dry_run=True), dict(week=11), dict(ready=False),
+                             dict(observed_at='2026-12-04T00:55:00Z')):
+                logs.return_value = prefix + json.dumps(dict(result, **override))
+                self.assertIsNone(m.correction_poll_replacement(repo, run, [later], expired))
     def test_mfl_pregame_archive_shares_capture_and_never_backfills(self):
         from datetime import timedelta
         from mfl_pregame_archive import capture, due_slots

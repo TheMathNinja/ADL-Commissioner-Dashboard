@@ -414,6 +414,57 @@ def cancelled_without_runner_after_same_day_success(run, job_list, history):
     )
 
 
+def correction_poll_replacement(repo, run, history, now):
+    from weekly_refresh_reliability import fetch_job_log
+
+    leagues = {'TheMathNinja/ADL-GM-Dashboard': '60206', 'TheMathNinja/FAFL-GM-Dashboard': '22686'}
+    path = '.github/workflows/poll_score_corrections.yml'
+    title = 'Poll Thursday score corrections (production)'
+    step = 'Compare MFL player scores and refresh on changes'
+    if (repo not in leagues or run.get('path') != path or run.get('display_title') != title
+            or run.get('head_branch') != 'main' or run.get('conclusion') != 'cancelled'):
+        return None
+    eastern = ZoneInfo('America/New_York')
+    local = gameday_time(run['created_at']).astimezone(eastern)
+    september = local.date().replace(month=9, day=1)
+    opener = september + timedelta(days=(-september.weekday()) % 7 + 7)
+    week = (local.date() - opener).days // 7 + 1
+    if not 1 <= week <= 17:
+        return None
+    for candidate in history:
+        if (candidate.get('workflow_id') != run['workflow_id'] or candidate.get('path') != path
+                or candidate.get('display_title') != title or candidate.get('head_branch') != 'main'
+                or candidate.get('conclusion') != 'success'
+                or gameday_time(candidate['created_at']) <= gameday_time(run['updated_at'])
+                or gameday_time(candidate['created_at']).astimezone(eastern).date() != local.date()):
+            continue
+        try:
+            for job in jobs(repo, candidate):
+                if (job.get('name') != 'check' or job.get('conclusion') != 'success'
+                        or not any(s.get('name') == step and s.get('conclusion') == 'success'
+                                   for s in job.get('steps', []))):
+                    continue
+                for line in fetch_job_log(repo, job['id']).splitlines():
+                    timestamp, _, payload = line.lstrip('\ufeff').partition(' ')
+                    if not payload.startswith('{"week":'):
+                        continue
+                    try:
+                        logged_at = gameday_time(timestamp)
+                        result = json.loads(payload)
+                    except ValueError:
+                        continue
+                    if (result.get('week') == week and str(result.get('league')) == leagues[repo]
+                            and result.get('dry_run') is False and result.get('ready') is True
+                            and result.get('reason') ==
+                            'Final franchise scores, standings, all-play, potential points and player scores agree'
+                            and gameday_time(candidate['created_at']) <= gameday_time(result['observed_at'])
+                            <= logged_at <= gameday_time(candidate['updated_at'])):
+                        return candidate['id']
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            continue
+    return 'pending' if now - gameday_time(run['updated_at']) < timedelta(minutes=30) else None
+
+
 def correction_publication(repo, run):
     if PurePosixPath(run.get('path','').split('@')[0]).name != 'poll_score_corrections.yml':return None
     local=datetime.fromisoformat(run['created_at'].replace('Z','+00:00')).astimezone(ZoneInfo('America/New_York'))
@@ -2051,6 +2102,12 @@ def main():
                         state['checked'][key] = run.get('conclusion')
                     continue
                 incident = incident_key(repo, run)
+                replacement = correction_poll_replacement(repo, run, history, datetime.now(timezone.utc))
+                if replacement == 'pending':
+                    continue  # The existing production polling cadence supplies the replacement.
+                if replacement:
+                    state['checked'][key] = f'verified later production correction poll {replacement}'
+                    continue
                 codes, diagnoses = rebuild or failure_evidence(repo, run, job_list)
                 if pages_service_recovery_pending(run, failed, diagnoses, datetime.now(timezone.utc)):
                     continue  # Wait for publication evidence, not another dispatched deploy.
