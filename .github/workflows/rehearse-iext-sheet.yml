@@ -1,8 +1,5 @@
 name: Rehearse iEXT sheet sync
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/rehearse-iext-sheet.yml']
   workflow_dispatch:
 permissions:
   contents: read
