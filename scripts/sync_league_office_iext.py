@@ -90,10 +90,32 @@ def sheet_changes(grid, tab, offset, original, updated):
     return requests
 
 
+def commissioner_recipients():
+    from fafl_inactivity import MFL
+    def addresses(raw):
+        return [address for _, address in getaddresses([str(raw or "").replace(";", ",")]) if "@" in address]
+
+    extras = addresses(os.getenv("ADL_ALERT_DIGEST_EXTRA_EMAILS"))
+    fallback = addresses(os.getenv("ADL_ALERT_EMAIL_TO"))
+    configured = os.getenv("ADL_ALERT_DIGEST_FRANCHISES") or "CHI,KCC,IND,SEA"
+    franchises = {code.strip().upper() for code in configured.split(",")}
+    try:
+        source = MFL()
+        source.host = "www46.myfantasyleague.com"
+        source.login()
+        rows = source.export("league", L="60206")["franchises"]["franchise"]
+        recipients = [email for team in rows if team["abbrev"] in franchises
+                      for email in addresses(team.get("email"))]
+    except (OSError, ValueError, KeyError) as error:
+        if not fallback:
+            raise ValueError("MFL commissioner contacts unavailable and no fallback is configured") from error
+        recipients = fallback
+    return list(dict.fromkeys((recipients or fallback) + extras))
+
+
 def alert(filing, reason):
     from send_plain_email import send_payload
-    recipients = [address for _, address in getaddresses(
-        [os.environ["ADL_ALERT_EMAIL_TO"].replace(";", ",")]) if address]
+    recipients = commissioner_recipients()
     if not recipients:
         raise ValueError("No commissioner recipients configured")
     send_payload({"to": recipients, "subject": f"ADL Contract Admin iEXT review · {filing['player']}",
