@@ -2,8 +2,7 @@
 import json
 import os
 import re
-import smtplib
-from email.message import EmailMessage
+from email.utils import getaddresses
 from urllib.request import Request, urlopen
 
 SHEET = "1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw"
@@ -92,19 +91,22 @@ def sheet_changes(grid, tab, offset, original, updated):
 
 
 def alert(filing, reason):
-    message = EmailMessage()
-    message["From"] = os.environ["ADL_ALERT_EMAIL_FROM"]
-    message["To"] = os.environ["ADL_ALERT_EMAIL_TO"]
-    message["Subject"] = f"ADL Contract Admin iEXT review · {filing['player']}"
-    message.set_content(f"{filing['abbreviation']} · Week {filing['extensionWeek']}\n"
-                        f"{reason}\n\nhttps://docs.google.com/spreadsheets/d/{SHEET}/edit#gid=354610340")
-    host, port = os.environ["ADL_SMTP_SERVER"], int(os.getenv("ADL_SMTP_PORT") or 587)
-    factory = smtplib.SMTP_SSL if port == 465 else smtplib.SMTP
-    with factory(host, port, timeout=20) as smtp:
-        if port != 465:
-            smtp.starttls()
-        smtp.login(os.environ["ADL_SMTP_USERNAME"], os.environ["ADL_SMTP_PASSWORD"])
-        smtp.send_message(message)
+    from send_plain_email import send_payload
+    recipients = [address for _, address in getaddresses(
+        [os.environ["ADL_ALERT_EMAIL_TO"].replace(";", ",")]) if address]
+    if not recipients:
+        raise ValueError("No commissioner recipients configured")
+    send_payload({"to": recipients, "subject": f"ADL Contract Admin iEXT review · {filing['player']}",
+                  "body": f"{filing['abbreviation']} · Week {filing['extensionWeek']}\n{reason}\n\n"
+                          f"https://docs.google.com/spreadsheets/d/{SHEET}/edit#gid=354610340"})
+
+
+def verify_terms(salary_cell, years_cell, expected, row):
+    salary, years = value(salary_cell), value(years_cell)
+    formulas = all("formulaValue" in entered(cell) for cell in (salary_cell, years_cell))
+    if not formulas or salary != expected["salary"] or years != expected["years"]:
+        raise ValueError(f"EXT row {row} calculates {salary!s} / {years!s} years. "
+                         f"MFL confirmed {expected['salary']:.2f}M / {expected['years']} years.")
 
 
 def main():
@@ -126,7 +128,7 @@ def main():
 
     def grid():
         doc = api("GET", params={"ranges": "EXT!A1:AY83", "includeGridData": "true",
-                                 "fields": "sheets(properties(sheetId),data(rowData(values(userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle))))"})
+                                 "fields": "sheets(properties(sheetId),data(rowData(values(userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle)))))"})
         tab = doc["sheets"][0]
         values = [r.get("values", []) for r in tab["data"][0]["rowData"]]
         return tab["properties"]["sheetId"], [(r + [{}] * 51)[:51] for r in values]
@@ -156,12 +158,7 @@ def main():
             batch(sheet_changes(cells, tab, offset, old, new))
             _, refreshed = grid()
             salary_cell, years_cell = refreshed[row][offset + 23:offset + 25]
-            salary, years = value(salary_cell), value(years_cell)
-            expected = filing["step"]
-            formulas = all("formulaValue" in entered(cell) for cell in (salary_cell, years_cell))
-            if not formulas or salary != expected["salary"] or years != expected["years"]:
-                raise ValueError(f"EXT row {row + 1} calculates {salary!s} / {years!s} years. "
-                                 f"MFL confirmed {expected['salary']:.2f}M / {expected['years']} years.")
+            verify_terms(salary_cell, years_cell, filing["step"], row + 1)
         except ValueError as error:
             alert(filing, str(error))
             batch([mark(filing, "alerted")])
