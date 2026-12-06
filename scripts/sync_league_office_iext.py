@@ -136,7 +136,7 @@ def main():
             "metadataValue": filing["id"] + "|" + state, "location": {"spreadsheet": True}, "visibility": "DOCUMENT"}}}
 
     token = os.environ["ADL_OFFICE_LEDGER_READER"]
-    with urlopen(Request(OFFICE, headers={"Authorization": "Bearer " + token}), timeout=25) as response:
+    with urlopen(Request(OFFICE, headers={"Authorization": "Bearer " + token, "User-Agent": "ADL-Commissioner-Dashboard/1.0", "Accept": "application/json"}), timeout=25) as response:
         filings = json.load(response)["filings"]
     if not filings:
         return
