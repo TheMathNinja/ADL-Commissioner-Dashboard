@@ -1,0 +1,15 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,AFC,BUF,Buffalo Bills,No inactive players allowed in starting lineup,"Washington, Parker JAC WR is inactive (O)",,,"[""player:16192""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,AFC,BUF,Buffalo Bills,No inactive players allowed in starting lineup,"Rodriguez, Malcolm DET LB is inactive (I)",,,"[""player:15914""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,AFC,CIN,Cincinnati Bengals,No inactive players allowed in starting lineup,"Davis, Carlton NEP CB is inactive (O)",MFL shows a GM submission after the inactive designation and before kickoff.,,"[""player:13710""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,AFC,LAC,Los Angeles Chargers,No inactive players allowed in starting lineup,"Strange, Brenton JAC TE is inactive (O)",,,"[""player:16269""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,AFC,LVR,Las Vegas Raiders,Starting lineups require minimum 1 PK,0 PK,Must start 1 additional PK,,"[""position:PK""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,AFC,TEN,Tennessee Titans,Starting lineups require minimum 1 PN,0 PN,Must start 1 additional PN,,"[""position:PN""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,NFC,CHI,Chicago Bears,No inactive players allowed in starting lineup,"Skattebo, Cam NYG RB is inactive (O)",,,"[""player:17045""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,NFC,CHI,Chicago Bears,No inactive players allowed in starting lineup,"Cashman, Blake MIN LB is inactive (O)",,,"[""player:14251""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,NFC,LAR,Los Angeles Rams,No inactive players allowed in starting lineup,"Washington, Parker JAC WR is inactive (O)",,,"[""player:16192""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,NFC,PHI,Philadelphia Eagles,No inactive players allowed in starting lineup,"Tuten, Bhayshul JAC RB is inactive (O)",,,"[""player:17052""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,NFC,PHI,Philadelphia Eagles,No inactive players allowed in starting lineup,"Ferguson, Jake DAL TE is inactive (O)",,,"[""player:15799""]",
+2026,13,2026-12-06 10:28:41 UTC,Illegal Lineup Warning,warning,NFC,PHI,Philadelphia Eagles,No inactive players allowed in starting lineup,"Knight, Demetrius CIN LB is inactive (O)",,,"[""player:17125""]",
+2026,13,2026-12-06 10:28:41 UTC,Roster Cap Violation,violation,AFC,TEN,Tennessee Titans,Maximum 45 non-suspended/non-holdout players on Active Roster + Taxi Squad,48 non-suspended/non-holdout Active + Taxi players,3 above maximum (45 Active + 3 Taxi),,,2
+2026,13,2026-12-06 10:28:41 UTC,Roster Cap Violation,violation,NFC,PHI,Philadelphia Eagles,Maximum 45 non-suspended/non-holdout players on Active Roster + Taxi Squad,46 non-suspended/non-holdout Active + Taxi players,1 above maximum (44 Active + 2 Taxi),,,1
