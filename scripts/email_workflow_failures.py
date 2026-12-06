@@ -1357,6 +1357,42 @@ def weekly_mail_replacement(repo, run, job_list, history, at):
     return None, ('pending' if at < ended + WEEKLY_MAIL_GRACE else 'retry_deadline')
 
 
+def inactivity_watch_replacement(repo, run, later, original, completed):
+    from weekly_refresh_reliability import fetch_job_log
+    check = 'Check FAFL inactivity and deliver scoped notifications'
+    notify = 'Request an independent failure notification'
+    if (repo != COMMISSIONER or run.get('path') != '.github/workflows/fafl-inactivity-watch.yml'
+            or run.get('display_title') != 'FAFL Inactivity Watch'
+            or later.get('display_title') != 'FAFL Inactivity Watch'
+            or later.get('head_branch') != 'main' or run.get('head_branch') != 'main'
+            or later.get('created_at', '') <= run.get('updated_at', '')
+            or not set(failures(run, original)) <= {'check: '+check, 'check: '+notify}
+            or 'check: '+check not in failures(run, original)):
+        return False
+    for job in completed:
+        if (job.get('name') != 'check' or job.get('conclusion') != 'success'
+                or not any(s.get('name') == check and s.get('conclusion') == 'success'
+                           for s in job.get('steps', []))):
+            continue
+        try:
+            log = fetch_job_log(repo, job['id'])
+        except (OSError, RuntimeError, ValueError, KeyError):
+            continue
+        for line in log.splitlines():
+            _, _, payload = line.partition(' ')
+            if not payload.startswith('{"mode":'):
+                continue
+            try:
+                result = json.loads(payload)
+            except ValueError:
+                continue
+            if (result.get('mode') == 'live' and result.get('franchises_checked') == 32
+                    and result.get('coverage') == []
+                    and 'FAFL inactivity check completed; no roster, lineup, ownership or winnings changes were made' in log):
+                return True
+    return False
+
+
 def verified_recovery(repo, run, job_list, history):
     """Suppress historical alerts only when the same production work passed."""
     if run.get('conclusion') not in BAD:
@@ -1379,6 +1415,8 @@ def verified_recovery(repo, run, job_list, history):
             completed = jobs(repo, later)
         except (OSError, RuntimeError, ValueError, KeyError):
             continue  # Unavailable recovery evidence must not hide the failure.
+        if inactivity_watch_replacement(repo, run, later, job_list, completed):
+            return later
         if (repo == DAILY_REPO and run.get('path') == GM_DASHBOARD_DEPLOY_PATH
                 and run.get('conclusion') == 'cancelled' and not job_list and not retry):
             if gm_dashboard_unstarted_recovered(repo, run, later, job_list, completed):

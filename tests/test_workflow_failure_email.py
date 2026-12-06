@@ -13,6 +13,26 @@ import email_workflow_failures as m
 
 
 class FailureReports(unittest.TestCase):
+    def test_inactivity_replacement_requires_real_check_not_failure_notification(self):
+        check = 'Check FAFL inactivity and deliver scoped notifications'
+        notify = 'Request an independent failure notification'
+        old = dict(path='.github/workflows/fafl-inactivity-watch.yml', head_branch='main',
+                   display_title='FAFL Inactivity Watch', updated_at='2026-12-05T18:55:43Z',
+                   conclusion='failure')
+        new = dict(old, created_at='2026-12-05T19:09:00Z')
+        def job(status, notification):
+            return dict(id=3, name='check', conclusion=status, steps=[
+                dict(name=check, conclusion=status), dict(name=notify, conclusion=notification)])
+        with patch('weekly_refresh_reliability.fetch_job_log') as log:
+            def evidence(mode):
+                return ('2026-12-05T19:09:48Z '+json.dumps(dict(mode=mode, franchises_checked=32, coverage=[]))
+                        +'\nFAFL inactivity check completed; no roster, lineup, ownership or winnings changes were made')
+            log.return_value = evidence('live')
+            original, completed = [job('failure', 'failure')], [job('success', 'skipped')]
+            self.assertTrue(m.inactivity_watch_replacement(m.COMMISSIONER, old, new, original, completed))
+            log.return_value = evidence('dry-run')
+            self.assertFalse(m.inactivity_watch_replacement(m.COMMISSIONER, old, new, original, completed))
+
     def test_overlapping_roster_refresh_requires_same_revision_and_verified_steps(self):
         old = dict(id=1, path='.github/workflows/refresh_rosters.yml', event='workflow_dispatch',
                    head_branch='main', head_sha='a'*40, display_title='Refresh Rosters',
