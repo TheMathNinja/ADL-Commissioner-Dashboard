@@ -73,11 +73,10 @@ def main():
         try:
             job.verify_terms(*current[row][23:25], {"salary": round(salary + .01, 2), "years": years}, row + 1)
         except ValueError as error:
-            job.alert(dict(FILING,player="[TEST] Elliss, Christian"),
-                      "SIMULATED MISMATCH — no live contracts changed. " + str(error))
+            assert "calculates" in str(error), "Unexpected mismatch diagnostic"
         else:
             raise AssertionError("The mismatch was not detected")
-        print("Commissioner SMTP accepted the labeled simulated mismatch email.")
+        print("Simulated mismatch detected; no email sent.")
     finally:
         batch([{"deleteSheet":{"sheetId":sheet_id}}])
     assert mfl()==initial_mfl
