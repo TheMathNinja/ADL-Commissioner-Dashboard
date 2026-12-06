@@ -13,6 +13,12 @@ import email_workflow_failures as m
 
 
 class FailureReports(unittest.TestCase):
+    def test_explicit_github_rate_limit_is_not_a_credential_failure(self):
+        generic = 'urllib.error.HTTPError: HTTP Error 403: Forbidden'
+        self.assertEqual(m.diagnose([generic])[0], 'credential-or-permission')
+        self.assertEqual(m.diagnose([generic, 'HTTP 403: API rate limit exceeded for installation.'])[0],
+                         'github-installation-rate-limit')
+
     def test_inactivity_replacement_requires_real_check_not_failure_notification(self):
         check = 'Check FAFL inactivity and deliver scoped notifications'
         notify = 'Request an independent failure notification'

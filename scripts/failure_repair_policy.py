@@ -24,6 +24,8 @@ RULES = (
     ('runner-unrelated-apt-source', r'^e:\s+failed to fetch https://packages\.microsoft\.com/ubuntu/24\.04/prod/'
      r'dists/noble/inrelease\s+.*\b403\s+forbidden\b',
      'The runner could not refresh an unrelated Microsoft apt source. Verify the Ubuntu-only R bootstrap on current main; do not rerun the old dashboard-writing revision.'),
+    ('github-installation-rate-limit', r'\bhttp 403: api rate limit exceeded for installation\b',
+     'GitHub exhausted the installation API quota. Wait for the normal scheduled check; do not bypass authorization.'),
     ('credential-or-permission', r'\b(?:http(?: error)?\s+40[13]|bad credentials|permission denied|'
      r'resource not accessible by integration|invalid_grant)\b',
      'Check the credential, access policy, or upstream authorization. Do not bypass a 403.'),

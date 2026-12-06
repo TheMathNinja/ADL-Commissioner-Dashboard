@@ -562,7 +562,7 @@ def failure_evidence(repo,run,job_list):
             log=subprocess.run(cmd,capture_output=True,text=True,timeout=25,encoding='utf8',errors='replace',check=True,env=env).stdout
             for line in log.splitlines():
                 line=re.split(r'\d{4}-\d\d-\d\dT[\d:.]+Z\s+',line,maxsplit=1)[-1].strip()
-                if not re.match(r'^(?:##\[error\]|(?:[\w.]*Error|collect_live_bonus\.MFLReadExhausted|fatal|error):)',line,re.I):continue
+                if not re.match(r'^(?:##\[error\]|HTTP 403: API rate limit exceeded for installation\b|(?:[\w.]*Error|collect_live_bonus\.MFLReadExhausted|fatal|error):)',line,re.I):continue
                 if 'process completed with exit code' in line.lower():continue
                 line=re.sub(r'actions/runs/\d+|\b[0-9a-f]{32,64}\b','<revision>',line)
                 errors.append(line)
@@ -2212,6 +2212,11 @@ def main():
                     state['checked'][key] = f'verified later production correction poll {replacement}'
                     continue
                 codes, diagnoses = rebuild or failure_evidence(repo, run, job_list)
+                if (repo == COMMISSIONER and run.get('path') == '.github/workflows/fafl-inactivity-watch.yml'
+                        and run.get('head_branch') == 'main' and run.get('display_title') == 'FAFL Inactivity Watch'
+                        and diagnoses.get('check') == 'github-installation-rate-limit'
+                        and datetime.now(timezone.utc) - gameday_time(run['updated_at']) < timedelta(minutes=75)):
+                    continue  # The hourly live check can recover after the installation quota resets.
                 if pages_service_recovery_pending(run, failed, diagnoses, datetime.now(timezone.utc)):
                     continue  # Wait for publication evidence, not another dispatched deploy.
                 live_repair = live_watch_read_recovery(repo, run, failed, diagnoses, datetime.now(timezone.utc))
