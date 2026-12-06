@@ -41,3 +41,5 @@ jobs:
               assert isinstance(json.load(response)["filings"],list)
           print("Authenticated production queue read succeeded.")
           PY
+
+# Run isolated verification with corrected Sheets field mask.
