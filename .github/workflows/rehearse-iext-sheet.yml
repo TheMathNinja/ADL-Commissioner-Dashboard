@@ -19,7 +19,10 @@ jobs:
       ADL_ALERT_EMAIL_FROM: ${{ secrets.ADL_ALERT_EMAIL_FROM }}
       ADL_ALERT_EMAIL_TO: ${{ secrets.ADL_ALERT_EMAIL_TO }}
       ADL_SMTP_SERVER: ${{ secrets.ADL_SMTP_SERVER }}
-      ADL_SMTP_PORT: ${{ secrets.ADL_SMTP_PORT }}
+      ADL_ALERT_DIGEST_EXTRA_EMAILS: ${{ secrets.ADL_ALERT_DIGEST_EXTRA_EMAILS }}
+      ADL_ALERT_DIGEST_FRANCHISES: CHI,KCC,IND,SEA
+      MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+      MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
       ADL_SMTP_USERNAME: ${{ secrets.ADL_SMTP_USERNAME }}
       ADL_SMTP_PASSWORD: ${{ secrets.ADL_SMTP_PASSWORD }}
     steps:
@@ -41,5 +44,3 @@ jobs:
               assert isinstance(json.load(response)["filings"],list)
           print("Authenticated production queue read succeeded.")
           PY
-
-# Run isolated verification with corrected Sheets field mask.
