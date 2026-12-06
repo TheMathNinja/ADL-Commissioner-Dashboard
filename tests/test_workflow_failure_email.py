@@ -13,6 +13,23 @@ import email_workflow_failures as m
 
 
 class FailureReports(unittest.TestCase):
+    def test_overlapping_roster_refresh_requires_same_revision_and_verified_steps(self):
+        old = dict(id=1, path='.github/workflows/refresh_rosters.yml', event='workflow_dispatch',
+                   head_branch='main', head_sha='a'*40, display_title='Refresh Rosters',
+                   conclusion='cancelled', status='completed', workflow_id=11, _account_report=True,
+                   created_at='2026-12-05T09:33:22Z', updated_at='2026-12-05T09:33:48Z')
+        new = dict(old, id=2, conclusion='success', created_at='2026-12-05T09:33:46Z',
+                   updated_at='2026-12-05T09:37:34Z')
+        steps = ['Refresh rosters, EXT and Salary Cap Manager data', 'Commit generated data',
+                 'Dispatch verified calculator deployment']
+        job = dict(name='refresh', conclusion='success',
+                   steps=[dict(name=name, conclusion='success') for name in steps])
+        with patch.object(m, 'jobs', return_value=[job]):
+            self.assertEqual(m.verified_recovery(m.DAILY_REPO, old, [], [new]), new)
+            self.assertIsNone(m.verified_recovery(m.DAILY_REPO, old, [], [dict(new, head_sha='b'*40)]))
+        with patch.object(m, 'jobs', return_value=[dict(job, steps=job['steps'][:2])]):
+            self.assertIsNone(m.verified_recovery(m.DAILY_REPO, old, [], [new]))
+
     def test_cancelled_correction_poll_requires_fresh_production_reconciliation(self):
         repo = 'TheMathNinja/FAFL-GM-Dashboard'
         step = 'Compare MFL player scores and refresh on changes'

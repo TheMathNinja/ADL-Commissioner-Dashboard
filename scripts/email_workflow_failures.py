@@ -1240,13 +1240,35 @@ def gm_dashboard_unstarted(repo, run, jobs):
 
 
 def gm_dashboard_cancellation_disposition(repo, run, jobs, now):
-    if not gm_dashboard_unstarted(repo, run, jobs):
+    if not (gm_dashboard_unstarted(repo, run, jobs) or roster_refresh_unstarted(repo, run, jobs)):
         return None
     try:
         ended = gameday_time(run['updated_at'])
         return 'pending' if ended <= now < ended + GM_DASHBOARD_REPLACEMENT_GRACE else 'retry_deadline'
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
+
+
+def roster_refresh_unstarted(repo, run, original):
+    return (repo == DAILY_REPO and not original and run.get('conclusion') == 'cancelled'
+            and run.get('path') == '.github/workflows/refresh_rosters.yml'
+            and run.get('event') == 'workflow_dispatch' and run.get('head_branch') == 'main'
+            and run.get('display_title') == 'Refresh Rosters'
+            and bool(re.fullmatch(r'[a-f0-9]{40}', run.get('head_sha') or '')))
+
+
+def roster_refresh_replacement(repo, run, later, original, completed):
+    if not roster_refresh_unstarted(repo, run, original):
+        return False
+    if (later.get('id') == run.get('id') or later.get('created_at', '') <= run['created_at']
+            or any(later.get(key) != run.get(key) for key in
+                   ('path', 'event', 'head_branch', 'head_sha', 'display_title'))):
+        return False
+    required = {'Refresh rosters, EXT and Salary Cap Manager data', 'Commit generated data',
+                'Dispatch verified calculator deployment'}
+    return any(job.get('name') == 'refresh' and job.get('conclusion') == 'success'
+               and required <= {s.get('name') for s in job.get('steps', []) if s.get('conclusion') == 'success'}
+               for job in completed)
 
 
 def gm_dashboard_unstarted_recovered(repo, run, later, original, completed):
@@ -1371,6 +1393,8 @@ def verified_recovery(repo, run, job_list, history):
                 return later
             continue
         elif not retry and later.get('created_at', '') <= run.get('updated_at', ''):
+            if roster_refresh_replacement(repo, run, later, job_list, completed):
+                return later
             if queued_fafl_rebuild_recovered(repo, run, later, job_list, completed):
                 return later
             unstarted_backup = (repo == GUARDIAN and guardian_operational_run(run)
