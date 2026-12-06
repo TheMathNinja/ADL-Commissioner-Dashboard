@@ -19,9 +19,10 @@ parse_emergency_add_posts <- function(doc, franchises, url) {
     distinct()
 }
 
-read_emergency_board_page <- function(url) {
-  response <- httr::RETRY("GET", url, httr::timeout(25), times = 3, quiet = TRUE)
-  httr::stop_for_status(response)
+read_emergency_board_page <- function(url, request = httr::RETRY) {
+  response <- request("GET", url, httr::timeout(25), times = 5, pause_base = 2,
+                      pause_cap = 15, terminate_on = c(400, 401, 403, 404), quiet = TRUE)
+  httr::stop_for_status(response, "read the MFL emergency-add message board")
   xml2::read_html(httr::content(response, as = "text", encoding = "UTF-8"))
 }
 

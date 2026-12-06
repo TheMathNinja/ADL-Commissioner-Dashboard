@@ -89,6 +89,16 @@ pages[[paste0(adhoc, "&pg=2")]] <- fixture(html)
 reads <- character()
 reader <- function(url) { reads <<- c(reads, url); stopifnot(url %in% names(pages)); pages[[url]] }
 discovered <- fetch_emergency_add_posts(2026, adds |> select(franchise, franchise_name), reader)
+retry_checked <- FALSE
+tryCatch(read_emergency_board_page("https://example.invalid", function(verb, url, ...,
+                                                                      times, pause_base, pause_cap,
+                                                                      terminate_on, quiet) {
+  stopifnot(verb == "GET", times == 5, pause_cap == 15, 403 %in% terminate_on,
+            !503 %in% terminate_on)
+  retry_checked <<- TRUE
+  stop("fixture: transport exhausted")
+}), error = function(e) stopifnot(conditionMessage(e) == "fixture: transport exhausted"))
+stopifnot(retry_checked)
 stopifnot(nrow(discovered) == 1L, length(reads) == 5L, !anyDuplicated(reads),
           discovered$source_url == paste0(adhoc, "&pg=2"), length(check(p = discovered)$accepted) == 1L)
 failed <- tryCatch(fetch_emergency_add_posts(2026, adds, function(url) {
