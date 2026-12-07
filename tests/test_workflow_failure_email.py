@@ -1323,6 +1323,10 @@ class GamedayReports(unittest.TestCase):
             save.assert_called_once()
             launch.assert_called_once()
             self.assertIn('once=false', launch.call_args.args[0])
+            m.request_idle_adl_watch({}, record, snapshot, now, final=True)
+            m.request_idle_adl_watch({}, record, snapshot, now, final=True)
+            self.assertEqual(launch.call_count, 2)
+            self.assertIn('once=true', launch.call_args.args[0])
 
     def failed_repair(self, week=11):
         return dict(self.incident, week=week, repairStatus='needs_attention',
