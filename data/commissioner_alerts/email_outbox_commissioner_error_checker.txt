@@ -1,28 +1,63 @@
 Salary-adjustment action report
 This is the complete current worklist. Previously reported items are included for context, not as new errors. Unchecked ENTD? entries are warnings until a completed official snapshot is missed.
-Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_04_ADLSalAdjCurator.csv
+Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_07_ADLSalAdjCurator.csv
 
 1. Items to Enter into Contract Admin and MFL
 Enter these missing source contracts in Contract Admin and verify the calculated adjustment.
-Previously reported; still outstanding:
-- Dropped 12/1/2026 15:13:56 ET by BUF: Ian Thomas LVR TE ($2.10 / 1 yr / 2026 UFA)
-  Notes: CLEARED WAIVERS
-- Dropped 12/1/2026 09:47:53 ET by CAR: Josh Jacobs GBP RB ($21.20 / 1 yr / 2026 mEXT)
-  Notes: CLEARED WAIVERS
-- Dropped 12/1/2026 09:47:53 ET by CAR: Quincy Williams CLE LB ($5.75 / 1 yr / 2025 UFA)
-  Notes: CLEARED WAIVERS
-- Dropped 12/1/2026 09:50:51 ET by CAR: Danielle Hunter HOU DE ($10.45 / 1 yr / 2025 UFA)
-  Notes: CLEARED WAIVERS
-- Dropped 12/2/2026 13:52:39 ET by SEA: Cody Barton TEN LB ($4.95 / 2 yr / 2025 UFA)
-  Notes: CLEARED WAIVERS
-- Dropped 12/2/2026 14:29:03 ET by MIN: DeShon Elliott PIT S ($7.70 / 2 yr / 2025 RRFA)
-  Notes: CLEARED WAIVERS
 New entry request:
-- Dropped 12/3/2026 22:50:36 ET by MIA: Kenneth Gainwell TBB RB ($2.10 / 1 yr / 2026 UFA)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 5, 2026
+- Dropped 12/6/2026 08:52:16 ET by TEN: Tyreek Hill FA WR ($3.33 / 2 yr / 2026 UFA)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 8, 2026
 
 2. Items in Contract Admin to be Entered into MFL
-None outstanding.
+Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: PHI | $9.08
+MFL roster-page total: PHI | $6.08
+Pending Contract Admin rows: D. Wyatt ($3.00; NFC Sal Adj row 172)
+Explanation: The $3.00 difference is fully explained by rows whose ENTD? field is not marked.
+Required: Enter the pending PHI adjustment(s) in MFL before the next official cap snapshot: D. Wyatt ($3.00; NFC Sal Adj row 172). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
+
+Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: CHI | $21.86
+MFL roster-page total: CHI | $19.04
+Pending Contract Admin rows: R. Dowdle ($2.82; NFC Sal Adj row 173)
+Explanation: The $2.82 difference is fully explained by rows whose ENTD? field is not marked.
+Required: Enter the pending CHI adjustment(s) in MFL before the next official cap snapshot: R. Dowdle ($2.82; NFC Sal Adj row 173). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
+
+Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: MIN | $109.95
+MFL roster-page total: MIN | $103.02
+Pending Contract Admin rows: D. Elliott ($6.93; NFC Sal Adj row 171)
+Explanation: The $6.93 difference is fully explained by rows whose ENTD? field is not marked.
+Required: Enter the pending MIN adjustment(s) in MFL before the next official cap snapshot: D. Elliott ($6.93; NFC Sal Adj row 171). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
+
+Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: CAR | $46.40
+MFL roster-page total: CAR | $23.96
+Pending Contract Admin rows: J. Jacobs ($12.72; NFC Sal Adj row 167); Q. Williams ($3.45; NFC Sal Adj row 168); D. Hunter ($6.27; NFC Sal Adj row 169)
+Explanation: The $22.44 difference is fully explained by rows whose ENTD? field is not marked.
+Required: Enter the pending CAR adjustment(s) in MFL before the next official cap snapshot: J. Jacobs ($12.72; NFC Sal Adj row 167); Q. Williams ($3.45; NFC Sal Adj row 168); D. Hunter ($6.27; NFC Sal Adj row 169). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
+
+Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: SEA | $44.92
+MFL roster-page total: SEA | $41.95
+Pending Contract Admin rows: C. Barton ($2.97; NFC Sal Adj row 170)
+Explanation: The $2.97 difference is fully explained by rows whose ENTD? field is not marked.
+Required: Enter the pending SEA adjustment(s) in MFL before the next official cap snapshot: C. Barton ($2.97; NFC Sal Adj row 170). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
+
+Warning: Pending MFL entries from AFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: BUF | $6.97
+MFL roster-page total: BUF | $5.71
+Pending Contract Admin rows: I. Thomas ($1.26; AFC Sal Adj row 133)
+Explanation: The $1.26 difference is fully explained by rows whose ENTD? field is not marked.
+Required: Enter the pending BUF adjustment(s) in MFL before the next official cap snapshot: I. Thomas ($1.26; AFC Sal Adj row 133). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
+
+Warning: Pending MFL entries from AFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: MIA | $22.74
+MFL roster-page total: MIA | $21.48
+Pending Contract Admin rows: K. Gainwell ($1.26; AFC Sal Adj row 134)
+Explanation: The $1.26 difference is fully explained by rows whose ENTD? field is not marked.
+Required: Enter the pending MIA adjustment(s) in MFL before the next official cap snapshot: K. Gainwell ($1.26; AFC Sal Adj row 134). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
+
 
 3. Items that Need Correcting in Contract Admin or MFL
 None outstanding.
