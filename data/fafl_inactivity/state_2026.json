@@ -276,7 +276,11 @@
       "observed": "No owner-submitted Week 13 lineup; MFL may have inherited a lineup",
       "detected_at": "2026-12-08T04:09:44.592673+00:00",
       "status": "review",
-      "activity_at": null
+      "activity_at": null,
+      "notice": {
+        "status": "sending",
+        "attempted_at": "2026-12-08T04:09:51.267724+00:00"
+      }
     },
     "0014:2eae302f396e760dc873:lineup:13": {
       "franchise_id": "0014",
