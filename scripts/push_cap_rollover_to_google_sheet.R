@@ -184,4 +184,21 @@ googlesheets4::range_write(
   reformat = FALSE
 )
 
-message("Updated Contract Admin ", sheet_name, "!", target_range, " for week ", snapshot_week, ".")
+actual <- googlesheets4::read_sheet(
+  ss = sheet_id, range = paste0(sheet_name, "!", target_range), col_names = FALSE,
+  col_types = paste(ifelse(names(values) %in% numeric_columns, "d", "c"), collapse = "")
+)
+if (!identical(dim(actual), dim(values))) stop("Contract Admin readback dimensions do not match summary.")
+for (i in seq_along(values)) {
+  expected <- values[[i]]
+  observed <- actual[[i]]
+  matched <- if (names(values)[i] %in% numeric_columns) {
+    isTRUE(all.equal(as.numeric(expected), as.numeric(observed), tolerance = 1e-9))
+  } else {
+    blank <- function(x) ifelse(is.na(x), "", as.character(x))
+    identical(blank(expected), blank(observed))
+  }
+  if (!matched) stop("Contract Admin readback differs from cap summary in ", names(values)[i])
+}
+message("Verified Contract Admin against the cap summary for ", nrow(values), " teams and ",
+        ncol(values), " fields in ", sheet_name, "!", target_range, ".")

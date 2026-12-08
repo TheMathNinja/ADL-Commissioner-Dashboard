@@ -474,7 +474,7 @@ normalize_cap_summary_suffixes <- function(summary_df) {
   summary_df
 }
 
-get_mfl_injuries <- function(current_season, snapshot_week) {
+get_mfl_injuries <- function(current_season, snapshot_week, cutoff = NULL) {
   inj_resp <- httr::GET(
     url = paste0("https://api.myfantasyleague.com/", current_season, "/export"),
     query = list(TYPE = "injuries", W = snapshot_week, JSON = 1),
@@ -483,6 +483,14 @@ get_mfl_injuries <- function(current_season, snapshot_week) {
 
   inj_text <- httr::content(inj_resp, "text", encoding = "UTF-8")
   inj_json <- jsonlite::fromJSON(inj_text, flatten = TRUE)
+
+  if (!is.null(cutoff)) {
+    stamp <- suppressWarnings(as.numeric(inj_json$injuries$timestamp))
+    if (length(stamp) != 1L || !is.finite(stamp) || stamp >= as.numeric(cutoff) ||
+        !identical(as.integer(inj_json$injuries$week), as.integer(snapshot_week))) {
+      stop("MFL injury evidence does not predate the reconstruction cutoff for this week.")
+    }
+  }
 
   if ("error" %in% names(inj_json)) {
     warning(inj_json$error$`$t`)
@@ -605,6 +613,15 @@ cap_summarise_roster <- function(snapshot, franchise_lookup, vet_min) {
     dplyr::mutate(`Ill?` = dplyr::if_else(.data$A < 40 | .data$A + .data$TE > 45 | .data$Yrs > 120, "Y", ""))
 }
 
+cap_roster_fingerprint <- function(roster) {
+  blank <- function(x) trimws(ifelse(is.na(x), "", as.character(x)))
+  lines <- paste(sprintf("%04d", as.integer(roster$franchise_id)),
+                 blank(roster$player_id), blank(roster$roster_status),
+                 formatC(as.numeric(roster$salary), digits = 2L, format = "f", decimal.mark = "."),
+                 blank(as.integer(roster$contract_years)), blank(roster$contractInfo), sep = "|")
+  as.character(openssl::sha256(charToRaw(paste(sort(enc2utf8(lines), method = "radix"), collapse = "\n"))))
+}
+
 build_cap_accounting_snapshot <- function(
   current_season = get_current_season(),
   snapshot_week = as.integer(Sys.getenv("SNAPSHOT_WEEK", unset = "1")),
@@ -638,8 +655,23 @@ build_cap_accounting_snapshot <- function(
   output_warnings_csv <- file.path(base_dir, paste0(current_season, "w", snapshot_week, "_ADLsalarycapwarnings.csv"))
 
   franchise_lookup <- get_franchise_lookup(conn)
-  injuries_df <- get_mfl_injuries(current_season, snapshot_week)
+  cutoff_input <- Sys.getenv("ADL_CAP_CUTOFF_UTC")
+  expected_hash <- Sys.getenv("ADL_CAP_ROSTER_SHA256")
+  cutoff <- NULL
+  if (nzchar(cutoff_input) || nzchar(expected_hash)) {
+    cutoff <- as.POSIXct(cutoff_input, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+    if (is.na(cutoff) || format(cutoff, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC") != cutoff_input ||
+        cutoff >= Sys.time() || !grepl("^[0-9a-f]{64}$", expected_hash)) {
+      stop("Reconstruction requires a past UTC cutoff and a verified roster SHA-256.")
+    }
+  }
+  injuries_df <- get_mfl_injuries(current_season, snapshot_week, cutoff)
   sal_adj_entries <- get_mfl_salary_adjustments(conn)
+  if (!is.null(cutoff)) {
+    timestamps <- suppressWarnings(as.numeric(sal_adj_entries$timestamp))
+    if (any(!is.finite(timestamps))) stop("Salary adjustment has no verifiable timestamp.")
+    sal_adj_entries <- sal_adj_entries[timestamps < as.numeric(cutoff), ]
+  }
   sal_adj_summary <- summarise_salary_adjustments(sal_adj_entries)
   adjustment_dir <- file.path(base_dir, "adjustment_snapshots")
   dir.create(adjustment_dir, recursive = TRUE, showWarnings = FALSE)
@@ -647,7 +679,7 @@ build_cap_accounting_snapshot <- function(
     sal_adj_entries %>% dplyr::mutate(season = current_season, week = snapshot_week, captured_at_utc = format(Sys.time(), "%Y-%m-%d %H:%M:%S", tz = "UTC")),
     file.path(adjustment_dir, paste0(current_season, "w", snapshot_week, "_ADLsalaryadjustments.csv")), na = ""
   )
-  waiver_corrections <- build_waiver_corrections(
+  waiver_corrections <- if (!is.null(cutoff)) empty_waiver_corrections() else build_waiver_corrections(
     conn = conn,
     current_season = current_season,
     snapshot_week = snapshot_week,
@@ -663,6 +695,14 @@ build_cap_accounting_snapshot <- function(
       player_id = as.character(.data$player_id)
     ) %>%
     dplyr::left_join(injuries_df, by = "player_id")
+
+  if (!is.null(cutoff)) {
+    roster_hash <- cap_roster_fingerprint(snapshot_raw)
+    if (!identical(roster_hash, expected_hash)) {
+      stop("Archived roster fingerprint differs from the reviewed reconstruction.")
+    }
+    message("Verified midnight roster fingerprint across ", nrow(snapshot_raw), " entries.")
+  }
 
   snapshot_sorted <- snapshot_raw %>%
     dplyr::mutate(pos = factor(.data$pos, levels = cap_pos_order, ordered = TRUE)) %>%
@@ -808,6 +848,8 @@ build_cap_accounting_snapshot <- function(
       snapshot_taken_at_utc = format(snapshot_taken_at, "%Y-%m-%d %H:%M:%S", tz = "UTC"),
       snapshot_taken_at_et = format(snapshot_taken_at, "%Y-%m-%d %H:%M:%S %Z", tz = "America/New_York"),
       completed_at_utc = format(Sys.time(), "%Y-%m-%d %H:%M:%S", tz = "UTC"),
+      reconstructed_as_of_utc = if (is.null(cutoff)) NA_character_ else cutoff_input,
+      reconstructed_roster_sha256 = if (is.null(cutoff)) NA_character_ else expected_hash,
       workflow_run_url = Sys.getenv("GITHUB_SERVER_URL", unset = "") |> paste0("/", Sys.getenv("GITHUB_REPOSITORY", unset = ""), "/actions/runs/", Sys.getenv("GITHUB_RUN_ID", unset = ""))
     ),
     output_metadata_csv,

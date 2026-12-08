@@ -27,6 +27,14 @@ on:
         required: false
         type: boolean
         default: false
+      reconstructed_cutoff_utc:
+        description: "UTC cutoff for a reviewed historical roster reconstruction."
+        required: false
+        type: string
+      reconstructed_roster_sha256:
+        description: "SHA-256 of the reviewed historical roster."
+        required: false
+        type: string
       authorize_official_snapshot:
         description: "Authorize creation of a new immutable weekly snapshot."
         required: false
@@ -51,6 +59,8 @@ jobs:
       CURRENT_SEASON: "2026"
       ADL_WEEK_ONE_START: "2026-09-10"
       SNAPSHOT_WEEK: ${{ github.event.inputs.snapshot_week }}
+      ADL_CAP_CUTOFF_UTC: ${{ inputs.reconstructed_cutoff_utc }}
+      ADL_CAP_ROSTER_SHA256: ${{ inputs.reconstructed_roster_sha256 }}
       RAW_CACHE_DIR: cache/raw_league_data
       R_LIBS_USER: ${{ github.workspace }}/_lib
       GOOGLE_SERVICE_ACCOUNT_JSON_PRESENT: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON != '' }}
@@ -149,7 +159,9 @@ jobs:
           MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
         run: |
           Rscript tests/test_emergency_salary_preflight.R
-          Rscript scripts/preflight_emergency_salaries.R
+          if [ -z "$ADL_CAP_CUTOFF_UTC" ] && [ -z "$ADL_CAP_ROSTER_SHA256" ]; then
+            Rscript scripts/preflight_emergency_salaries.R
+          fi
           for attempt in 1 2 3; do
             Rscript scripts/run_cap_accounting.R && exit 0
             echo "Salary cap accounting attempt ${attempt} failed."
@@ -261,7 +273,7 @@ jobs:
           cat "$RUNNER_TEMP/cap-review.txt"
 
       - name: Email official snapshot confirmation
-        if: steps.localtime.outputs.notify_needed == 'true'
+        if: steps.localtime.outputs.notify_needed == 'true' && inputs.reconstructed_cutoff_utc == ''
         continue-on-error: true
         env:
           CURRENT_SEASON: ${{ env.CURRENT_SEASON }}
