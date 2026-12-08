@@ -292,14 +292,15 @@
       "count": 1,
       "observed": "No owner-submitted Week 13 lineup; MFL may have inherited a lineup",
       "detected_at": "2026-12-08T04:09:44.592673+00:00",
-      "status": "watch",
+      "status": "resolved",
       "activity_at": null,
       "notice": {
         "status": "accepted",
         "attempted_at": "2026-12-08T04:09:55.721086+00:00",
         "issued_at": "2026-12-08T04:09:55.721086+00:00"
       },
-      "deadline": "2026-12-13T04:09:55.721086+00:00"
+      "deadline": "2026-12-13T04:09:55.721086+00:00",
+      "resolved_at": "2026-12-08T13:13:01+00:00"
     },
     "0024:bcc3d4ff500357cc7c1e:lineup:13": {
       "franchise_id": "0024",
@@ -470,7 +471,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-08T13:09:48.915145+00:00",
+  "last_checked_at": "2026-12-08T14:09:42.865126+00:00",
   "digest_signature": "518818d708b34594459f30096eed205846a4795abce2b3371a132cf7bacf747d",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
