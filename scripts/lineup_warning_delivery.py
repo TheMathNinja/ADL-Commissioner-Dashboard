@@ -86,7 +86,7 @@ def deliver_lineup(payload, send, request=api):
     if payload.get('cc'):
         raise ValueError('GM lineup warnings must not CC commissioners')
     scope = digest(json.dumps([payload['lineup_season'], payload['lineup_week'], payload['lineup_franchise'],
-                               sorted(payload['to'])], separators=(',', ':')))
+                               sorted(payload.get('lineup_receipt_recipients') or payload['to'])], separators=(',', ':')))
     url = f'https://api.github.com/repos/{os.environ["GITHUB_REPOSITORY"]}/contents/data/email_delivery_receipts/lineup-{scope}.json'
     record = request(url + '?ref=main')
     if not record and not payload['lineup_entries']:

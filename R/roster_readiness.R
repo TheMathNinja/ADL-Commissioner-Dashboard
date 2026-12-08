@@ -172,7 +172,9 @@ send_coordinated_lineup_email <- function(alerts, season, week, checked_at, snap
   messages <- lapply(teams, function(franchise) {
     rows <- alerts |> filter(.data$franchise == .env$franchise)
     recipients <- directory |> filter(.data$franchise == .env$franchise)
-    if (!nrow(recipients) || !any(nzchar(recipients$email))) return(list(error = "offender_email_not_found"))
+    chicago <- identical(franchise, "CHI") && identical(get_env_or_default("ADL_LEAGUE_ID", "60206"), "60206")
+    to <- if (chicago) "fili.mikey@gmail.com" else recipients$email
+    if (!any(nzchar(to))) return(list(error = "offender_email_not_found"))
     label <- if (nrow(rows)) rows$franchise_name[[1]] else franchise
     subject <- paste0("ADL Roster Needs Attention - ", label, " - Week ", week)
     entries <- lapply(seq_len(nrow(rows)), function(i) {
@@ -193,7 +195,11 @@ send_coordinated_lineup_email <- function(alerts, season, week, checked_at, snap
       lineup_resolved = as.list(snapshot_keys("resolved", franchise)),
       lineup_held = as.list(snapshot_keys("held", franchise)), lineup_legacy = legacy)
     preview <- paste(c(subject, vapply(entries, `[[`, character(1), "body"), footer), collapse = "\n\n")
-    list(subject = subject, body = preview, to = recipients$email, payload = payload, has_alerts = nrow(rows) > 0L)
+    if (chicago && length(recipients$email)) {
+      # Keep the prior receipt scope without using it as a delivery address.
+      payload$lineup_receipt_recipients <- as.list(unique(trimws(recipients$email[nzchar(trimws(recipients$email))])))
+    }
+    list(subject = subject, body = preview, to = to, payload = payload, has_alerts = nrow(rows) > 0L)
   })
   errors <- vapply(messages, function(message) message$error %||% "", character(1))
   if (any(nzchar(errors))) return(failure(paste(unique(errors[nzchar(errors)]), collapse = ",")))

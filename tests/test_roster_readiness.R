@@ -97,6 +97,15 @@ stopifnot(
     paste0("Rule: ", c(violation$rule, needed$rule), "\nObserved: ", c(violation$observed, needed$observed)))
 )
 healthy <- check(depth = promoted)
+chicago_warning <- warning |> mutate(franchise = "CHI", franchise_name = "Chicago Bears")
+chicago_directory <- tibble(franchise = "CHI", franchise_id = "0005",
+  email = c("fili.mikey@gmail.com", "co-owner@example.test"))
+send_coordinated_lineup_email(chicago_warning, 2026, 13, now, directory = chicago_directory)
+chicago_mail <- tail(sent, 1L)[[1L]]
+stopifnot(identical(chicago_mail$to, "fili.mikey@gmail.com"), length(chicago_mail$cc) == 0L,
+  grepl("F=0005", chicago_mail$body, fixed = TRUE),
+  identical(unlist(chicago_mail$payload$lineup_receipt_recipients), chicago_directory$email),
+  identical(sent[[1]]$to, "min@example.test"))
 stopifnot("starter-role:QB" %in% attr(healthy, "resolved")$key)
 unknown <- check(depth = promoted, submitted = character())
 stopifnot(!"starter-role:QB" %in% attr(unknown, "resolved")$key)
