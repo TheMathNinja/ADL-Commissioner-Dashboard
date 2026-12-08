@@ -1,0 +1,2 @@
+season,week,snapshot_taken_at_utc,snapshot_taken_at_et,completed_at_utc,reconstructed_as_of_utc,reconstructed_roster_sha256,workflow_run_url
+2026,13,2026-12-08 17:34:15,2026-12-08 12:34:15 EST,2026-12-08 17:34:34,2026-12-08T05:00:00Z,5c76977b74d52f1bc8067f08467d07f98155d5320561e91041d1995ed4b8cf67,https://github.com/TheMathNinja/ADL-Commissioner-Dashboard/actions/runs/48118932867
