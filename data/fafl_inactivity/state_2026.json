@@ -265,6 +265,42 @@
       },
       "deadline": "2026-12-08T01:09:45.398379+00:00",
       "resolved_at": "2026-12-03T14:26:47+00:00"
+    },
+    "0007:d0aeaade439070ef87e8:lineup:13": {
+      "franchise_id": "0007",
+      "franchise": "Green Bay Packers",
+      "owner_key": "d0aeaade439070ef87e8",
+      "rule": "lineup",
+      "episode": 13,
+      "count": 2,
+      "observed": "No owner-submitted Week 13 lineup; MFL may have inherited a lineup",
+      "detected_at": "2026-12-08T04:09:44.592673+00:00",
+      "status": "review",
+      "activity_at": null
+    },
+    "0014:2eae302f396e760dc873:lineup:13": {
+      "franchise_id": "0014",
+      "franchise": "Los Angeles Rams",
+      "owner_key": "2eae302f396e760dc873",
+      "rule": "lineup",
+      "episode": 13,
+      "count": 1,
+      "observed": "No owner-submitted Week 13 lineup; MFL may have inherited a lineup",
+      "detected_at": "2026-12-08T04:09:44.592673+00:00",
+      "status": "pending_notice",
+      "activity_at": null
+    },
+    "0024:bcc3d4ff500357cc7c1e:lineup:13": {
+      "franchise_id": "0024",
+      "franchise": "Pittsburgh Steelers",
+      "owner_key": "bcc3d4ff500357cc7c1e",
+      "rule": "lineup",
+      "episode": 13,
+      "count": 3,
+      "observed": "No owner-submitted Week 13 lineup; MFL may have inherited a lineup",
+      "detected_at": "2026-12-08T04:09:44.592673+00:00",
+      "status": "review",
+      "activity_at": null
     }
   },
   "counts": {
@@ -273,16 +309,18 @@
     "0001:053b575baef80c94c14e:login": 1,
     "0012:6578b1f3d0572c373a34:login": 2,
     "0007:d0aeaade439070ef87e8:login": 2,
-    "0007:d0aeaade439070ef87e8:lineup": 1,
-    "0024:bcc3d4ff500357cc7c1e:lineup": 2,
-    "0014:2eae302f396e760dc873:login": 1
+    "0007:d0aeaade439070ef87e8:lineup": 2,
+    "0024:bcc3d4ff500357cc7c1e:lineup": 3,
+    "0014:2eae302f396e760dc873:login": 1,
+    "0014:2eae302f396e760dc873:lineup": 1
   },
   "audited_weeks": [
     8,
     9,
     10,
     11,
-    12
+    12,
+    13
   ],
   "activated_at": "2026-10-30T00:50:21.923557+00:00",
   "owners": {
@@ -416,7 +454,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-08T03:09:46.290929+00:00",
+  "last_checked_at": "2026-12-08T04:09:44.592673+00:00",
   "digest_signature": "518818d708b34594459f30096eed205846a4795abce2b3371a132cf7bacf747d",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
