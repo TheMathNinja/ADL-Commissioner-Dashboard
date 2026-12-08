@@ -313,8 +313,9 @@
       "status": "review",
       "activity_at": null,
       "notice": {
-        "status": "sending",
-        "attempted_at": "2026-12-08T04:09:59.553395+00:00"
+        "status": "accepted",
+        "attempted_at": "2026-12-08T04:09:59.553395+00:00",
+        "issued_at": "2026-12-08T04:09:59.553395+00:00"
       }
     }
   },
