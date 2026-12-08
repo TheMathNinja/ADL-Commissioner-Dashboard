@@ -1,5 +1,5 @@
 franchise,mfl_saladj,saladj_expected,saladj_expected_known,difference,status,adjustment_count,saladj_row_count,known_penalty_rows,missing_penalty_rows,missing_penalty_players,accelerated_rows,acceleration_declaration_players
-ATL,119.73,96.84,96.84,22.89,MISMATCH,24,16,16,0,,3,Tatum Bethune; Kwity Paye; Justin Fields
+ATL,119.73,98.1,98.1,21.63,MISMATCH,24,17,17,0,,3,Tatum Bethune; Kwity Paye; Justin Fields
 BAL,17.61,6.98,6.98,10.63,MISMATCH,11,9,9,0,,0,
 BUF,6.97,2.51,2.51,4.46,MISMATCH,6,2,2,0,,0,
 CAR,46.4,41.08,41.08,5.32,MISMATCH,13,10,10,0,,0,
@@ -18,7 +18,7 @@ MIN,109.95,100.36,100.36,9.59,MISMATCH,14,9,9,0,,6,Tershawn Wharton; Sam Darnold
 NEP,27.6,9.95,9.95,17.65,MISMATCH,7,4,4,0,,0,
 NYG,64.28,63.37,63.37,0.91,MISMATCH,13,12,12,0,,2,Courtland Sutton; Robert Spillane
 NYJ,-5.27,-11,-11,5.73,MISMATCH,3,2,2,0,,0,
-PHI,12.2,8.82,8.82,3.38,MISMATCH,6,5,5,0,,0,
+PHI,12.2,10.38,10.38,1.82,MISMATCH,6,5,5,0,,1,
 SEA,44.92,17.41,17.41,27.51,MISMATCH,15,8,8,0,,0,
 WAS,4.45,-2.27,-2.27,6.72,MISMATCH,10,8,8,0,,0,
 ARI,5.94,5.94,5.94,0,MATCH,4,4,4,0,,0,
