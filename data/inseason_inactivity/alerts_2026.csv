@@ -1,1 +1,2 @@
 violation_key,season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,violation_category,rule,observed,details,season_phase
+illegal_lineup|2026|LVR|13,2026,13,2026-12-08 05:29:45 EST,In-Season Inactivity Violation,violation,AFC,LVR,Las Vegas Raiders,Illegal Lineup,GM must submit a legal weekly lineup,Week 13 final MFL lineup has a confirmed structural violation: 0 PK; Week 13 final lineup: 0 PK,Must start 1 additional PK,inseason
