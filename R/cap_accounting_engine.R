@@ -619,7 +619,7 @@ cap_roster_fingerprint <- function(roster) {
                  blank(roster$player_id), blank(roster$roster_status),
                  formatC(as.numeric(roster$salary), digits = 2L, format = "f", decimal.mark = "."),
                  blank(as.integer(roster$contract_years)), blank(roster$contractInfo), sep = "|")
-  as.character(openssl::sha256(charToRaw(paste(sort(enc2utf8(lines), method = "radix"), collapse = "\n"))))
+  digest::digest(charToRaw(paste(sort(enc2utf8(lines), method = "radix"), collapse = "\n")), algo = "sha256", serialize = FALSE)
 }
 
 build_cap_accounting_snapshot <- function(
