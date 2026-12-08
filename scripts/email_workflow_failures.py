@@ -859,6 +859,28 @@ def weekly_preliminary_run(repo, run):
                              run.get('display_title') or '') is not None)
 
 
+def preliminary_deadline_owns_run(repo, run):
+    if repo not in (DAILY_REPO, FAFL_REPO) or run.get('head_branch') != 'main':
+        return False
+    local = gameday_time(run['created_at']).astimezone(GAMEDAY_EASTERN)
+    day = local.date()
+    if local.weekday() == 0 and (local.hour, local.minute) >= (23, 15):
+        day += timedelta(days=1)
+    if day.weekday() != 1:
+        return False
+    if (run.get('path') == '.github/workflows/poll_preliminary_scores.yml'
+            and run.get('display_title') == 'Poll preliminary score readiness (production)'):
+        return True
+    title = run.get('display_title') or ''
+    worker, name = ('refresh_extension_calculator.yml', 'Preliminary ADL') if repo == DAILY_REPO else ('refresh.yml', 'Official FAFL')
+    if (run.get('path') != '.github/workflows/' + worker or
+            not re.fullmatch(name + r' weekly update \u00b7 Week (?:[1-9]|1[0-7])(?: \u00b7 [a-f0-9]{64})?', title)):
+        return False
+    sept = day.replace(year=day.year - (day.month == 1), month=9, day=1)
+    week = (day - (sept + timedelta(days=(-sept.weekday()) % 7 + 7))).days // 7 + 1
+    return re.search(r'Week (\d+)', run['display_title'])[1] == str(week)
+
+
 def weekly_preliminary_recovered(repo, original, completed):
     """A signed-off preliminary refresh replaces branch skips, not actual errors."""
     successful = {job['name']: job for job in completed if job.get('conclusion') == 'success'}
@@ -2037,6 +2059,8 @@ def main():
                     continue
                 if fafl_repair.owns_retry(state, repo, run):
                     continue  # The original incident owns this exact retry's result.
+                if args.deadlines and preliminary_deadline_owns_run(repo, run):
+                    continue  # The league/week receipt watchdog owns this production outcome.
                 if notification_pending(repo,run,datetime.now(timezone.utc)):
                     continue  # Leave unacknowledged for the next periodic scan.
                 if str(run['id']) == os.environ.get('GITHUB_RUN_ID') and repo == os.environ['GITHUB_REPOSITORY']:
@@ -2373,6 +2397,15 @@ def weekly_completion_delivery_recorded(state, process, league, receipt):
                 or state.get('delivery_receipts', {}).get(key, {}).get('status') == 'accepted')
 
 
+def preliminary_receipt_verified(receipt, now):
+    try:
+        return (str(receipt.get('run_id', '')).isdigit()
+                and int(receipt['run_id']) > 0
+                and gameday_time(receipt['completed_at']) <= now)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def verified_final_lineup(season, week):
     path = f'data/adl_final_lineup_outcomes/{season}-{week}.json'
     item = api(GUARDIAN, f'contents/{path}?ref=main', allow_missing=True)
@@ -2489,10 +2522,14 @@ def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
         overdue(repo,'daily maintenance','Daily maintenance has not finished: '+today[0]['html_url'])
     process={1:'preliminary',3:'corrections'}.get(day.weekday())
     if not process or not 1<=week<=17:return
+    if process == 'preliminary' and local.hour < 11:
+        return  # Give the backup poll and weekly worker time to finish.
     email_state = None
     for repo,league in zip(REPOS[:2],['60206','22686']):
         receipt=mail.document(repo,'data/refresh_receipts/'+process+'.json') or {}
-        if (receipt.get('season'),str(receipt.get('league_id')),receipt.get('week'),receipt.get('process'),receipt.get('status'),receipt.get('payouts_verified'))==(season,league,week,process,'success',True) and (process!='corrections' or receipt.get('bonus_mfl_verified') is True):
+        if ((receipt.get('season'),str(receipt.get('league_id')),receipt.get('week'),receipt.get('process'),receipt.get('status'))
+                == (season,league,week,process,'success') and receipt.get('payouts_verified') is True
+                and (preliminary_receipt_verified(receipt, now) if process == 'preliminary' else receipt.get('bonus_mfl_verified') is True)):
             if receipt.get('run_id') and receipt.get('completed_at') and now - gameday_time(receipt['completed_at']) >= timedelta(minutes=30):
                 if email_state is None:
                     email_state = mail.document(COMMISSIONER, mail.STATE_PATH) or {}
@@ -2503,6 +2540,14 @@ def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
             continue
         # An already-notified failure of this delivery owns the incident.
         known=[entry for entry in state['sent'].values() if entry.get('delivery')==[repo,str(day),process,week]]
+        if process == 'preliminary' and known:
+            continue  # Do not resend an alert already delivered by the old per-run reporter.
+        if (process == 'preliminary' and local.hour < 12
+                and any(run.get('status') in {'queued', 'in_progress', 'waiting', 'requested', 'pending'}
+                        and preliminary_deadline_owns_run(repo, run)
+                        and gameday_time(run['created_at']).astimezone(GAMEDAY_EASTERN).date() == day
+                        for run in (histories or {}).get(repo, ()))):
+            continue  # Recheck the receipt, but do not wait past noon Eastern.
         if known and not any(r.get('conclusion')=='success' and incident_scope(repo,r)==entry['scope']
                              and r['updated_at']>entry['failed_at'] for entry in known for r in (histories or {}).get(repo,[])):continue
         overdue(repo,f'Week {week} {process}',f'No verified {process} publication receipt for {season} Week {week}. Check the poller and weekly worker; publication has not been confirmed.')

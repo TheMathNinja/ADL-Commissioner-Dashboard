@@ -1133,6 +1133,32 @@ class FailureReports(unittest.TestCase):
             m.check_deadlines(state,False,now);m.check_deadlines(state,False,now)
             self.assertEqual(send.call_count,3)
 
+    def test_preliminary_receipt_owns_week_13_and_only_unresolved_league_alerts(self):
+        repo = m.DAILY_REPO
+        run = dict(head_branch='main', path='.github/workflows/refresh_extension_calculator.yml',
+                   created_at='2026-12-08T14:14:21Z', display_title='Preliminary ADL weekly update \u00b7 Week 13')
+        self.assertTrue(m.preliminary_deadline_owns_run(repo, run))
+        self.assertFalse(m.preliminary_deadline_owns_run(repo, dict(run, display_title=run['display_title'][:-2]+'12')))
+        now = m.gameday_time('2026-12-08T16:05:00Z')
+        receipt = dict(season=2026, week=13, league_id='60206', process='preliminary', status='success',
+                       payouts_verified=True, run_id='48112785822', completed_at='2026-12-08T15:55:00Z')
+        daily = dict(display_title='Daily ADL League Maintenance', status='completed', created_at='2026-12-08T10:18:00Z')
+        state = {'sent': {}}
+        with patch.object(m, 'api', return_value={'workflow_runs': [daily]}), \
+                patch.object(m, 'check_final_lineup'), \
+                patch.object(m.mail, 'document', side_effect=lambda name, path: receipt if name == repo else None), \
+                patch.object(m, 'save'), patch.object(m.mail, 'send_email') as send:
+            m.check_deadlines(state, False, now - m.timedelta(minutes=10))
+            send.assert_not_called()
+            retry = dict(run, status='in_progress', path='.github/workflows/refresh.yml',
+                         display_title='Official FAFL weekly update \u00b7 Week 13')
+            m.check_deadlines(state, False, now, {m.FAFL_REPO: [retry]})
+            send.assert_not_called()
+            m.check_deadlines(state, False, now)
+            m.check_deadlines(state, False, now)
+            send.assert_called_once()
+            self.assertIn('FAFL-GM-Dashboard', send.call_args.args[0])
+
     def test_uncertain_deadline_does_not_hide_other_missing_publications(self):
         now=m.datetime.fromisoformat('2026-11-03T16:00:00+00:00')
         state={'sent':{}}
