@@ -69,6 +69,31 @@ class CompletionEmailTest(unittest.TestCase):
         self.receipt.update(process='corrections', bonus_mfl_verified=True)
         self.assertIsNotNone(self.verify())
 
+    def test_postseason_corrections_require_results_verified_by_the_same_run(self):
+        for week in (13, 15, 16, 17):
+            with self.subTest(week=week):
+                self.receipt.update(process='corrections', week=week, bonus_mfl_verified=True)
+                self.bonus = bonus_receipt(week)
+                self.payout['through_week'] = self.marker['week'] = week
+                self.feed['week'] = str(week)
+                self.baseline['weeks'][str(week)] = m.snapshot(self.feed, 2026, '60206', week)
+                self.job['steps'] = [dict(name='Enter and verify next postseason schedule in MFL',
+                                          conclusion='success')] if week < 17 else []
+                self.assertIsNone(self.verify())
+                step = dict(name=m.POSTSEASON_RESULTS_STEP, conclusion='failure')
+                self.job['steps'].append(step)
+                self.assertIsNone(self.verify())
+                step['conclusion'] = 'success'
+                result = self.verify()
+                self.assertIsNotNone(result)
+                _, body = m.message('corrections', [result])
+                self.assertIn('Consolation Game 4 results match MFL', body)
+                fifth = f'Fifth-place Game leg {week - 14} results match MFL'
+                if week in (15, 16):
+                    self.assertIn(fifth, body)
+                else:
+                    self.assertNotIn('Fifth-place Game', body)
+
     def test_queued_or_stale_bonus_metadata_blocks_even_if_completion_flag_true(self):
         self.receipt.update(process='corrections',bonus_mfl_verified=True)
         for key,value in [('status','queued'),('status','failure'),('run_id','old'),('week',2),('results',[])]:

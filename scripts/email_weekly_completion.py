@@ -31,6 +31,7 @@ LEAGUES = {
     'ADL': ('TheMathNinja/ADL-GM-Dashboard', '60206', 'refresh_extension_calculator.yml'),
     'FAFL': ('TheMathNinja/FAFL-GM-Dashboard', '22686', 'refresh.yml'),
 }
+POSTSEASON_RESULTS_STEP = 'Reconcile completed three-team postseason matchups in MFL'
 STATE_PATH = 'data/weekly_email_state.json'
 FAILURE_REPORT_STATE_PATH = 'data/workflow_failure_email_state.json'
 FAILURE_STATE_COMPACTION_BYTES = 950_000
@@ -205,6 +206,18 @@ def choose_receipts(process, receipts):
     return chosen
 
 
+def postseason_result_checks(week):
+    checks = ['Consolation Game 4'] if 13 <= week <= 17 else []
+    if week in (15, 16):
+        checks.append(f'Fifth-place Game leg {week - 14}')
+    return checks
+
+
+def completed_step(job, name):
+    steps = [step for step in job.get('steps', []) if step.get('name') == name]
+    return len(steps) == 1 and steps[0].get('conclusion') == 'success'
+
+
 def published(league, receipt):
     if not receipt.get('payouts_verified'):
         return None
@@ -222,13 +235,12 @@ def published(league, receipt):
     publishers = [j for j in jobs if j.get('name') == 'refresh']
     if len(publishers) != 1 or publishers[0]['status'] != 'completed' or publishers[0]['conclusion'] != 'success':
         return None
-    schedule_due = receipt.get('process') == 'corrections' and 12 <= receipt['week'] < 17
-    if schedule_due:
-        schedule_steps = [
-            step for step in publishers[0].get('steps', [])
-            if step.get('name') == 'Enter and verify next postseason schedule in MFL'
-        ]
-        if len(schedule_steps) != 1 or schedule_steps[0].get('conclusion') != 'success':
+    if receipt.get('process') == 'corrections':
+        week = receipt['week']
+        if 12 <= week < 17 and not completed_step(
+                publishers[0], 'Enter and verify next postseason schedule in MFL'):
+            return None
+        if postseason_result_checks(week) and not completed_step(publishers[0], POSTSEASON_RESULTS_STEP):
             return None
     site = f'https://themathninja.github.io/{repo.split("/")[1]}/'
     marker = get_json(site + 'weekly-refresh-status.json?run=' + run_id)
@@ -872,6 +884,9 @@ def message(process, checked):
             if r.get('player_scores_verified_at'):
                 lines.append('Same player-score revision verified after publication: ' + local_time(r['player_scores_verified_at']))
             lines.append('Due Bonus Games entries in MFL verified.')
+            if r['process'] == 'corrections':
+                for check in postseason_result_checks(r['week']):
+                    lines.append(f'Week {r["week"]} {check} results match MFL in both conferences after stat corrections.')
             if 12 <= r['week'] < 17:
                 lines.append(f'Week {r["week"] + 1} matchups verified in MFL.')
 

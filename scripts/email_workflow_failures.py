@@ -507,6 +507,12 @@ def message(repo, run, impact, failed, later_success, publication=None, later_cy
                   'Publication run: https://github.com/' + repo + '/actions/runs/' + str(publication['run_id'])]
     lines += ['', 'Failed steps:']
     lines += ['- ' + item for item in failed]
+    if any(item.endswith(': ' + mail.POSTSEASON_RESULTS_STEP) for item in failed):
+        match = re.search(r'\bWeek (\d+)\b', title)
+        checks = mail.postseason_result_checks(int(match[1])) if match else []
+        affected = ' and '.join(checks) or 'Consolation Game 4 and any fifth-place leg due'
+        lines += ['', f'MFL verification failed for {affected} after stat corrections. '
+                  'The Thursday completion email will wait for a verified run.']
     lines += ['', 'Run: ' + run['html_url'], 'Attempt: ' + str(run.get('run_attempt', 1)),
               'Started (UTC): ' + run.get('run_started_at', run['created_at']),
               'Run last updated (UTC): ' + run['updated_at'], '']
