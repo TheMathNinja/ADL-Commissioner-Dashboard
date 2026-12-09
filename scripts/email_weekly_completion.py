@@ -817,7 +817,7 @@ def message(process, checked):
     receipt = checked[0]['receipt']
     league = checked[0]['league']
     if process == 'preliminary':
-        label = 'Weekly publication package complete'
+        label = 'Preliminary dashboard publication'
         scope = [
             'Weekly records and Elo ratings',
             'Playoff forecast and bracket',
@@ -827,8 +827,8 @@ def message(process, checked):
         if league == 'ADL':
             scope += ['Extension Calculator data',
                       'Official salary cap snapshot and Contract Admin Cap Rollover update']
-        intro = (f'The Week {receipt["week"]} {league} weekly publication package completed '
-                 'successfully and the live dashboard was verified.')
+        intro = (f'The Week {receipt["week"]} {league} preliminary dashboard is live. '
+                 'This confirms dashboard publication, not official MFL Bonus Games entry.')
     else:
         label = 'Thursday correction publication complete'
         scope = [

@@ -3,6 +3,7 @@ import argparse
 import base64
 import copy
 import subprocess
+from tempfile import TemporaryDirectory
 from datetime import datetime, timedelta, timezone
 import http.client
 import json
@@ -10,7 +11,7 @@ import math
 import os
 import re
 import urllib.request
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import email_weekly_completion as mail
 from zoneinfo import ZoneInfo
 from maintenance_failure_links import covered_components, WATCHDOG_STEP
@@ -18,6 +19,7 @@ from guardian_incidents import validate_coverage, owned_check_failure, owned_sta
 from guardian_incidents import assessor_startup_disposition
 from failure_repair_policy import RULES as FAILURE_RULES, consider_replay, diagnose, fingerprint
 import fafl_rebuild_repair as fafl_repair
+import bonus_publication_watch as bonus_watch
 
 
 def watchdog_maintenance_evidence(repo, run, job_list):
@@ -2059,6 +2061,14 @@ def main():
                     continue
                 if fafl_repair.owns_retry(state, repo, run):
                     continue  # The original incident owns this exact retry's result.
+                if (args.deadlines and run.get('path') == '.github/workflows/' + bonus_watch.WORKFLOW
+                        and run.get('head_branch') == 'main'
+                        and ' \u00b7 official \u00b7 source manual \u00b7 ' in (run.get('display_title') or '')
+                        and any(k.startswith(f'bonus-mfl:{repo}:') and any(
+                            timedelta(0) <= gameday_time(run['created_at']) - gameday_time(attempt) <= timedelta(minutes=5)
+                            for attempt in rec.get('attempts', ()))
+                            for k, rec in state.get('bonus_mfl_recovery', {}).items())):
+                    continue  # A bounded missing-entry repair owns notification at its deadline.
                 if args.deadlines and preliminary_deadline_owns_run(repo, run):
                     continue  # The league/week receipt watchdog owns this production outcome.
                 if notification_pending(repo,run,datetime.now(timezone.utc)):
@@ -2485,6 +2495,64 @@ def check_final_lineup(state, dry, now, local, season, week, overdue):
                 key=key)
 
 
+def check_due_bonus(state, repo, preliminary, local, now, dry, overdue):
+    league, lid = ('ADL', '60206') if repo == DAILY_REPO else ('FAFL', '22686')
+    season, week = preliminary.get('season'), preliminary.get('week')
+    if (type(week) is not int or type(season) is not int or not 1 <= week <= 17
+            or season not in {local.year, local.year - 1}
+            or (str(preliminary.get('league_id')), preliminary.get('status'), preliminary.get('process'))
+            != (lid, 'success', 'preliminary') or preliminary.get('payouts_verified') is not True
+            or not preliminary_receipt_verified(preliminary, now)):
+        return
+    due = max((w for w in bonus_watch.eligible_weeks(week)
+               if bonus_watch.due_at(season, w, local) <= local), default=0)
+    if not due:
+        return
+    key = f'bonus-mfl:{repo}:{season}:{due}'
+    records = state.setdefault('bonus_mfl_recovery', {})
+    if records.get(key, {}).get('verified_at'):
+        return
+    receipt = mail.document(repo, 'data/bonus_mfl_sync_metadata.json') or {}
+    if bonus_watch.verified(receipt, league, season, due, now):
+        records[key] = {'verified_at': receipt['verified_at']}
+        return
+    runs = api(repo, f'actions/workflows/{bonus_watch.WORKFLOW}/runs?branch=main&per_page=30')['workflow_runs']
+    token = os.environ.get('PRIVATE_REPORT_TOKEN')
+    env = {**os.environ, 'GH_TOKEN': token} if token else os.environ
+    official = [r for r in runs if r.get('event') == 'workflow_dispatch'
+                and ' \u00b7 official \u00b7 source manual \u00b7 ' in (r.get('display_title') or '')]
+    for run in official[:3]:
+        if (run.get('conclusion') != 'success'
+                or gameday_time(run['created_at']) < bonus_watch.due_at(season, due, local)):
+            continue
+        with TemporaryDirectory() as directory:
+            result = subprocess.run(['gh', 'run', 'download', str(run['id']), '--repo', repo,
+                                     '--name', f'bonus-mfl-official-{run.get("run_attempt", 1)}', '--dir', directory],
+                                    env=env, capture_output=True, timeout=30)
+            path = Path(directory) / 'bonus_mfl_sync_metadata.json'
+            if result.returncode != 0 or not path.is_file():
+                continue
+            receipt = json.loads(path.read_text(encoding='utf-8'))
+            if bonus_watch.verified(receipt, league, season, due, now, run['id']):
+                records[key] = {'verified_at': receipt['verified_at'], 'run_id': str(run['id'])}
+                return
+    if dry:
+        return
+    record = records.setdefault(key, {'opened': now.isoformat()})
+
+    def request():
+        if token:
+            subprocess.run(['gh', 'workflow', 'run', bonus_watch.WORKFLOW, '--repo', repo, '--ref', 'main',
+                            '-f', f'week={week}', '-f', 'mode=official'],
+                           env=env, capture_output=True, timeout=20, check=False)
+
+    bonus_watch.reconcile(record, now, active=any(r.get('status') != 'completed' for r in runs),
+                          request=request, save=lambda: save(state),
+                          alert=lambda: overdue(repo, f'Week {due} MFL Bonus Games',
+                              f'{league} still has no verified MFL readback for every Bonus Game due through Week {due}. '
+                              'Check the official bonus sync before entering any adjustments manually.', key=key))
+
+
 def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
     local=now.astimezone(ZoneInfo('America/New_York'))
     if local.hour<10:return
@@ -2520,6 +2588,14 @@ def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
         overdue(repo,'daily maintenance','No main-branch daily maintenance run was found for '+str(day)+'. Check the scheduler.')
     elif not any(r['status']=='completed' for r in today):
         overdue(repo,'daily maintenance','Daily maintenance has not finished: '+today[0]['html_url'])
+    for repo in (DAILY_REPO, FAFL_REPO):
+        try:
+            check_due_bonus(state, repo, mail.document(repo, 'data/refresh_receipts/preliminary.json') or {},
+                            local, now, dry, overdue)
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            if delivery_errors is None:
+                raise
+            delivery_errors.append(f'{repo} Bonus Games coverage: {type(error).__name__}')
     process={1:'preliminary',3:'corrections'}.get(day.weekday())
     if not process or not 1<=week<=17:return
     if process == 'preliminary' and local.hour < 11:

@@ -1146,6 +1146,7 @@ class FailureReports(unittest.TestCase):
         state = {'sent': {}}
         with patch.object(m, 'api', return_value={'workflow_runs': [daily]}), \
                 patch.object(m, 'check_final_lineup'), \
+                patch.object(m, 'check_due_bonus'), \
                 patch.object(m.mail, 'document', side_effect=lambda name, path: receipt if name == repo else None), \
                 patch.object(m, 'save'), patch.object(m.mail, 'send_email') as send:
             m.check_deadlines(state, False, now - m.timedelta(minutes=10))
@@ -1158,6 +1159,41 @@ class FailureReports(unittest.TestCase):
             m.check_deadlines(state, False, now)
             send.assert_called_once()
             self.assertIn('FAFL-GM-Dashboard', send.call_args.args[0])
+
+    def test_bonus_watch_retries_twice_and_waits_for_readback(self):
+        now = m.gameday_time('2026-12-03T15:00:00Z')
+        record = {'opened': now.isoformat()}
+        from unittest.mock import Mock
+        request, save, alert = Mock(), Mock(), Mock()
+        def scan(minutes, active=False):
+            m.bonus_watch.reconcile(record, now + m.timedelta(minutes=minutes), active=active,
+                                    request=request, save=save, alert=alert)
+        scan(0)
+        scan(10)
+        scan(30, active=True)
+        request.assert_called_once()
+        scan(31)
+        scan(89)
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(save.call_count, 2)
+        alert.assert_not_called()
+        scan(90)
+        alert.assert_called_once()
+
+    def test_bonus_readback_rejects_preview_and_incomplete_week(self):
+        now = m.gameday_time('2026-12-08T16:00:00Z')
+        receipt = dict(week=13, season=2026, league='FAFL', mode='official', status='success',
+                       run_id='10', source_sha256='a'*64, verified_at=now.isoformat(), due_weeks=[3, 6, 9, 12])
+        receipt['results'] = [
+            dict(week=w, rows=[dict(week=w, id=f'{i:04}', W=(n if i <= 15 else 0),
+                                   L=(n if i >= 18 else 0), T=(n if 16 <= i <= 17 else 0))
+                               for i in range(1, 33)])
+            for w, n in [(3, 1), (6, 1), (9, 1), (12, 2)]
+        ]
+        self.assertTrue(m.bonus_watch.verified(receipt, 'FAFL', 2026, 12, now, 10))
+        self.assertFalse(m.bonus_watch.verified(dict(receipt, mode='preview'), 'FAFL', 2026, 12, now))
+        receipt['results'][-1]['rows'].pop()
+        self.assertFalse(m.bonus_watch.verified(receipt, 'FAFL', 2026, 12, now))
 
     def test_uncertain_deadline_does_not_hide_other_missing_publications(self):
         now=m.datetime.fromisoformat('2026-11-03T16:00:00+00:00')

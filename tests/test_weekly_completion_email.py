@@ -117,8 +117,8 @@ class CompletionEmailTest(unittest.TestCase):
     def test_eastern_time_and_duration(self):
         result = self.verify()
         subject, body = m.message('preliminary', [result])
-        self.assertEqual(subject, 'ADL 2026 Week 3: Weekly publication package complete')
-        self.assertIn('weekly publication package completed successfully', body)
+        self.assertEqual(subject, 'ADL 2026 Week 3: Preliminary dashboard publication')
+        self.assertIn('not official MFL Bonus Games entry', body)
         self.assertIn('- Extension Calculator data', body)
         self.assertIn('- Official salary cap snapshot and Contract Admin Cap Rollover update', body)
         self.assertNotIn('Preliminary scores', body)
@@ -231,7 +231,7 @@ class CompletionEmailTest(unittest.TestCase):
         result['league'] = 'FAFL'
         result['receipt'] = dict(result['receipt'], league_id='22686')
         subject, body = m.message('preliminary', [result])
-        self.assertEqual(subject, 'FAFL 2026 Week 3: Weekly publication package complete')
+        self.assertEqual(subject, 'FAFL 2026 Week 3: Preliminary dashboard publication')
         self.assertNotIn('Extension Calculator', body)
         self.assertNotIn('salary cap snapshot', body)
 
