@@ -1,65 +1,49 @@
 Salary-adjustment action report
 This is the complete current worklist. Previously reported items are included for context, not as new errors. Unchecked ENTD? entries are warnings until a completed official snapshot is missed.
-Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_07_ADLSalAdjCurator.csv
+Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_09_ADLSalAdjCurator.csv
 
 1. Items to Enter into Contract Admin and MFL
 Enter these missing source contracts in Contract Admin and verify the calculated adjustment.
 New entry request:
-- Dropped 12/6/2026 08:52:16 ET by TEN: Tyreek Hill FA WR ($3.33 / 2 yr / 2026 UFA)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 8, 2026
+- Dropped 12/8/2026 09:42:14 ET by ATL: CJ Henderson ATL CB ($2.10 / 1 yr / 2026 UFA)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 10, 2026
+Overdue at a completed official cap snapshot:
+Error Type: Missing entry in NFC Sal Adj tab (Contract Admin Sheet)
+Expected Sal Adj tab entry: ATL | CJ Henderson | Contract: $2.10 / 1 yr / 2026 UFA
+Original transaction/drop: Dec 8, 2026 at 9:42:14 AM ET
+Required: Add ATL's CJ Henderson drop ($2.10 / 1 yr / 2026 UFA) to the NFC Sal Adj tab.
+
 
 2. Items in Contract Admin to be Entered into MFL
-Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: PHI | $9.08
-MFL roster-page total: PHI | $6.08
-Pending Contract Admin rows: D. Wyatt ($3.00; NFC Sal Adj row 172)
-Explanation: The $3.00 difference is fully explained by rows whose ENTD? field is not marked.
-Required: Enter the pending PHI adjustment(s) in MFL before the next official cap snapshot: D. Wyatt ($3.00; NFC Sal Adj row 172). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
-
-Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: CHI | $21.86
-MFL roster-page total: CHI | $19.04
-Pending Contract Admin rows: R. Dowdle ($2.82; NFC Sal Adj row 173)
-Explanation: The $2.82 difference is fully explained by rows whose ENTD? field is not marked.
-Required: Enter the pending CHI adjustment(s) in MFL before the next official cap snapshot: R. Dowdle ($2.82; NFC Sal Adj row 173). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
-
-Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: MIN | $109.95
-MFL roster-page total: MIN | $103.02
-Pending Contract Admin rows: D. Elliott ($6.93; NFC Sal Adj row 171)
-Explanation: The $6.93 difference is fully explained by rows whose ENTD? field is not marked.
-Required: Enter the pending MIN adjustment(s) in MFL before the next official cap snapshot: D. Elliott ($6.93; NFC Sal Adj row 171). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
-
-Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: CAR | $46.40
-MFL roster-page total: CAR | $23.96
-Pending Contract Admin rows: J. Jacobs ($12.72; NFC Sal Adj row 167); Q. Williams ($3.45; NFC Sal Adj row 168); D. Hunter ($6.27; NFC Sal Adj row 169)
-Explanation: The $22.44 difference is fully explained by rows whose ENTD? field is not marked.
-Required: Enter the pending CAR adjustment(s) in MFL before the next official cap snapshot: J. Jacobs ($12.72; NFC Sal Adj row 167); Q. Williams ($3.45; NFC Sal Adj row 168); D. Hunter ($6.27; NFC Sal Adj row 169). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
-
-Warning: Pending MFL entries from NFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: SEA | $44.92
-MFL roster-page total: SEA | $41.95
-Pending Contract Admin rows: C. Barton ($2.97; NFC Sal Adj row 170)
-Explanation: The $2.97 difference is fully explained by rows whose ENTD? field is not marked.
-Required: Enter the pending SEA adjustment(s) in MFL before the next official cap snapshot: C. Barton ($2.97; NFC Sal Adj row 170). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
-
-Warning: Pending MFL entries from AFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: BUF | $6.97
-MFL roster-page total: BUF | $5.71
-Pending Contract Admin rows: I. Thomas ($1.26; AFC Sal Adj row 133)
-Explanation: The $1.26 difference is fully explained by rows whose ENTD? field is not marked.
-Required: Enter the pending BUF adjustment(s) in MFL before the next official cap snapshot: I. Thomas ($1.26; AFC Sal Adj row 133). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
-
-Warning: Pending MFL entries from AFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: MIA | $22.74
-MFL roster-page total: MIA | $21.48
-Pending Contract Admin rows: K. Gainwell ($1.26; AFC Sal Adj row 134)
-Explanation: The $1.26 difference is fully explained by rows whose ENTD? field is not marked.
-Required: Enter the pending MIA adjustment(s) in MFL before the next official cap snapshot: K. Gainwell ($1.26; AFC Sal Adj row 134). After confirming the MFL entries, mark those Contract Admin rows ENTD?.
-
+None outstanding.
 
 3. Items that Need Correcting in Contract Admin or MFL
-None outstanding.
+Error Type: Incorrect Next-year penalty setting in NFC Sal Adj tab (Contract Admin Sheet)
+Entry: PHI | Jake Ferguson
+Next-year penalty setting: 1.56; expected 0
+
+2026 Sheet penalty: $3.12; expected $4.68
+2027 Sheet penalty: $1.56; expected $0.00
+
+Affected 2026 MFL entry: PHI | J. Ferguson - 2 yrs at $5.2 mil dropped 12/7/26
+MFL penalty: $3.12; expected $4.68
+
+Original transaction/drop: Dec 7, 2026 at 12:14:45 PM ET
+MFL salary-adjustment entry date: Dec 7, 2026 at 4:37:59 PM ET
+
+Required: Review the next-year penalty formula and its input controls against the Curator calculation. Separately correct the MFL adjustment; Sheet changes do not automatically update MFL.
+
+Error Type: Incorrect ACC setting in NFC Sal Adj tab (Contract Admin Sheet)
+Entry: PHI | Jake Ferguson
+ACC setting: unchecked; expected checked
+
+2026 Sheet penalty: $3.12; expected $4.68
+2027 Sheet penalty: $1.56; expected $0.00
+
+
+Original transaction/drop: Dec 7, 2026 at 12:14:45 PM ET
+
+Required: Mark ACC in Contract Admin and let both penalty cells recalculate.
+
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.

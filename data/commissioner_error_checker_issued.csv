@@ -340,3 +340,8 @@ Contract Admin 2026 ADJ totals -> MFL roster page|PENDING_MFL_ENTRY|CAR|CAR|2026
 Contract Admin 2026 ADJ totals -> MFL roster page|PENDING_MFL_ENTRY|SEA|SEA|2026 ADJ total|41.95|44.92|snapshot-reminder-2026-12-07,2026-12-07 05:23:07 EST
 Contract Admin 2026 ADJ totals -> MFL roster page|PENDING_MFL_ENTRY|BUF|BUF|2026 ADJ total|5.71|6.97|snapshot-reminder-2026-12-07,2026-12-07 05:23:07 EST
 Contract Admin 2026 ADJ totals -> MFL roster page|PENDING_MFL_ENTRY|MIA|MIA|2026 ADJ total|21.48|22.74|snapshot-reminder-2026-12-07,2026-12-07 05:23:07 EST
+saladj-action|NFC|12%2F8%2F2026%2009%3A42%3A14|ATL|CJ%20Henderson|2.1|1|2026%20UFA,2026-12-09 05:22:58 EST
+SalAdj Curator controls -> Contract Admin formula|WRONG_CONTROL_VALUE|PHI|PHI|Jake Ferguson (Next-year penalty)|4.68|3.12,2026-12-09 05:22:58 EST
+SalAdj Curator controls -> Contract Admin formula|WRONG_CONTROL_FLAG|PHI|PHI|Jake Ferguson (ACC)|4.68|3.12,2026-12-09 05:22:58 EST
+WRONG_AMOUNT|PHI|PHI|Jake Ferguson|4.68|3.12,2026-12-09 05:22:58 EST
+SalAdj Curator -> Contract Admin Sal Adj|MISSING_ENTRY|ATL|NA|CJ Henderson|2.10|NA,2026-12-09 05:22:58 EST
