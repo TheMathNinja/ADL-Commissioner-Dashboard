@@ -165,6 +165,14 @@ stopifnot(
   is.null(review(game - 4800, history = mutate(late_out, player_status = c("O", "Q"))))
 )
 cutoff_gap <- review(game - 60 * 3600, history = mutate(late_out, snapshot_time = game - c(53, 47) * 3600))
+coleman_history <- tibble(snapshot_time = game - c(49 * 3600, 8100, 4620, 3450),
+                          player_status = c("", NA_character_, "Out", ""),
+                          roster_observation = c(TRUE, TRUE, NA, TRUE))
+coleman <- review(game - 96 * 3600, history = coleman_history)
+stopifnot(coleman$outcome == "Excused",
+          grepl("No inactive designation on roster snapshot", coleman$evidence, fixed = TRUE),
+          review(game - 4000, history = coleman_history)$outcome == "Violation",
+          review(game - 96 * 3600, history = select(coleman_history, -roster_observation))$outcome == "Needs review")
 stopifnot(cutoff_gap$outcome == "Needs review",
           grepl("bracket the 48-hour cutoff", cutoff_gap$reason, fixed = TRUE),
           grepl("Fri Nov 20 13:00:00 EST", cutoff_gap$reason, fixed = TRUE))

@@ -20,9 +20,17 @@ review_inactive_starter <- function(history, kickoff, submitted, submission_stat
   }
   # These are observation timestamps, not the NFL announcement timestamps.
   history <- history |>
-    filter(!is.na(.data$snapshot_time), !is.na(.data$player_status), nzchar(.data$player_status),
-           .data$snapshot_time <= .env$kickoff) |>
+    filter(!is.na(.data$snapshot_time), .data$snapshot_time <= .env$kickoff) |>
     arrange(.data$snapshot_time)
+  roster_observation <- history[["roster_observation"]]
+  if (length(roster_observation)) {
+    blank <- roster_observation %in% TRUE & (is.na(history$player_status) | !nzchar(trimws(history$player_status)))
+    # A recorded roster row with no designation supplies evidence before the
+    # first explicit inactive observation, but does not clear a known Out.
+    blank <- blank & cumsum(inactive_designation(history$player_status) %in% TRUE) == 0L
+    history$player_status[blank] <- "No inactive designation on roster snapshot"
+  }
+  history <- history |> filter(!is.na(.data$player_status), nzchar(trimws(.data$player_status)))
   if (!nrow(history) || !inactive_designation(tail(history$player_status, 1))) return(NULL)
 
   available <- which(!inactive_designation(history$player_status))

@@ -1561,6 +1561,7 @@ read_designation_snapshot_history <- function(season = get_current_season(), wee
   latest_snapshot <- read_designation_snapshot(season, week)
   combined <- bind_rows(snapshots, latest_snapshot)
   if (!nrow(combined)) return(combined)
+  combined$roster_observation <- TRUE
   combined <- bind_rows(combined, read_mfl_pregame_designations(season, week, combined))
   combined |>
     filter(!is.na(.data$snapshot_time)) |>
