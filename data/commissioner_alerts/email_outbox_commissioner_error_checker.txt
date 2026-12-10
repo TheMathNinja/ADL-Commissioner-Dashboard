@@ -1,12 +1,21 @@
 Salary-adjustment action report
 This is the complete current worklist. Previously reported items are included for context, not as new errors. Unchecked ENTD? entries are warnings until a completed official snapshot is missed.
-Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_09_ADLSalAdjCurator.csv
+Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_10_ADLSalAdjCurator.csv
 
 1. Items to Enter into Contract Admin and MFL
 Enter these missing source contracts in Contract Admin and verify the calculated adjustment.
-New entry request:
+Previously reported; still outstanding:
 - Dropped 12/8/2026 09:42:14 ET by ATL: CJ Henderson ATL CB ($2.10 / 1 yr / 2026 UFA)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 10, 2026
+  Notes: CLEARED WAIVERS
+New entry request:
+- Dropped 12/9/2026 17:30:10 ET by DAL: Tyrique Stevenson FA CB ($4.20 / 1 yr / 2026 UFA)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 11, 2026
+- Dropped 12/9/2026 20:12:57 ET by ATL: Bobby Okereke CAR LB ($6.48 / 1 yr / 2025 UFA)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 11, 2026
+- Dropped 12/9/2026 20:12:57 ET by ATL: Rachaad White WAS RB ($3.75 / 1 yr / 2025 ORFA3)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 11, 2026
+- Dropped 12/9/2026 20:17:19 ET by ATL: Tyreek Hill FA WR ($6.65 / 2 yr / 2026 mEXT)
+  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 11, 2026
 Overdue at a completed official cap snapshot:
 Error Type: Missing entry in NFC Sal Adj tab (Contract Admin Sheet)
 Expected Sal Adj tab entry: ATL | CJ Henderson | Contract: $2.10 / 1 yr / 2026 UFA

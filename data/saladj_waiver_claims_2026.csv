@@ -1,4 +1,6 @@
 drop_row_key,player_id,player,conference,drop_franchise_id,dropped_at_utc,claimed_at_utc,claiming_franchise_id,salary,contract
+txn=|fr=0009|pl=15418|ts=2026-12-09 00:37:40|ty=FREE_AGENT|td=dropped|cm=NA,15418,Camryn Bynum,NFC,0009,2026-12-09 00:37:40,2026-12-10 10:00:00,0008,2,2026 UFA
+txn=|fr=0021|pl=16731|ts=2026-12-08 12:57:30|ty=FREE_AGENT|td=dropped|cm=NA,16731,Cam Hart,AFC,0021,2026-12-08 12:57:30,2026-12-10 10:00:00,0032,2,2026 UFA
 txn=|fr=0011|pl=17476|ts=2026-12-06 13:32:21|ty=FREE_AGENT|td=dropped|cm=NA,17476,Nicholas Singleton,NFC,0011,2026-12-06 13:32:21,2026-12-08 10:00:00,0009,1.46,2026 3.03
 txn=|fr=0012|pl=14057|ts=2026-12-04 12:20:31|ty=FREE_AGENT|td=dropped|cm=NA,14057,Drew Lock,NFC,0012,2026-12-04 12:20:31,2026-12-06 10:00:00,0008,1.1,2026 UFA
 txn=|fr=0026|pl=14071|ts=2026-12-01 15:09:46|ty=FREE_AGENT|td=dropped|cm=NA,14071,David Montgomery,AFC,0026,2026-12-01 15:09:46,2026-12-03 10:00:00,0025,17.03,2024 iEXT
