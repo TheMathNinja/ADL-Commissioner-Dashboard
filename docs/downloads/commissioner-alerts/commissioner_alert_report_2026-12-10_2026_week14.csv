@@ -1,0 +1,9 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,14,2026-12-10 10:28:55 UTC,Illegal Lineup Warning,warning,AFC,BAL,Baltimore Ravens,"Starting lineups require 12 defensive starters, including minimum 2 CB",11 defensive starters (1 CB),Must start 1 additional CB,,"[""position:CB""]",
+2026,14,2026-12-10 10:28:55 UTC,Illegal Lineup Warning,warning,AFC,LVR,Las Vegas Raiders,No starters on bye,"Williams, Quinnen DAL DT on Bye in Week 14.  Must replace with eligible DT/DE/LB/CB.",,,"[""player:14157""]",
+2026,14,2026-12-10 10:28:55 UTC,Illegal Lineup Warning,warning,AFC,LVR,Las Vegas Raiders,No starters on bye,"Sweat, Josh ARI DE on Bye in Week 14.  Must replace with eligible DE.",,,"[""player:13690""]",
+2026,14,2026-12-10 10:28:55 UTC,Illegal Lineup Warning,warning,AFC,LVR,Las Vegas Raiders,Starting lineups require minimum 1 PK,0 PK,Must start 1 additional PK,,"[""position:PK""]",
+2026,14,2026-12-10 10:28:55 UTC,Illegal Lineup Warning,warning,NFC,DAL,Dallas Cowboys,Starting lineups require minimum 1 PK,0 PK,Must start 1 additional PK,,"[""position:PK""]",
+2026,14,2026-12-10 10:28:55 UTC,Illegal Lineup Warning,warning,NFC,TBB,Tampa Bay Buccaneers,"Starting lineups require 12 defensive starters, including minimum 2 DT",11 defensive starters (1 DT),Must start 1 additional DT,,"[""position:DT""]",
+2026,14,2026-12-10 10:28:55 UTC,Illegal Lineup Warning,warning,NFC,TBB,Tampa Bay Buccaneers,No inactive players allowed in starting lineup,"Montgomery, David HOU RB is inactive (I)",,,"[""player:14071""]",
+2026,14,2026-12-10 10:28:55 UTC,Roster Cap Violation,violation,AFC,BUF,Buffalo Bills,Maximum 45 non-suspended/non-holdout players on Active Roster + Taxi Squad,46 non-suspended/non-holdout Active + Taxi players,1 above maximum (45 Active + 1 Taxi),,,1
