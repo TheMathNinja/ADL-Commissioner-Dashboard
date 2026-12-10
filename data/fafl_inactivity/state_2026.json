@@ -336,10 +336,22 @@
         "issued_at": "2026-12-09T18:09:52.207429+00:00"
       },
       "deadline": "2026-12-14T18:09:52.207429+00:00"
+    },
+    "0024:bcc3d4ff500357cc7c1e:login:1796308007": {
+      "franchise_id": "0024",
+      "franchise": "Pittsburgh Steelers",
+      "owner_key": "bcc3d4ff500357cc7c1e",
+      "rule": "login",
+      "episode": 1796308007,
+      "count": 5,
+      "observed": "Last league access: Dec 03, 2026 at 09:26 AM EST",
+      "detected_at": "2026-12-10T15:09:44.394172+00:00",
+      "status": "pending_notice",
+      "activity_at": "2026-12-03T14:26:47+00:00"
     }
   },
   "counts": {
-    "0024:bcc3d4ff500357cc7c1e:login": 4,
+    "0024:bcc3d4ff500357cc7c1e:login": 5,
     "0001:053b575baef80c94c14e:lineup": 1,
     "0001:053b575baef80c94c14e:login": 1,
     "0012:6578b1f3d0572c373a34:login": 2,
@@ -489,7 +501,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-10T14:09:54.932792+00:00",
+  "last_checked_at": "2026-12-10T15:09:44.394172+00:00",
   "digest_signature": "518818d708b34594459f30096eed205846a4795abce2b3371a132cf7bacf747d",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
