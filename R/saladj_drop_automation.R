@@ -77,7 +77,10 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
       mfl <- saladj_mfl_drop_io(conn, season, check$franchise_id, drop$PLAYER, day, description)
       sheet <- saladj_drop_sheet(sheet_id, season, drop, day, name,
         function(current) saladj_verify_drop_amount(drop, day, current))
-      saladj_process_drop(disposition, sheet$stage, sheet$reverse, sheet$read, mfl$read, mfl$post, sheet$entered,
+      if (identical(disposition, "unknown")) {
+        sheet$stage()
+        if (sheet$settled()) "settled" else "unknown"
+      } else saladj_process_drop(disposition, sheet$stage, sheet$reverse, sheet$read, mfl$read, mfl$post, sheet$entered,
                           post_cleared = mode == "apply")
     }, error = function(e) paste("review", conditionMessage(e), sep = ": ")) else "dry_run"
     data.frame(conference = check$CONF, franchise = drop$FRAN, player = drop$PLAYER, dropped_at_utc = format(timestamp, tz = "UTC"),
@@ -86,7 +89,7 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
   result <- do.call(rbind, Filter(Negate(is.null), outcomes))
   if (!is.null(result)) {
     print(result, row.names = FALSE)
-    if (mode != 'preview' && any(!result$result %in% c("pending", "unknown", "verified", "reversed", "awaiting_mfl"))) {
+    if (mode != 'preview' && any(!result$result %in% c("pending", "unknown", "verified", "reversed", "awaiting_mfl", "settled"))) {
       warning("Some SalAdj writes require commissioner review. See posting results.", call. = FALSE)
     }
   }
