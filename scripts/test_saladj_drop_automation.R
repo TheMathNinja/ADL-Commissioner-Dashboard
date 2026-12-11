@@ -58,3 +58,26 @@ if (all(vapply(c("xml2", "httr", "rvest"), requireNamespace, quietly = TRUE, FUN
                                         "0017", 1.26, "Example"), silent = TRUE), "try-error"))
 } else message("MFL parser fixture skipped because R dependencies are unavailable.")
 message("SalAdj staged drop, waiver claim, clearance, duplicate prevention and retry tests passed.")
+
+# Exercise rate limits without sleeping or issuing provider requests.
+clock <- 1e9
+now_mock <- function() clock
+sleeps <- numeric()
+sleep_mock <- function(delay) { sleeps <<- c(sleeps, delay); clock <<- clock + delay }
+res <- function(code, retry = NULL) structure(list(status_code = code,
+  headers = if (is.null(retry)) list() else list(`retry-after` = retry)), class = "response")
+requests <- 0L
+get <- function() { requests <<- requests + 1L; if (requests == 1L) res(429L, "12") else res(200L) }
+invisible(saladj_http("GET", "https://sheets.googleapis.com/v4/spreadsheets/secret-id?secret=query",
+  get, "fixture grid", now = now_mock, sleep = sleep_mock))
+stopifnot(requests == 2L, sleeps[[1]] == 12)
+posted <- 0L
+failure <- tryCatch(saladj_http("POST", "https://www46.myfantasyleague.com/2026/csetup?secret=query",
+  function() { posted <<- posted + 1L; res(429L, "9") }, "fixture submit",
+  now = now_mock, sleep = sleep_mock), error = identity)
+stopifnot(posted == 1L, grepl("HTTP 429 POST www46.myfantasyleague.com/2026/csetup",
+  conditionMessage(failure), fixed = TRUE), !grepl("secret", conditionMessage(failure), fixed = TRUE))
+invisible(saladj_http("GET", "https://www46.myfantasyleague.com/2026/export", function() res(200L),
+  "fixture read-back", now = now_mock, sleep = sleep_mock))
+stopifnot(tail(sleeps, 1) == 9)
+message("SalAdj endpoint sanitization, Retry-After and single-attempt MFL POST tests passed.")
