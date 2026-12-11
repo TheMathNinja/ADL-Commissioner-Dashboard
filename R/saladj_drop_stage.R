@@ -33,25 +33,25 @@ saladj_contract_grid <- function(sheet_id, conference, season) {
   base <- paste0("https://sheets.googleapis.com/v4/spreadsheets/", sheet_id)
   response <- saladj_http("GET", base, function() httr::GET(base, googlesheets4::gs4_token(),
     query = list(ranges = paste0("'", tab, "'!A1:S"),
-                 fields = "sheets(properties(title),data(rowData(values(userEnteredValue,effectiveValue))) )"),
+                 fields = "sheets(properties(title),data(rowData(values(userEnteredValue,effectiveValue))))"),
     httr::timeout(25)), paste("Contract Admin grid", conference))
   result <- httr::content(response, as = "parsed")$sheets
   if (length(result) != 1L || !identical(result[[1]]$properties$title, tab)) stop("Unexpected SalAdj sheet")
   rows_data <- result[[1]]$data[[1]]$rowData
   read_value <- function(row, col, key) {
+    if (row > length(rows_data)) return("")
     values <- rows_data[[row]]$values
     if (col > length(values)) return("")
     value <- values[[col]][[key]]
     if (is.null(value)) "" else value[[1]]
   }
-  raw <- seq_along(rows_data)
-  formula <- raw
-  field <- function(rows, row, col) read_value(row, col, "effectiveValue")
+  field <- function(row, col) read_value(row, col, "effectiveValue")
   schema <- c("DATE", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT", paste(season, "PEN"),
               paste(season + 1L, "PEN"))
   if (!identical(vapply(2:9, function(j) as.character(field(1, j)), ""), schema) ||
       !identical(vapply(c(15L, 18L, 19L), function(j) as.character(field(1, j)), ""),
                  c("ACC", "ENTD?", "RVSD?"))) stop("Unexpected Contract Admin SalAdj column layout")
+  if (length(rows_data) < 2L) stop("SalAdj grid has no data rows")
   rows <- seq.int(2L, length(rows_data))
   list(tab = tab, rows = rows,
        value = function(row, col) field(row, col),
