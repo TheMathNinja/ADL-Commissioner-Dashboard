@@ -34,6 +34,12 @@ events <- character()
 stopifnot(run("cleared") == "verified", identical(events, c("sheet", "ENTD?")))
 events <- character()
 stopifnot(run("claimed") == "claimed_drop_posted", identical(events, "sheet"))
+stopifnot(saladj_post_one(
+  function() list(waiver = "cleared", expected_cents = 126, verified = TRUE, entered = TRUE),
+  function() list(verified = TRUE, cents = numeric()),
+  function(...) stop("already-entered rows must not repost"),
+  function(...) stop("missing read-back must not mark an entry")
+) == "entered_without_mfl_match")
 if (all(vapply(c("xml2", "httr", "rvest"), requireNamespace, quietly = TRUE, FUN.VALUE = TRUE))) {
   url <- "https://www46.myfantasyleague.com/2026/options?L=60206&O=142"
   report <- xml2::read_html('<table><tr><td><a href="/2026/edit?L=60206">Edit</a></td></tr></table>')
