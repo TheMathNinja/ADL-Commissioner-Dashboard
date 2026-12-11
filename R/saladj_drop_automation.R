@@ -17,7 +17,7 @@ saladj_verify_drop_amount <- function(drop, day, current) {
   identical(as.numeric(round(c(as.numeric(current$current), as.numeric(current$future)) * 100)), expected)
 }
 
-run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.time(), apply = FALSE) {
+run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.time(), mode = 'preview') {
   source("R/nfl_teams.R")
   checked <- as.POSIXct(checks$DATE_raw, tz = "UTC")
   # Only recent exact MFL events belong in this automatic path.
@@ -40,7 +40,7 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
     if (!nzchar(Sys.getenv("GOOGLE_APPLICATION_CREDENTIALS"))) on.exit(unlink(credentials), add = TRUE)
     googlesheets4::gs4_auth(path = credentials)
   }
-  if (!apply) {
+  if (mode == 'preview') {
     for (conference in c("AFC", "NFC")) {
       grid <- saladj_contract_grid(sheet_id, conference, season)
       message("Verified ", grid$tab, " column layout")
@@ -67,7 +67,7 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
     if (!"ACC" %in% names(drop) || is.na(drop$ACC)) drop$ACC <- ""
     if (is.na(drop[["1.XX+"]])) drop[["1.XX+"]] <- ""
     disposition <- saladj_drop_disposition(check, claims, free_agents, now)
-    status <- if (apply) tryCatch({
+    status <- if (mode != 'preview') tryCatch({
       day <- as.Date(timestamp, tz = "America/New_York")
       name <- paste0(player_first_initial(drop$PLAYER), ". ", player_last_name(drop$PLAYER))
       date_label <- sub("^0", "", sub("/0", "/", format(day, "%m/%d/%y")))
@@ -77,7 +77,11 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
       mfl <- saladj_mfl_drop_io(conn, season, check$franchise_id, drop$PLAYER, day, description)
       sheet <- saladj_drop_sheet(sheet_id, season, drop, day, name,
         function(current) saladj_verify_drop_amount(drop, day, current))
-      saladj_process_drop(disposition, sheet$stage, sheet$reverse, sheet$read, mfl$read, mfl$post, sheet$entered)
+      if (mode == 'sheet' && identical(disposition, 'cleared')) {
+        sheet$stage()
+        if (!isTRUE(sheet$read()$verified)) stop('Contract Admin penalty did not match the Curator')
+        'awaiting_mfl'
+      } else saladj_process_drop(disposition, sheet$stage, sheet$reverse, sheet$read, mfl$read, mfl$post, sheet$entered)
     }, error = function(e) paste("review", conditionMessage(e), sep = ": ")) else "dry_run"
     data.frame(conference = check$CONF, franchise = drop$FRAN, player = drop$PLAYER, dropped_at_utc = format(timestamp, tz = "UTC"),
                waiver = disposition, result = status)
@@ -85,7 +89,7 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
   result <- do.call(rbind, Filter(Negate(is.null), outcomes))
   if (!is.null(result)) {
     print(result, row.names = FALSE)
-    if (apply && any(!result$result %in% c("pending", "unknown", "verified", "reversed"))) {
+    if (mode != 'preview' && any(!result$result %in% c("pending", "unknown", "verified", "reversed", "awaiting_mfl"))) {
       warning("Some SalAdj writes require commissioner review. See posting results.", call. = FALSE)
     }
   }
