@@ -1449,7 +1449,11 @@ sd_rows <- tx_enriched %>%
     ),
     `RVSD?` = dplyr::if_else(.data$RVSD_flag | .data$waiver_claimed, "x", ""),
     NOTES = saladj_waiver_note(.data$NOTES, .data$waiver_check_status, .data$waiver_matures_at, waiver_check_time)
-  ) %>%
+  )
+
+drop_checks <- sd_rows[, c("row_key", "player_id", "PLAYER", "CONF", "franchise_id", "DATE_raw",
+                          "waiver_matures_at", "waiver_pending", "waiver_check_status")]
+sd_rows <- sd_rows %>%
   dplyr::transmute(
     row_key = .data$row_key,
     pair_key = paste0("drop|", .data$row_key),
@@ -1582,7 +1586,7 @@ saveRDS(final_out_csv, out_rds)
 message("Wrote: ", out_csv)
 message("Wrote: ", out_rds)
 message("Cached qualified rows: ", qualified_rds)
+  attr(final_out_csv, "saladj_drop_checks") <- drop_checks
+  attr(final_out_csv, "saladj_claim_events") <- claim_events
   final_out_csv
 }
-
-

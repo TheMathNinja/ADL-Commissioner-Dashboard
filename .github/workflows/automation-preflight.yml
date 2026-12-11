@@ -201,7 +201,8 @@ jobs:
         if: ${{ github.event.inputs.run_live_mfl_checks == 'true' && github.event.inputs.run_saladj_curator == 'true' }}
         run: |
           Rscript scripts/audit_recent_mfl_transactions.R
-          Rscript scripts/run_saladjcurator.R
+          Rscript scripts/test_saladj_drop_automation.R
+          ADL_SALADJ_POSTING_MODE=preview Rscript scripts/run_saladjcurator.R
 
       - name: Respect MFL rate limit before salary-adjustment reconciliation
         if: ${{ github.event.inputs.run_live_mfl_checks == 'true' && github.event.inputs.run_saladj_reconciliation == 'true' && (github.event.inputs.run_commissioner_alerts == 'true' || github.event.inputs.run_salary_cap == 'true' || github.event.inputs.run_saladj_curator == 'true') }}
