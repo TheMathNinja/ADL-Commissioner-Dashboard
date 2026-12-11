@@ -1301,6 +1301,44 @@ def roster_refresh_replacement(repo, run, later, original, completed):
                for job in completed)
 
 
+def commissioner_dashboard_push(repo, run):
+    return (repo == COMMISSIONER
+            and PurePosixPath(run.get('path') or '').name == 'update_dashboard.yml'
+            and run.get('event') == 'push' and run.get('head_branch') == 'main')
+
+
+def unstarted_commissioner_dashboard_push(repo, run, original_jobs):
+    return (commissioner_dashboard_push(repo, run) and not original_jobs
+            and run.get('conclusion') == 'cancelled')
+
+
+def commissioner_dashboard_push_replacement(repo, run, later):
+    if (not commissioner_dashboard_push(repo, later) or later.get('id') == run.get('id')
+            or later.get('created_at', '') <= run.get('created_at', '')):
+        return False
+    first, second = run.get('head_sha') or '', later.get('head_sha') or ''
+    if not all(re.fullmatch(r'[a-f0-9]{40}', sha) for sha in (first, second)):
+        return False
+    if first == second:
+        return True
+    try:
+        comparison = api(repo, f'compare/{first}...{second}')
+        return comparison.get('status') == 'ahead' and comparison.get('behind_by') == 0
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def commissioner_dashboard_push_recovered(repo, run, later, completed):
+    required = {'Check out repository', 'Run SalAdjCurator script',
+                'Check commissioner salary-adjustment entries',
+                'Build dashboard site', 'Commit generated files'}
+    return (any(job.get('name') == 'build-dashboard' and job.get('conclusion') == 'success'
+                and required <= {step['name'] for step in job.get('steps', [])
+                                 if step.get('conclusion') == 'success'}
+                for job in completed)
+            and commissioner_dashboard_push_replacement(repo, run, later))
+
+
 def gm_dashboard_unstarted_recovered(repo, run, later, original, completed):
     if (repo != DAILY_REPO or original or run.get('conclusion') != 'cancelled'
             or later.get('id') == run.get('id')
@@ -1450,6 +1488,10 @@ def verified_recovery(repo, run, job_list, history):
         if (repo == DAILY_REPO and run.get('path') == GM_DASHBOARD_DEPLOY_PATH
                 and run.get('conclusion') == 'cancelled' and not job_list and not retry):
             if gm_dashboard_unstarted_recovered(repo, run, later, job_list, completed):
+                return later
+            continue
+        if unstarted_commissioner_dashboard_push(repo, run, job_list) and not retry:
+            if commissioner_dashboard_push_recovered(repo, run, later, completed):
                 return later
             continue
         if cancelled_pages_run(run):
