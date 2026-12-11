@@ -31,7 +31,11 @@ salary_errors <- alerts |>
 
 stopifnot(nrow(salary_errors) == 2L)
 stopifnot(identical(salary_errors$franchise, c("ATL", "BUF")))
-stopifnot(all(grepl("showing \\$0[.]00 in MFL$", salary_errors$observed)))
+# Missing source salary and explicit zero are both invalid. The warning must
+# not report a literal zero for a value missing from the MFL data.
+stopifnot(all(endsWith(salary_errors$observed, ": missing or invalid MFL salary")))
+stopifnot(grepl("McGuire", salary_errors$observed[[1]], fixed = TRUE))
+stopifnot(grepl("Sanders", salary_errors$observed[[2]], fixed = TRUE))
 stopifnot(all(salary_errors$commissioner_only))
 stopifnot(!any(alerts$alert_type == "Salary Adjustments" & grepl("McGuire|Sanders", alerts$observed)))
 
