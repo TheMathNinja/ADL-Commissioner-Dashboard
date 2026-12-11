@@ -1,3 +1,9 @@
+saladj_sheet_write_request <- function(write, sheet_id, data, tab, range) {
+  tryCatch(write(sheet_id, data, sheet = tab, range = range, col_names = FALSE, reformat = FALSE),
+    error = function(e) stop("Google Sheets POST sheets.googleapis.com/v4/spreadsheets/<sheet>:batchUpdate",
+                             " (", tab, " ", range, "): ", conditionMessage(e), call. = FALSE))
+}
+
 saladj_sheet_tab <- function(conference) {
   if (!identical(conference, "AFC") && !identical(conference, "NFC")) {
     stop("Invalid SalAdj conference")
@@ -15,8 +21,7 @@ saladj_write_sheet_inputs <- function(sheet_id, conference, row, inputs,
   slot <- read_slot(tab, row)
   if (!isTRUE(slot$verified_schema) || !isTRUE(slot$empty_inputs) ||
       !isTRUE(slot$penalty_formulas)) stop("Cannot verify empty formula-backed SalAdj slot")
-  write_range(sheet_id, inputs, sheet = tab, range = sprintf("B%d:G%d", row, row),
-              col_names = FALSE, reformat = FALSE)
+  saladj_sheet_write_request(write_range, sheet_id, inputs, tab, sprintf("B%d:G%d", row, row))
   saved <- read_slot(tab, row)
   if (!isTRUE(saved$verified_schema) || !isTRUE(saved$penalty_formulas) ||
       !identical(saved$inputs, inputs)) stop("Contract Admin row readback failed")
@@ -35,8 +40,8 @@ saladj_write_sheet_flag <- function(sheet_id, conference, row, flag, expected_in
     stop("SalAdj row changed or could not be verified")
   }
   if (!identical(before$flags[[flag]], "x")) {
-    write_range(sheet_id, data.frame(value = "x"), sheet = tab,
-                range = paste0(columns[[flag]], row), col_names = FALSE, reformat = FALSE)
+    saladj_sheet_write_request(write_range, sheet_id, data.frame(value = "x"), tab,
+                               paste0(columns[[flag]], row))
   }
   after <- read_slot(tab, row)
   isTRUE(after$verified_schema) && identical(after$inputs, expected_inputs) &&
