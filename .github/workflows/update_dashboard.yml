@@ -31,7 +31,7 @@ on:
         default: false
         type: boolean
       send_saladj_email:
-        description: "Send one combined salary-adjustment action report. Reserved for the 5:17 a.m. maintenance package."
+        description: "Email new SalAdj errors and cases needing review."
         required: false
         default: false
         type: boolean
@@ -71,8 +71,10 @@ jobs:
       RAW_CACHE_VERSION: v1
       R_LIBS_USER: ${{ github.workspace }}/_lib
       ADL_DASHBOARD_RUN_TYPE: ${{ github.event_name }}
-      ADL_SALADJ_SEND_EMAIL: ${{ inputs.send_saladj_email || false }}
-      ADL_SALADJ_COMBINED_ACTION_EMAIL: 'true'
+      ADL_SALADJ_SEND_EMAIL: 'false'
+      ADL_SALADJ_COMBINED_ACTION_EMAIL: 'false'
+      ADL_SALADJ_EXCEPTIONS_ONLY: 'true'
+      ADL_SALADJ_POSTING_REVIEW_FILE: cache/saladj-posting-review.csv
       ADL_ALERT_RECIPIENT_FRANCHISES: CHI,KCC,IND,SEA
       ADL_ALERT_DIGEST_FRANCHISES: CHI,KCC,IND,SEA
       ADL_ALERT_DIGEST_EXTRA_EMAILS: ${{ secrets.ADL_ALERT_DIGEST_EXTRA_EMAILS }}
@@ -188,7 +190,7 @@ jobs:
 
       - name: Check commissioner salary-adjustment entries
         id: reconciliation
-        if: steps.localtime.outputs.should_run == 'true' && github.event_name != 'schedule'
+        if: steps.localtime.outputs.should_run == 'true'
         env:
           DEFER_SALADJ_MAIL_FAILURE: 'true'
           CURRENT_SEASON: ${{ steps.localtime.outputs.current_season }}
@@ -199,6 +201,14 @@ jobs:
         shell: bash
         run: |
           EMAIL_ARG=""
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ ! -s "$ADL_SALADJ_POSTING_REVIEW_FILE" ]; then
+              echo 'No evening SalAdj exceptions to report.'
+              exit 0
+            fi
+            export ADL_SALADJ_POSTING_REVIEW_ONLY=true
+            EMAIL_ARG="--send-email"
+          fi
           if [ "${{ inputs.send_saladj_email || false }}" = "true" ]; then
             EMAIL_ARG="--send-email"
           fi
@@ -250,7 +260,7 @@ jobs:
       - name: Require confirmed SalAdj digest delivery
         if: steps.curator.outputs.mail_unconfirmed == 'true' || steps.reconciliation.outputs.mail_unconfirmed == 'true'
         run: |
-          echo "::error::Salary-adjustment action report delivery was not confirmed. Check the outbox and sent mail before retrying."
+          echo "::error::SalAdj exception email delivery was not confirmed. Check the outbox and sent mail before retrying."
           exit 1
 
       - name: Upload SalAdj recovery outputs
