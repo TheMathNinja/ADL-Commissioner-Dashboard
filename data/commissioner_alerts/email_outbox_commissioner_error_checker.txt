@@ -1,58 +1,21 @@
-Salary-adjustment action report
-This is the complete current worklist. Previously reported items are included for context, not as new errors. Unchecked ENTD? entries are warnings until a completed official snapshot is missed.
-Dashboard CSV here: https://themathninja.github.io/ADL-Commissioner-Dashboard/downloads/2026_12_10_ADLSalAdjCurator.csv
+The Commissioner Error Checker found salary-adjustment discrepancies.
 
-1. Items to Enter into Contract Admin and MFL
-Enter these missing source contracts in Contract Admin and verify the calculated adjustment.
-Previously reported; still outstanding:
-- Dropped 12/8/2026 09:42:14 ET by ATL: CJ Henderson ATL CB ($2.10 / 1 yr / 2026 UFA)
-  Notes: CLEARED WAIVERS
-New entry request:
-- Dropped 12/9/2026 17:30:10 ET by DAL: Tyrique Stevenson FA CB ($4.20 / 1 yr / 2026 UFA)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 11, 2026
-- Dropped 12/9/2026 20:12:57 ET by ATL: Bobby Okereke CAR LB ($6.48 / 1 yr / 2025 UFA)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 11, 2026
-- Dropped 12/9/2026 20:12:57 ET by ATL: Rachaad White WAS RB ($3.75 / 1 yr / 2025 ORFA3)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 11, 2026
-- Dropped 12/9/2026 20:17:19 ET by ATL: Tyreek Hill FA WR ($6.65 / 2 yr / 2026 mEXT)
-  Notes: ON WAIVERS CURRENTLY - expected to clear at 5 a.m. ET on Dec 11, 2026
-Overdue at a completed official cap snapshot:
-Error Type: Missing entry in NFC Sal Adj tab (Contract Admin Sheet)
-Expected Sal Adj tab entry: ATL | CJ Henderson | Contract: $2.10 / 1 yr / 2026 UFA
-Original transaction/drop: Dec 8, 2026 at 9:42:14 AM ET
-Required: Add ATL's CJ Henderson drop ($2.10 / 1 yr / 2026 UFA) to the NFC Sal Adj tab.
+DAL | Tyrique Stevenson | Drop 2026-12-09 22:30:10
+Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
 
+ATL | CJ Henderson | Drop 2026-12-08 14:42:14
+Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
 
-2. Items in Contract Admin to be Entered into MFL
-None outstanding.
+PHI | Jake Ferguson | Drop 2026-12-07 17:14:45
+Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
 
-3. Items that Need Correcting in Contract Admin or MFL
-Error Type: Incorrect Next-year penalty setting in NFC Sal Adj tab (Contract Admin Sheet)
-Entry: PHI | Jake Ferguson
-Next-year penalty setting: 1.56; expected 0
+TEN | Tyreek Hill | Drop 2026-12-06 13:52:16
+Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
 
-2026 Sheet penalty: $3.12; expected $4.68
-2027 Sheet penalty: $1.56; expected $0.00
+CHI | Rico Dowdle | Drop 2026-12-06 12:55:01
+Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
 
-Affected 2026 MFL entry: PHI | J. Ferguson - 2 yrs at $5.2 mil dropped 12/7/26
-MFL penalty: $3.12; expected $4.68
-
-Original transaction/drop: Dec 7, 2026 at 12:14:45 PM ET
-MFL salary-adjustment entry date: Dec 7, 2026 at 4:37:59 PM ET
-
-Required: Review the next-year penalty formula and its input controls against the Curator calculation. Separately correct the MFL adjustment; Sheet changes do not automatically update MFL.
-
-Error Type: Incorrect ACC setting in NFC Sal Adj tab (Contract Admin Sheet)
-Entry: PHI | Jake Ferguson
-ACC setting: unchecked; expected checked
-
-2026 Sheet penalty: $3.12; expected $4.68
-2027 Sheet penalty: $1.56; expected $0.00
-
-
-Original transaction/drop: Dec 7, 2026 at 12:14:45 PM ET
-
-Required: Mark ACC in Contract Admin and let both penalty cells recalculate.
-
+PHI | Devonte Wyatt | Drop 2026-12-06 12:38:52
+Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.
