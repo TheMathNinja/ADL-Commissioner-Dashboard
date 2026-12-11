@@ -7,16 +7,20 @@ waivers <- waivers[waivers$sheet_status == "entered" & waivers$season == season,
 source_rows <- rbind(
   manual[manual$season == season, c("week", "franchise", "amount", "reason")],
   data.frame(week = waivers$week, franchise = waivers$franchise, amount = -waivers$amount,
-    reason = if (nrow(waivers)) paste0(waivers$player, " cleared waivers via a claim. Reverse the drop penalty included in the snapshot.") else character())
+    reason = if (nrow(waivers)) paste0(waivers$player, " was claimed on waivers. Reverse the drop penalty included in the snapshot.") else character())
 )
 sheet_id <- Sys.getenv("CONTRACT_ADMIN_SHEET_ID")
 tab <- "Cap Rollover"
 stopifnot(nzchar(sheet_id))
-googlesheets4::gs4_auth(path = get_google_service_account_path())
+key <- Sys.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
+stopifnot(nzchar(key))
+credentials <- tempfile(fileext = ".json")
+writeLines(key, credentials, useBytes = TRUE)
+tryCatch(googlesheets4::gs4_auth(path = credentials), finally = unlink(credentials))
 base <- paste0("https://sheets.googleapis.com/v4/spreadsheets/", sheet_id)
 read_grid <- function() {
   response <- httr::GET(base, query = list(ranges = "'Cap Rollover'!A1:GW34", includeGridData = "true",
-    fields = "sheets(properties(sheetId,title),data(rowData(values(effectiveValue,note))) )"),
+    fields = "sheets(properties(sheetId,title),data(rowData(values(effectiveValue,note))))"),
     httr::config(token = googlesheets4::gs4_token()))
   httr::stop_for_status(response)
   hit <- httr::content(response, as = "parsed")$sheets[[1]]
