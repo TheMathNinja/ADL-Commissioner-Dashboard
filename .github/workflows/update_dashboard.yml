@@ -185,6 +185,8 @@ jobs:
           MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
           ADL_OFFICE_LEDGER_URL: ${{ vars.ADL_OFFICE_LEDGER_URL }}
           ADL_OFFICE_LEDGER_READER: ${{ secrets.ADL_OFFICE_LEDGER_READER }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          ADL_SALADJ_POSTING_MODE: sheet
         run: Rscript scripts/run_saladjcurator.R
 
       - name: Check commissioner salary-adjustment entries
