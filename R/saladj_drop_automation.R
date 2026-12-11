@@ -37,7 +37,7 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
   }), vapply(conferences, function(conf) conf$name, ""))
   {
     credentials <- get_google_service_account_path()
-    on.exit(unlink(credentials), add = TRUE)
+    if (!nzchar(Sys.getenv("GOOGLE_APPLICATION_CREDENTIALS"))) on.exit(unlink(credentials), add = TRUE)
     googlesheets4::gs4_auth(path = credentials)
   }
   if (!apply) {
