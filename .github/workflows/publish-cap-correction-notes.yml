@@ -1,0 +1,31 @@
+name: Publish Cap Rollover correction notes
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: commissioner-dashboard-data-writes
+  cancel-in-progress: false
+jobs:
+  notes:
+    runs-on: ubuntu-24.04
+    env:
+      R_LIBS_USER: ${{ github.workspace }}/_lib
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      CONTRACT_ADMIN_SHEET_ID: 1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: ./.github/actions/setup-adl-r
+      - name: Write and verify notes
+        run: Rscript scripts/sync_cap_correction_notes.R
+      - name: Publish verified note text
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/cap_accounting/2026/cap_correction_notes.csv
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish verified Cap Rollover correction notes"
+          git pull --rebase origin main
+          git push origin HEAD:main
