@@ -1,3 +1,5 @@
+if (!exists("saladj_http", mode = "function")) source("R/saladj_http.R")
+
 # A current lock result and an exact concession or free-agent result are required.
 saladj_drop_disposition <- function(check, claims, free_agents, now) {
   if (isTRUE(check$waiver_pending %in% TRUE)) return("pending")
@@ -28,30 +30,33 @@ saladj_process_drop <- function(disposition, stage_sheet, reverse_sheet, read_sh
 
 saladj_contract_grid <- function(sheet_id, conference, season) {
   tab <- saladj_sheet_tab(conference)
-  base <- paste0("https://sheets.googleapis.com/v4/spreadsheets/", sheet_id, "/values/",
-                 utils::URLencode(paste0("'", tab, "'!A1:S"), reserved = TRUE))
-  read <- function(render) {
-    response <- httr::GET(base, googlesheets4::gs4_token(),
-                          query = list(valueRenderOption = render), httr::timeout(25))
-    httr::stop_for_status(response)
-    httr::content(response, as = "parsed")$values
+  base <- paste0("https://sheets.googleapis.com/v4/spreadsheets/", sheet_id)
+  response <- saladj_http("GET", base, function() httr::GET(base, googlesheets4::gs4_token(),
+    query = list(ranges = paste0("'", tab, "'!A1:S"),
+                 fields = "sheets(properties(title),data(rowData(values(userEnteredValue,effectiveValue))) )"),
+    httr::timeout(25)), paste("Contract Admin grid", conference))
+  result <- httr::content(response, as = "parsed")$sheets
+  if (length(result) != 1L || !identical(result[[1]]$properties$title, tab)) stop("Unexpected SalAdj sheet")
+  rows_data <- result[[1]]$data[[1]]$rowData
+  read_value <- function(row, col, key) {
+    values <- rows_data[[row]]$values
+    if (col > length(values)) return("")
+    value <- values[[col]][[key]]
+    if (is.null(value)) "" else value[[1]]
   }
-  raw <- read("UNFORMATTED_VALUE")
-  formula <- read("FORMULA")
-  field <- function(rows, row, col) {
-    if (row > length(rows) || col > length(rows[[row]])) return("")
-    rows[[row]][[col]]
-  }
+  raw <- seq_along(rows_data)
+  formula <- raw
+  field <- function(rows, row, col) read_value(row, col, "effectiveValue")
   schema <- c("DATE", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT", paste(season, "PEN"),
               paste(season + 1L, "PEN"))
-  if (!identical(vapply(2:9, function(j) as.character(field(raw, 1, j)), ""), schema) ||
-      !identical(vapply(c(15L, 18L, 19L), function(j) as.character(field(raw, 1, j)), ""),
+  if (!identical(vapply(2:9, function(j) as.character(field(1, j)), ""), schema) ||
+      !identical(vapply(c(15L, 18L, 19L), function(j) as.character(field(1, j)), ""),
                  c("ACC", "ENTD?", "RVSD?"))) stop("Unexpected Contract Admin SalAdj column layout")
-  rows <- seq.int(2L, max(length(raw), length(formula)))
+  rows <- seq.int(2L, length(rows_data))
   list(tab = tab, rows = rows,
-       value = function(row, col) field(raw, row, col),
-       has_formulas = function(row) all(vapply(8:9, function(col) startsWith(as.character(field(formula, row, col)), "="), TRUE)),
-       empty = function(row) all(vapply(2:19, function(col) col %in% 8:9 || !nzchar(as.character(field(formula, row, col))), TRUE)))
+       value = function(row, col) field(row, col),
+       has_formulas = function(row) all(vapply(8:9, function(col) startsWith(as.character(read_value(row, col, "userEnteredValue")), "="), TRUE)),
+       empty = function(row) all(vapply(2:19, function(col) col %in% 8:9 || !nzchar(as.character(read_value(row, col, "userEnteredValue"))), TRUE)))
 }
 
 saladj_sheet_day <- function(value) {
