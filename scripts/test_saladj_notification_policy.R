@@ -31,6 +31,8 @@ stopifnot(all(saladj_contract_admin_status(reversed,entries)=="reversed"))
 report <- tibble(issue=c("MISSING_ENTRY","WRONG_AMOUNT","PENDING_MFL_ENTRY"),
   stage=c("SalAdj Curator -> Contract Admin Sal Adj","Contract Admin history -> MFL","Contract Admin totals -> MFL"),
   issue_key=c("missing","wrong","pending"))
+exceptions <- saladj_checker_email_findings(report, exceptions_only = TRUE)
+stopifnot(identical(exceptions$issue, c("MISSING_ENTRY", "WRONG_AMOUNT")))
 utc <- function(x) as.POSIXct(x,tz="UTC")
 wednesday <- saladj_checker_email_findings(report,utc("2026-10-28 09:26:00"))
 stopifnot(identical(wednesday$issue,"WRONG_AMOUNT"))
@@ -41,6 +43,7 @@ stopifnot(identical(monday$issue,c("WRONG_AMOUNT","PENDING_MFL_ENTRY")),
   !saladj_pending_reminder_window(utc("2026-11-01 23:00:00")),
   !saladj_pending_reminder_window(utc("2026-11-02 17:00:00")),
   !saladj_pending_reminder_window(utc("2026-11-03 10:17:00")))
+stopifnot(identical(saladj_checker_email_findings(report, utc("2026-11-02 10:17:00"), exceptions_only = TRUE), exceptions))
 next_monday <- saladj_checker_email_findings(report,utc("2026-11-09 10:17:00"))
 stopifnot(next_monday$issue_key[2]!=monday$issue_key[2],
   identical(saladj_checker_email_findings(report[FALSE,]),report[FALSE,]))
