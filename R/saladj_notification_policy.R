@@ -5,8 +5,9 @@ saladj_pending_reminder_window <- function(now = Sys.time()) {
   local$wday == 1L && local$hour < 12L
 }
 
-saladj_checker_email_findings <- function(report, now = Sys.time()) {
+saladj_checker_email_findings <- function(report, now = Sys.time(), exceptions_only = FALSE) {
   if (!nrow(report)) return(report)
+  if (exceptions_only) return(report[which(report$issue != "PENDING_MFL_ENTRY"), , drop = FALSE])
   missing_sheet <- report$issue == "MISSING_ENTRY" &
     report$stage == "SalAdj Curator -> Contract Admin Sal Adj"
   pending <- report$issue == "PENDING_MFL_ENTRY"
