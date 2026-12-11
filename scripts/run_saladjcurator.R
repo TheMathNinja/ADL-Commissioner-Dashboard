@@ -252,7 +252,7 @@ attr(saladj_rows, "saladj_claim_events") <- NULL
 saladj_rows <- apply_league_office_acc(saladj_rows, read_league_office_acc(current_season), current_season)
 
 posting_mode <- Sys.getenv("ADL_SALADJ_POSTING_MODE", "off")
-if (posting_mode %in% c("preview", "sheet", "apply") && !is.null(drop_checks)) {
+if (posting_mode %in% c("preview", "apply") && !is.null(drop_checks)) {
   source("R/saladj_contract_admin.R")
   source("R/saladj_post_one.R")
   source("R/saladj_sheet_write.R")
