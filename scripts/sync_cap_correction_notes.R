@@ -21,7 +21,7 @@ base <- paste0("https://sheets.googleapis.com/v4/spreadsheets/", sheet_id)
 read_grid <- function() {
   response <- httr::GET(base, query = list(ranges = "'Cap Rollover'!A1:GW34", includeGridData = "true",
     fields = "sheets(properties(sheetId,title),data(rowData(values(effectiveValue,note))))"),
-    httr::config(token = googlesheets4::gs4_token()))
+    googlesheets4::gs4_token())
   httr::stop_for_status(response)
   hit <- httr::content(response, as = "parsed")$sheets[[1]]
   stopifnot(identical(hit$properties$title, tab))
@@ -65,7 +65,7 @@ for (row in 3:34) {
 stopifnot(length(items) > 0)
 if (length(updates)) {
   response <- httr::POST(paste0(base, ":batchUpdate"), body = list(requests = updates), encode = "json",
-    httr::config(token = googlesheets4::gs4_token()))
+    googlesheets4::gs4_token())
   httr::stop_for_status(response)
 }
 verified <- read_grid()
