@@ -2206,6 +2206,12 @@ def main():
                     remember_recovery(state, repo, run, recovery, failures(run, job_list), job_list)
                     state['checked'][key] = 'resolved before notification; verified recovery: ' + recovery['html_url']
                     continue
+                if (unstarted_commissioner_dashboard_push(repo, run, job_list)
+                        and datetime.now(timezone.utc) - gameday_time(run['updated_at']) < timedelta(minutes=30)
+                        and any(candidate.get('status') in {'queued', 'pending', 'in_progress', 'waiting', 'requested'}
+                                and commissioner_dashboard_push_replacement(repo, run, candidate)
+                                for candidate in history)):
+                    continue  # Observe the replacement without replaying a writer.
                 gm_wait = gm_dashboard_cancellation_disposition(repo, run, job_list, datetime.now(timezone.utc))
                 if gm_wait == 'pending':
                     continue  # Allow a same-mode replacement to start and finish; never dispatch it.
