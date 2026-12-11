@@ -166,4 +166,4 @@ season,check_date_et,last_checked_at_et,snapshot_changed,snapshot_file,run_type
 2026,2026-12-07,12/07/2026 10:25 AM EST,FALSE,saladj_roster_snapshot_2026_latest.csv,push
 2026,2026-12-08,12/08/2026 12:31 PM EST,TRUE,saladj_roster_snapshot_2026_20261208_173107.csv,push
 2026,2026-12-09,12/09/2026 12:07 AM EST,FALSE,saladj_roster_snapshot_2026_latest.csv,push
-2026,2026-12-10,12/10/2026 05:21 AM EST,TRUE,saladj_roster_snapshot_2026_20261210_102157.csv,workflow_dispatch
+2026,2026-12-10,12/10/2026 09:53 PM EST,TRUE,saladj_roster_snapshot_2026_20261211_025347.csv,push
