@@ -1,0 +1,125 @@
+# A current lock result and an exact concession or free-agent result are required.
+saladj_drop_disposition <- function(check, claims, free_agents, now) {
+  if (isTRUE(check$waiver_pending %in% TRUE)) return("pending")
+  on_event <- claims$drop_row_key == check$row_key &
+    claims$player_id == check$player_id & claims$conference == check$CONF &
+    claims$drop_franchise_id == check$franchise_id &
+    claims$claiming_franchise_id != check$franchise_id
+  if (sum(on_event %in% TRUE) == 1L &&
+      check$waiver_check_status %in% c("not_listed", "historical")) return("claimed")
+  if (any(on_event %in% TRUE) || !identical(check$waiver_check_status, "not_listed") ||
+      !isTRUE(check$waiver_matures_at <= now)) return("unknown")
+  if (check$player_id %in% free_agents[[check$CONF]]) "cleared" else "unknown"
+}
+
+saladj_process_drop <- function(disposition, stage_sheet, reverse_sheet, read_sheet,
+                                read_mfl, post_mfl, mark_entered) {
+  stage_sheet()
+  if (identical(disposition, "claimed")) {
+    actual <- read_mfl()
+    if (!isTRUE(actual$verified)) return("claim_unverified")
+    if (length(actual$cents)) return("claimed_drop_posted")
+    return(if (isTRUE(reverse_sheet())) "reversed" else "reversal_unverified")
+  }
+  if (!identical(disposition, "cleared")) return(disposition)
+  saladj_post_one(read_sheet, read_mfl, post_mfl, mark_entered)
+}
+
+saladj_contract_grid <- function(sheet_id, conference, season) {
+  tab <- saladj_sheet_tab(conference)
+  base <- paste0("https://sheets.googleapis.com/v4/spreadsheets/", sheet_id, "/values/",
+                 utils::URLencode(paste0("'", tab, "'!A1:S"), reserved = TRUE))
+  read <- function(render) {
+    response <- httr::GET(base, googlesheets4::gs4_token(),
+                          query = list(valueRenderOption = render), httr::timeout(25))
+    httr::stop_for_status(response)
+    httr::content(response, as = "parsed")$values
+  }
+  raw <- read("UNFORMATTED_VALUE")
+  formula <- read("FORMULA")
+  field <- function(rows, row, col) {
+    if (row > length(rows) || col > length(rows[[row]])) return("")
+    rows[[row]][[col]]
+  }
+  schema <- c("DATE", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT", paste(season, "PEN"),
+              paste(season + 1L, "PEN"))
+  if (!identical(vapply(2:9, function(j) as.character(field(raw, 1, j)), ""), schema) ||
+      !identical(vapply(c(15L, 18L, 19L), function(j) as.character(field(raw, 1, j)), ""),
+                 c("ACC", "ENTD?", "RVSD?"))) stop("Unexpected Contract Admin SalAdj column layout")
+  rows <- seq.int(2L, max(length(raw), length(formula)))
+  list(tab = tab, rows = rows,
+       value = function(row, col) field(raw, row, col),
+       has_formulas = function(row) all(vapply(8:9, function(col) startsWith(as.character(field(formula, row, col)), "="), TRUE)),
+       empty = function(row) all(vapply(2:19, function(col) col %in% 8:9 || !nzchar(as.character(field(formula, row, col))), TRUE)))
+}
+
+saladj_sheet_day <- function(value) {
+  if (is.numeric(value)) return(as.Date(value, origin = "1899-12-30"))
+  suppressWarnings(as.Date(lubridate::mdy(value, quiet = TRUE)))
+}
+
+saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty) {
+  conference <- as.character(drop$CONF)
+  input <- data.frame(DATE = day, FRAN = drop$FRAN, PLAYER = name,
+                      SALARY = as.numeric(drop$SALARY), YEARS = as.integer(drop$YEARS), CONTRACT = drop$CONTRACT)
+  grid <- function() saladj_contract_grid(sheet_id, conference, season)
+  slot <- function(tab, row) {
+    x <- grid()
+    cells <- lapply(2:7, function(col) x$value(row, col))
+    values <- data.frame(DATE = saladj_sheet_day(cells[[1]]), FRAN = as.character(cells[[2]]),
+                         PLAYER = as.character(cells[[3]]), SALARY = suppressWarnings(as.numeric(cells[[4]])),
+                         YEARS = suppressWarnings(as.integer(cells[[5]])), CONTRACT = as.character(cells[[6]]))
+    list(verified_schema = identical(tab, x$tab), inputs = values, empty_inputs = x$empty(row),
+         penalty_formulas = x$has_formulas(row), current = x$value(row, 8), future = x$value(row, 9),
+         flags = setNames(lapply(c(15, 18, 19), function(col) as.character(x$value(row, col))), c("ACC", "ENTD?", "RVSD?")))
+  }
+  index <- NA_integer_
+  read <- function() slot(saladj_sheet_tab(conference), index)
+  mark <- function(flag) {
+    current <- read()
+    if (!saladj_same_drop_inputs(current$inputs, input)) stop("Contract Admin drop terms changed")
+    saladj_write_sheet_flag(sheet_id, conference, index, flag, current$inputs, slot)
+  }
+  list(
+    stage = function() {
+      x <- grid()
+      matches <- Filter(function(row) identical(as.character(x$value(row, 3)), as.character(drop$FRAN)) &&
+        isTRUE(saladj_sheet_day(x$value(row, 2)) == day) &&
+        (identical(normalize_player_token(x$value(row, 4)), normalize_player_token(name)) ||
+         description_matches_expected(as.character(x$value(row, 4)), as.character(drop$PLAYER), FALSE)), x$rows)
+      if (length(matches) > 1L) stop("Multiple matching Contract Admin drop rows")
+      if (!length(matches)) {
+        eligible <- Filter(function(row) x$empty(row) && x$has_formulas(row), x$rows)
+        if (!length(eligible)) stop("No empty formula-backed row in Contract Admin")
+        index <<- eligible[[1]]
+        saladj_write_sheet_inputs(sheet_id, conference, index, input, slot)
+      } else {
+        index <<- matches[[1]]
+      }
+      current <- read()
+      if (!saladj_same_drop_inputs(current$inputs, input)) stop("Contract Admin drop terms do not match Curator")
+      if (isTRUE(is_marked(drop$ACC)) && !isTRUE(is_marked(current$flags[["ACC"]]))) {
+        if (isTRUE(is_marked(current$flags[["ENTD?"]]))) stop("ACC changed after MFL was already entered")
+        if (!mark("ACC")) stop("Could not verify ACC in Contract Admin")
+      }
+    },
+    read = function() {
+      current <- read()
+      expected <- verify_penalty(current)
+      list(waiver = "cleared", entered = isTRUE(is_marked(current$flags[["ENTD?"]])),
+           verified = saladj_same_drop_inputs(current$inputs, input) &&
+           !isTRUE(is_marked(current$flags[["RVSD?"]])) && isTRUE(expected), expected_cents = round(as.numeric(current$current) * 100))
+    },
+    reverse = function() {
+      if (isTRUE(is_marked(read()$flags[["ENTD?"]]))) stop("Claimed drop already marked entered")
+      mark("RVSD?")
+    },
+    entered = function(...) mark("ENTD?")
+  )
+}
+
+saladj_same_drop_inputs <- function(a, b) {
+  keys <- c("DATE", "FRAN", "SALARY", "YEARS", "CONTRACT")
+  isTRUE(all.equal(a[keys], b[keys], check.attributes = FALSE)) &&
+    identical(normalize_player_token(a$PLAYER), normalize_player_token(b$PLAYER))
+}

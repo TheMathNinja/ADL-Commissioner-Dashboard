@@ -1,0 +1,56 @@
+files <- c("R/saladj_mfl_write.R", "R/saladj_drop_stage.R", "R/saladj_drop_automation.R",
+           "R/saladj_engine.R", "scripts/run_saladjcurator.R")
+invisible(lapply(files, function(file) parse(file = file)))
+source("R/saladj_post_one.R")
+source("R/saladj_drop_stage.R")
+source("R/saladj_drop_automation.R")
+source("R/saladj_mfl_write.R")
+source("R/saladj_contract_admin.R")
+now <- as.POSIXct("2026-12-11 11:00:00", tz = "UTC")
+drop <- list(row_key = "123", player_id = "456", CONF = "AFC", franchise_id = "0017",
+             waiver_pending = FALSE, waiver_check_status = "not_listed", waiver_matures_at = now - 3600)
+claims <- data.frame(drop_row_key = "123", player_id = "456", conference = "AFC",
+                     drop_franchise_id = "0017", claiming_franchise_id = "0018")
+stopifnot(saladj_drop_disposition(drop, claims, list(AFC = character()), now) == "claimed",
+          saladj_drop_disposition(drop, claims[FALSE, ], list(AFC = "456"), now) == "cleared",
+          saladj_drop_disposition(drop, claims[FALSE, ], list(NFC = "456"), now) == "unknown")
+drop$waiver_pending <- TRUE
+stopifnot(saladj_drop_disposition(drop, claims[FALSE, ], list(AFC = "456"), now) == "pending")
+events <- character()
+actual <- numeric()
+record <- function(event) events <<- c(events, event)
+run <- function(status) saladj_process_drop(status, function() record("sheet"),
+  function() { record("RVSD?"); TRUE },
+  function() list(waiver = "cleared", expected_cents = 126, verified = TRUE),
+  function() list(verified = TRUE, cents = actual),
+  function(input) { record("MFL"); actual <<- input$expected_cents },
+  function(input) { record("ENTD?"); TRUE })
+stopifnot(run("pending") == "pending", identical(events, "sheet"))
+events <- character()
+stopifnot(run("claimed") == "reversed", identical(events, c("sheet", "RVSD?")))
+events <- character()
+stopifnot(run("cleared") == "verified", identical(events, c("sheet", "MFL", "ENTD?")))
+events <- character()
+stopifnot(run("cleared") == "verified", identical(events, c("sheet", "ENTD?")))
+events <- character()
+stopifnot(run("claimed") == "claimed_drop_posted", identical(events, "sheet"))
+stopifnot(saladj_post_one(
+  function() list(waiver = "cleared", expected_cents = 126, verified = TRUE, entered = TRUE),
+  function() list(verified = TRUE, cents = numeric()),
+  function(...) stop("already-entered rows must not repost"),
+  function(...) stop("missing read-back must not mark an entry")
+) == "entered_without_mfl_match")
+if (all(vapply(c("xml2", "httr", "rvest"), requireNamespace, quietly = TRUE, FUN.VALUE = TRUE))) {
+  url <- "https://www46.myfantasyleague.com/2026/options?L=60206&O=142"
+  report <- xml2::read_html('<table><tr><td><a href="/2026/edit?L=60206">Edit</a></td></tr></table>')
+  fixture <- '<form method="post" action="/2026/edit"><input type="hidden" name="L" value="60206">
+    <input name="ADJ_0017"><input name="EXP_0017"><input name="ADJ_0018"><input name="EXP_0018">
+    <input type="submit" name="SUBMIT" value="Update Salary Adjustments"></form>'
+  req <- saladj_mfl_form(report, url, function(...) xml2::read_html(fixture), "0017", 1.26, "Example")
+  stopifnot(identical(req$body$ADJ_0017, "1.26"), identical(req$body$EXP_0017, "Example"),
+            identical(req$body$ADJ_0018, ""), identical(req$body$EXP_0018, ""))
+  bad <- sub('value="60206"', 'value="18070"', fixture, fixed = TRUE)
+  stopifnot(inherits(try(saladj_mfl_form(report, url, function(...) xml2::read_html(bad),
+                                        "0017", 1.26, "Example"), silent = TRUE), "try-error"))
+} else message("MFL parser fixture skipped because R dependencies are unavailable.")
+message("SalAdj staged drop, waiver claim, clearance, duplicate prevention and retry tests passed.")

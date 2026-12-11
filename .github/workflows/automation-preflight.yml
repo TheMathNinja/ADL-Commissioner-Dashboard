@@ -201,6 +201,7 @@ jobs:
         if: ${{ github.event.inputs.run_live_mfl_checks == 'true' && github.event.inputs.run_saladj_curator == 'true' }}
         run: |
           Rscript scripts/audit_recent_mfl_transactions.R
+          Rscript scripts/test_saladj_drop_automation.R
           Rscript scripts/run_saladjcurator.R
 
       - name: Respect MFL rate limit before salary-adjustment reconciliation
@@ -233,3 +234,41 @@ jobs:
       - name: Build dashboard smoke check
         run: |
           Rscript scripts/build_dashboard.R
+
+  saladj_posting_readback:
+    if: ${{ github.event.inputs.run_live_mfl_checks == 'true' && github.event.inputs.run_saladj_curator == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CURRENT_SEASON: "2026"
+      R_LIBS_USER: ${{ github.workspace }}/_lib
+      ADL_LEAGUE_ID: ${{ secrets.ADL_LEAGUE_ID }}
+      MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+      MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+      MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-adl-r
+      - name: Verify both sheets and the MFL form without posting
+        shell: Rscript {0}
+        run: |
+          source("R/config_helpers.R")
+          source("R/mfl_helpers.R")
+          source("R/saladj_contract_admin.R")
+          source("R/saladj_sheet_write.R")
+          source("R/saladj_drop_stage.R")
+          source("R/saladj_mfl_write.R")
+          season <- get_current_season()
+          credentials <- get_google_service_account_path()
+          googlesheets4::gs4_auth(path = credentials)
+          if (!nzchar(Sys.getenv("GOOGLE_APPLICATION_CREDENTIALS"))) unlink(credentials)
+          sheet_id <- "1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw"
+          for (conference in c("AFC", "NFC")) {
+            grid <- saladj_contract_grid(sheet_id, conference, season)
+            message("Verified ", grid$tab, " layout. Empty formula-backed rows: ",
+                    sum(vapply(grid$rows, function(row) grid$empty(row) && grid$has_formulas(row), TRUE)))
+          }
+          Sys.setenv(ADL_SALADJ_FORM_PROBE = "true")
+          invisible(saladj_prepare_mfl_adjustment(connect_adl_mfl(season), season, "0005", 1, "Read-only verification"))
+          message("Verified authenticated MFL commissioner form without submitting it")

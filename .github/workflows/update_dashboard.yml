@@ -22,6 +22,11 @@ on:
         type: string
   workflow_dispatch:
     inputs:
+      apply_saladj_posting:
+        description: "Post verified ADL drop adjustments during this manual run."
+        required: false
+        default: false
+        type: boolean
       send_saladj_email:
         description: "Send one combined salary-adjustment action report. Reserved for the 5:17 a.m. maintenance package."
         required: false
@@ -185,6 +190,8 @@ jobs:
           MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
           ADL_OFFICE_LEDGER_URL: ${{ vars.ADL_OFFICE_LEDGER_URL }}
           ADL_OFFICE_LEDGER_READER: ${{ secrets.ADL_OFFICE_LEDGER_READER }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          ADL_SALADJ_POSTING_MODE: ${{ (inputs.orchestrator_run_id || inputs.apply_saladj_posting || github.event_name == 'schedule') && 'apply' || 'off' }}
         run: Rscript scripts/run_saladjcurator.R
 
       - name: Check commissioner salary-adjustment entries

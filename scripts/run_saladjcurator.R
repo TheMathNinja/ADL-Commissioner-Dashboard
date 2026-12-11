@@ -245,7 +245,22 @@ saladj_rows <- build_saladj_curator(
   output_dir = "data"
 )
 
+drop_checks <- attr(saladj_rows, "saladj_drop_checks")
+claim_events <- attr(saladj_rows, "saladj_claim_events")
+attr(saladj_rows, "saladj_drop_checks") <- NULL
+attr(saladj_rows, "saladj_claim_events") <- NULL
 saladj_rows <- apply_league_office_acc(saladj_rows, read_league_office_acc(current_season), current_season)
+
+posting_mode <- Sys.getenv("ADL_SALADJ_POSTING_MODE", "off")
+if (posting_mode %in% c("preview", "apply") && !is.null(drop_checks)) {
+  source("R/saladj_contract_admin.R")
+  source("R/saladj_post_one.R")
+  source("R/saladj_sheet_write.R")
+  source("R/saladj_mfl_write.R")
+  source("R/saladj_drop_stage.R")
+  source("R/saladj_drop_automation.R")
+  run_saladj_drop_automation(saladj_rows, drop_checks, claim_events, current_season, mode = posting_mode)
+}
 
 output_changed <- !same_df_output(saladj_rows, prior_latest_df)
 email_rows <- new_saladj_rows(saladj_rows, prior_emailed_df)
