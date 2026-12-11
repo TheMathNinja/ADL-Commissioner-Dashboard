@@ -268,6 +268,33 @@ class FailureReports(unittest.TestCase):
             self.assertFalse(m.production(dict(run,event=event,head_branch='preview')))
         self.assertFalse(m.production(dict(run,event='pull_request')))
 
+    def test_commissioner_dashboard_cancelled_push_requires_verified_descendant(self):
+        old = dict(self.run, id=48729732225, path='.github/workflows/update_dashboard.yml',
+                   event='push', head_branch='main', conclusion='cancelled', status='completed',
+                   created_at='2026-12-11T06:37:13Z', updated_at='2026-12-11T06:37:16Z',
+                   head_sha='a' * 40, _account_report=True)
+        new = dict(old, id=48733198975, conclusion='success', head_sha='b' * 40,
+                   created_at='2026-12-11T07:03:31Z', updated_at='2026-12-11T07:07:23Z')
+        steps = ['Check out repository', 'Run SalAdjCurator script',
+                 'Check commissioner salary-adjustment entries', 'Build dashboard site',
+                 'Commit generated files']
+        completed = [dict(name='build-dashboard', conclusion='success',
+                          steps=[dict(name=step, conclusion='success') for step in steps])]
+        with patch.object(m, 'jobs', return_value=completed), patch.object(
+                m, 'api', return_value={'status': 'ahead', 'behind_by': 0}):
+            self.assertEqual(m.verified_recovery(m.COMMISSIONER, old, [], [new]), new)
+            earlier = dict(new, created_at='2026-12-11T06:37:12Z')
+            self.assertIsNone(m.verified_recovery(m.COMMISSIONER, old, [], [earlier]))
+            manual = dict(new, event='workflow_dispatch')
+            self.assertIsNone(m.verified_recovery(m.COMMISSIONER, old, [], [manual]))
+        with patch.object(m, 'jobs', return_value=completed), patch.object(
+                m, 'api', return_value={'status': 'diverged', 'behind_by': 1}):
+            self.assertIsNone(m.verified_recovery(m.COMMISSIONER, old, [], [new]))
+        completed[0]['steps'][-1]['conclusion'] = 'skipped'
+        with patch.object(m, 'jobs', return_value=completed), patch.object(
+                m, 'api', return_value={'status': 'ahead', 'behind_by': 0}):
+            self.assertIsNone(m.verified_recovery(m.COMMISSIONER, old, [], [new]))
+
     def test_general_recovery_matches_failed_and_dependent_work(self):
         later = dict(self.run, id=2, conclusion='success',
                      created_at='2026-10-01T15:00:00Z', updated_at='2026-10-01T15:10:00Z')
