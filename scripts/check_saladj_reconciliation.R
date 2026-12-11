@@ -1373,6 +1373,26 @@ format_checker_finding <- function(row) {
         paste0(year, " Sheet penalty: ", show_amount(actual), " (unchanged; matches expected).")
       } else paste0(year, " Sheet penalty: ", show_amount(actual), "; expected ", show_amount(expected))
     }
+    if (missed_acc_control(row)) {
+      return(c(
+        paste0(row$expected_franchise, " | ", sub(" \\([^()]+\\)$", "", row$player),
+               " — ACC unchecked in ", list_label),
+        paste0("Sheet penalties: ", penalty_season, " ", show_amount(row$actual_amount), " → ",
+               show_amount(row$expected_amount), "; ", next_season, " ",
+               show_amount(checker_row_value(row, "actual_future_amount")), " → ",
+               show_amount(checker_row_value(row, "expected_future_amount")), "."),
+        if (nzchar(checker_row_value(row, "related_mfl_description"))) paste0(
+          "MFL: ", row$related_mfl_description, " | ", show_amount(row$actual_amount), " → ",
+          show_amount(row$expected_amount), "."),
+        if (nzchar(checker_row_value(row, "transaction_date"))) paste0(
+          "Dropped: ", row$transaction_date,
+          if (nzchar(checker_row_value(row, "related_mfl_entered_at")))
+            paste0(" | MFL entered: ", row$related_mfl_entered_at)),
+        paste0("Fix: Check ACC in Contract Admin.",
+          if (nzchar(checker_row_value(row, "related_mfl_action"))) " Then update the MFL entry separately."),
+        ""
+      ))
+    }
     return(c(
       paste0("Error Type: Incorrect ", row$control_label, " setting in ", list_label),
       paste0("Entry: ", row$expected_franchise, " | ", sub(" \\([^()]+\\)$", "", row$player)),
@@ -1623,11 +1643,52 @@ build_checker_email_body <- function(error_report) {
   ), collapse = "\n")
 }
 
+missed_acc_control <- function(row) {
+  checker_row_value(row, "issue") == "WRONG_CONTROL_FLAG" &&
+    checker_row_value(row, "actual_system") == "Contract Admin" &&
+    checker_row_value(row, "control_label") == "ACC" &&
+    checker_row_value(row, "actual_control") == "unchecked" &&
+    checker_row_value(row, "expected_control") == "checked"
+}
+
+acc_next_year_consequences <- function(report, tolerance) {
+  keys <- c("expected_franchise", "actual_franchise", "transaction_date", "penalty_season", "stage")
+  player <- sub(" \\([^()]+\\)$", "", report$player)
+  amount <- function(row, column) suppressWarnings(as.numeric(checker_row_value(row, column, NA_character_)))
+  close <- function(a, b) isTRUE(abs(a - b) <= tolerance)
+  candidate_ids <- which(report$issue == "WRONG_CONTROL_VALUE" & report$actual_system == "Contract Admin" &
+    report$control_label == "Next-year penalty")
+  consumed <- integer()
+  for (i in seq_len(nrow(report))) {
+    acc <- report[i, , drop = FALSE]
+    if (!missed_acc_control(acc) || !nzchar(checker_row_value(acc, "transaction_date"))) next
+    actual <- amount(acc, "actual_amount")
+    future <- amount(acc, "actual_future_amount")
+    expected <- amount(acc, "expected_amount")
+    if (!isTRUE(future > tolerance) || !close(actual + future, expected) ||
+        !close(amount(acc, "expected_future_amount"), 0)) next
+    matches <- Filter(function(j) {
+      other <- report[j, , drop = FALSE]
+      isTRUE(player[[i]] == player[[j]]) &&
+        all(vapply(keys, function(key) checker_row_value(acc, key) == checker_row_value(other, key), logical(1))) &&
+        close(amount(other, "actual_amount"), actual) && close(amount(other, "expected_amount"), expected) &&
+        close(amount(other, "actual_future_amount"), future) && close(amount(other, "expected_future_amount"), 0) &&
+        close(amount(other, "actual_control"), future) && close(amount(other, "expected_control"), 0)
+    }, setdiff(candidate_ids, consumed))
+    if (length(matches) == 1L) consumed <- c(consumed, matches)
+  }
+  consumed
+}
+
 group_control_flag_consequences <- function(report, tolerance = 0.01) {
   if (!nrow(report)) return(report)
-  report$related_mfl_description <- ""
-  report$related_mfl_entered_at <- ""
-  report$related_mfl_action <- ""
+  if ("control_label" %in% names(report)) {
+    duplicate <- acc_next_year_consequences(report, tolerance)
+    report <- report[setdiff(seq_len(nrow(report)), duplicate), , drop = FALSE]
+  }
+  for (column in c("related_mfl_description", "related_mfl_entered_at", "related_mfl_action")) {
+    if (!column %in% names(report)) report[[column]] <- ""
+  }
   consumed <- integer()
   for (i in which(report$issue %in% c("WRONG_CONTROL_FLAG", "WRONG_CONTROL_VALUE"))) {
     player <- sub(" \\([^()]+\\)$", "", report$player[[i]])
@@ -1977,6 +2038,35 @@ if (arg_flag("self-test-name-matching")) {
     grepl("MFL salary-adjustment entry date: Oct 23, 2026 at 11:59:06 AM ET", grouped_body, fixed = TRUE),
     grepl("Change the MFL entry to $14.98.", grouped_body, fixed = TRUE),
     !grepl("Error Type: Incorrect amount in MFL", grouped_body, fixed = TRUE)
+  )
+  missed_acc_report <- tibble(
+    issue = c("WRONG_CONTROL_VALUE", "WRONG_CONTROL_FLAG", "WRONG_AMOUNT"),
+    actual_system = c("Contract Admin", "Contract Admin", "MFL"),
+    stage = c(rep("SalAdj Curator controls -> Contract Admin formula", 2), "Contract Admin -> MFL"),
+    expected_franchise = "PHI", actual_franchise = "PHI",
+    player = c("Jake Ferguson (Next-year penalty)", "Jake Ferguson (ACC)", "Jake Ferguson"),
+    control_label = c("Next-year penalty", "ACC", NA_character_),
+    actual_control = c("1.56", "unchecked", NA_character_), expected_control = c("0", "checked", NA_character_),
+    penalty_season = 2026L, actual_amount = 3.12, expected_amount = 4.68,
+    actual_future_amount = c(1.56, 1.56, NA_real_), expected_future_amount = c(0, 0, NA_real_),
+    transaction_date = "Dec 7, 2026 at 12:14:45 PM ET",
+    mfl_entered_at = c("", "", "Dec 7, 2026 at 4:37:59 PM ET"),
+    mfl_description = c("", "", "PHI release in MFL"), action = c("", "", "Correct MFL amount.")
+  )
+  missed_acc <- group_control_flag_consequences(missed_acc_report)
+  stopifnot(nrow(missed_acc) == 1L, missed_acc$control_label == "ACC")
+  stopifnot(identical(group_control_flag_consequences(missed_acc), missed_acc))
+  compact <- paste(format_checker_finding(missed_acc), collapse = "\n")
+  stopifnot(
+    grepl("Jake Ferguson — ACC unchecked", compact, fixed = TRUE),
+    grepl("2026 $3.12 → $4.68; 2027 $1.56 → $0.00", compact, fixed = TRUE),
+    grepl("MFL: PHI release in MFL | $3.12 → $4.68", compact, fixed = TRUE),
+    grepl("Dropped: Dec 7, 2026 at 12:14:45 PM ET | MFL entered: Dec 7, 2026 at 4:37:59 PM ET", compact, fixed = TRUE),
+    grepl("Then update the MFL entry separately", compact, fixed = TRUE),
+    nrow(group_control_flag_consequences(mutate(missed_acc_report,
+      actual_future_amount = c(1.65, 1.56, NA_real_)))) == 2L,
+    nrow(group_control_flag_consequences(mutate(missed_acc_report,
+      transaction_date = c("Dec 8", transaction_date[-1])))) == 2L
   )
   separate_drop <- control_pair
   separate_drop$transaction_date[[2]] <- "Oct 21, 2026 at 10:46:12 AM ET"
