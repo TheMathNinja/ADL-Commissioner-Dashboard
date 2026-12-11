@@ -1336,6 +1336,10 @@ checker_row_value <- function(row, name, default = "") {
 }
 
 format_checker_finding <- function(row) {
+  if (identical(as.character(row$issue), "SALADJ_POSTING_REVIEW")) {
+    return(paste0(row$expected_franchise, " | ", row$player, " | Drop ", row$transaction_date,
+                  "\nRequired: ", row$action, "\n"))
+  }
   list_label <- checker_list_label(row)
   if (as.character(row$actual_system) == "Contract Admin" &&
       as.character(row$issue) %in% c("INCOMPLETE_CONTRACT_SALARY", "WRONG_AMOUNT") &&
@@ -2408,6 +2412,15 @@ error_report <- bind_rows(
   cap_rollover_error_report,
   saladj_total_error_report
 )
+posting_review_file <- Sys.getenv("ADL_SALADJ_POSTING_REVIEW_FILE")
+if (nzchar(posting_review_file) && file.exists(posting_review_file)) {
+  posting <- readr::read_csv(posting_review_file, col_types = readr::cols(.default = readr::col_character()))
+  error_report <- bind_rows(error_report, posting |>
+    transmute(issue = "SALADJ_POSTING_REVIEW", expected_franchise = .data$franchise, player = .data$player,
+      transaction_date = .data$dropped_at_utc, stage = "SalAdj posting", actual_system = "SalAdj automation",
+      action = if_else(.data$result == "unknown", "Verify the waiver outcome. No MFL charge was submitted.",
+                       paste("Review automatic posting result:", .data$result))))
+}
 error_report <- error_report |>
   mutate(
     legacy_issue_key = paste(.data$issue, .data$expected_franchise, .data$actual_franchise,
@@ -2416,7 +2429,9 @@ error_report <- error_report |>
     issue_key = if_else(
       .data$actual_system == "MFL",
       .data$legacy_issue_key,
-      paste(.data$stage, .data$legacy_issue_key, sep = "|")
+      if_else(.data$issue == "SALADJ_POSTING_REVIEW",
+              paste(.data$stage, .data$legacy_issue_key, .data$transaction_date, .data$action, sep = "|"),
+              paste(.data$stage, .data$legacy_issue_key, sep = "|"))
     )
   ) |>
   select(-.data$legacy_issue_key)
@@ -2472,7 +2487,11 @@ message("Wrote SalAdj reconciliation report: ", output_csv)
 message("Wrote commissioner error report: ", error_output_csv)
 message(nrow(error_report), " item-level commissioner review item(s).")
 
-email_report <- saladj_checker_email_findings(error_report)
+exceptions_only <- Sys.getenv("ADL_SALADJ_EXCEPTIONS_ONLY") == "true"
+email_report <- saladj_checker_email_findings(error_report, exceptions_only = exceptions_only)
+if (Sys.getenv("ADL_SALADJ_POSTING_REVIEW_ONLY") == "true") {
+  email_report <- email_report |> filter(.data$issue == "SALADJ_POSTING_REVIEW")
+}
 combined_action_email <- Sys.getenv("ADL_SALADJ_COMBINED_ACTION_EMAIL") == "true"
 if (send_email && !combined_action_email && nrow(error_report) && !nrow(email_report)) {
   message("Checker email suppressed: missing Contract Admin rows belong to the digest; pending MFL reminders are Monday morning only.")
@@ -2516,7 +2535,7 @@ if (send_email && (combined_action_email || nrow(email_report))) {
     writeLines(body, file.path("data", "commissioner_alerts", "email_outbox_commissioner_error_checker.txt"))
     recipients <- if (nzchar(email_to)) {
       tibble(email = email_to)
-    } else if (combined_action_email) {
+    } else if (combined_action_email || exceptions_only) {
       # Preserve the entry team's delivery scope when replacing its digest.
       tibble(email = c("fili.mikey@gmail.com", "wittecarson@gmail.com", "andrewrmast@gmail.com"))
     } else {
@@ -2541,7 +2560,7 @@ if (send_email && (combined_action_email || nrow(email_report))) {
       message("Sent commissioner error email for ", nrow(new_errors), " new issue(s).")
     } else {
       warning("Commissioner error email was not sent: ", status$reason, call. = FALSE)
-      if (combined_action_email) {
+      if (combined_action_email || exceptions_only) {
         output <- Sys.getenv("GITHUB_OUTPUT")
         if (Sys.getenv("DEFER_SALADJ_MAIL_FAILURE") != "true" || !nzchar(output))
           stop("Combined salary-adjustment email delivery was not confirmed.", call. = FALSE)
