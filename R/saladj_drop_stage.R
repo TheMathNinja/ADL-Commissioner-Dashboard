@@ -13,7 +13,7 @@ saladj_drop_disposition <- function(check, claims, free_agents, now) {
 }
 
 saladj_process_drop <- function(disposition, stage_sheet, reverse_sheet, read_sheet,
-                                read_mfl, post_mfl, mark_entered) {
+                                read_mfl, post_mfl, mark_entered, post_cleared = TRUE) {
   stage_sheet()
   if (identical(disposition, "claimed")) {
     actual <- read_mfl()
@@ -22,6 +22,7 @@ saladj_process_drop <- function(disposition, stage_sheet, reverse_sheet, read_sh
     return(if (isTRUE(reverse_sheet())) "reversed" else "reversal_unverified")
   }
   if (!identical(disposition, "cleared")) return(disposition)
+  if (!isTRUE(post_cleared)) return("awaiting_mfl")
   saladj_post_one(read_sheet, read_mfl, post_mfl, mark_entered)
 }
 
