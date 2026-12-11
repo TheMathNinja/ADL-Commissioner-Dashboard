@@ -3,8 +3,9 @@ source("R/saladj_posting_guard.R")
 # Readers must match the exact league, franchise, player and drop transaction.
 saladj_post_one <- function(read_sheet, read_mfl, post_mfl, mark_entered) {
   check <- function(sheet, mfl) {
-    saladj_posting_decision(sheet$waiver, sheet$expected_cents, mfl$cents,
-                           sheet$verified, mfl$verified)
+    decision <- saladj_posting_decision(sheet$waiver, sheet$expected_cents, mfl$cents,
+                                        sheet$verified, mfl$verified)
+    if (identical(decision, "post") && isTRUE(sheet$entered)) "entered_without_mfl_match" else decision
   }
   sheet <- read_sheet()
   result <- check(sheet, read_mfl())
