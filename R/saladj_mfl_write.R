@@ -14,17 +14,6 @@ saladj_mfl_form <- function(report, report_url, fetch, franchise_id, amount, des
   }
   links <- rvest::html_elements(report, "table a[href]")
   edit <- links[trimws(rvest::html_text2(links)) == "Edit"]
-  if (identical(Sys.getenv("ADL_SALADJ_FORM_PROBE"), "true")) {
-    anchors <- rvest::html_elements(report, "a[href]")
-    labels <- trimws(rvest::html_text2(anchors))
-    index <- grep("commissioner|manage league|log.?in|owner mode", labels, ignore.case = TRUE)
-    safe_paths <- vapply(rvest::html_attr(anchors[index], "href"), function(href) {
-      parts <- httr::parse_url(xml2::url_absolute(href, report_url))
-      paste0(parts$path, if (length(parts$query)) paste0(" (fields ", paste(names(parts$query), collapse = ", "), ")") else "")
-    }, "")
-    message("MFL report edit links: ", length(edit), "; navigation: ",
-            paste(utils::head(paste(labels[index], safe_paths, sep = " -> "), 8L), collapse = " | "))
-  }
   forms <- lapply(unique(rvest::html_attr(edit, "href")), function(href) {
     url <- xml2::url_absolute(href, report_url)
     if (!startsWith(url, paste0(expected_origin, season_path, "/"))) return(NULL)
@@ -83,12 +72,42 @@ saladj_mfl_json <- function(conn, season, type) {
 saladj_prepare_mfl_adjustment <- function(conn, season, franchise, amount, description) {
   if (is.null(conn$auth_cookie)) stop("MFL commissioner login unavailable")
   report <- sprintf("https://www46.myfantasyleague.com/%d/options?L=60206&O=142&SORT=FID&FRANCHISE_ID=0000&DAYS=999", season)
+  origin <- "https://www46.myfantasyleague.com"
+  session <- httr::handle(origin)
+  auth <- conn$auth_cookie
+  get <- function(url) httr::GET(url, handle = session, auth, httr::timeout(20),
+                                 httr::config(followlocation = FALSE))
   fetch <- function(url) {
-    response <- httr::GET(url, conn$auth_cookie, httr::timeout(20), httr::config(followlocation = FALSE))
+    response <- get(url)
     if (httr::status_code(response) != 200L) stop("MFL commissioner form unavailable")
     xml2::read_html(httr::content(response, as = "text", encoding = "UTF-8"))
   }
-  saladj_mfl_form(fetch(report), report, fetch, franchise, amount, description)
+  page <- fetch(report)
+  links <- rvest::html_elements(page, "a[href]")
+  role <- links[trimws(rvest::html_text2(links)) == "Become Commissioner"]
+  if (length(role)) {
+    href <- unique(rvest::html_attr(role, "href"))
+    if (length(href) != 1L) stop("Ambiguous MFL commissioner mode link")
+    url <- xml2::url_absolute(href, report)
+    parsed <- httr::parse_url(url)
+    if (!startsWith(url, sprintf("%s/%d/logout?", origin, season)) ||
+        !identical(parsed$query$L, "60206") || is.null(parsed$query$BECOME)) {
+      stop("Unexpected MFL commissioner mode link")
+    }
+    response <- get(url)
+    if (!httr::status_code(response) %in% c(200L, 302L, 303L)) stop("MFL commissioner mode unavailable")
+    cookies <- httr::cookies(response)
+    if (nrow(cookies)) {
+      existing <- strsplit(if (is.null(auth$options$cookie)) "" else auth$options$cookie, ";\\s*")[[1]]
+      existing <- existing[!sub("=.*", "", existing) %in% cookies$name]
+      auth <- httr::config(cookie = paste(c(existing, paste0(cookies$name, "=", cookies$value)), collapse = "; "))
+    }
+    page <- fetch(report)
+  }
+  request <- saladj_mfl_form(page, report, fetch, franchise, amount, description)
+  request$session <- session
+  request$auth <- auth
+  request
 }
 
 saladj_mfl_drop_io <- function(conn, season, franchise, player, day, description) {
@@ -108,7 +127,7 @@ saladj_mfl_drop_io <- function(conn, season, franchise, player, day, description
   }
   post <- function(sheet) {
     req <- saladj_prepare_mfl_adjustment(conn, season, franchise, sheet$expected_cents / 100, description)
-    response <- httr::POST(req$url, body = req$body, encode = "form", conn$auth_cookie,
+    response <- httr::POST(req$url, body = req$body, encode = "form", req$auth, handle = req$session,
                            httr::timeout(25), httr::config(followlocation = FALSE))
     if (!httr::status_code(response) %in% c(200L, 302L, 303L)) stop("MFL did not acknowledge salary adjustment")
   }
