@@ -14,11 +14,19 @@ saladj_mfl_form <- function(report, report_url, fetch, franchise_id, amount, des
   }
   links <- rvest::html_elements(report, "table a[href]")
   edit <- links[trimws(rvest::html_text2(links)) == "Edit"]
+  if (identical(Sys.getenv("ADL_SALADJ_FORM_PROBE"), "true")) {
+    message("MFL report edit links: ", length(edit), "; commissioner mode actions: ",
+            sum(grepl("commissioner", rvest::html_text2(rvest::html_elements(report, "a")), ignore.case = TRUE)))
+  }
   forms <- lapply(unique(rvest::html_attr(edit, "href")), function(href) {
     url <- xml2::url_absolute(href, report_url)
     if (!startsWith(url, paste0(expected_origin, season_path, "/"))) return(NULL)
     page <- fetch(validate_url(url))
     form <- rvest::html_elements(page, "form")
+    if (identical(Sys.getenv("ADL_SALADJ_FORM_PROBE"), "true")) {
+      message("MFL edit page path: ", httr::parse_url(url)$path, "; forms: ", length(form),
+              "; adjustment inputs: ", length(rvest::html_elements(page, "input[name^=ADJ_]")))
+    }
     form <- Filter(function(x) length(rvest::html_elements(x, paste0("input[name='ADJ_", franchise_id, "']"))) == 1L, as.list(form))
     if (length(form) != 1L) return(NULL)
     list(form = form[[1]], url = url)
