@@ -105,7 +105,9 @@ delivery <- Filter(function(x) is.call(x) && identical(x[[1]], as.name("if")) &&
 stopifnot(length(delivery) == 1L)
 workflow <- readLines(".github/workflows/update_dashboard.yml")
 curator <- readLines("scripts/run_saladjcurator.R")
-stopifnot(any(grepl("ADL_SALADJ_COMBINED_ACTION_EMAIL: 'true'", workflow, fixed = TRUE)),
+stopifnot(any(grepl("ADL_SALADJ_COMBINED_ACTION_EMAIL: 'false'", workflow, fixed = TRUE)),
+  any(grepl("ADL_SALADJ_SEND_EMAIL: 'false'", workflow, fixed = TRUE)),
+  any(grepl("ADL_SALADJ_EXCEPTIONS_ONLY: 'true'", workflow, fixed = TRUE)),
   any(grepl('if (send_email && Sys.getenv("ADL_SALADJ_COMBINED_ACTION_EMAIL") != "true")', curator, fixed = TRUE)),
   any(grepl("steps.reconciliation.outputs.mail_unconfirmed", workflow, fixed = TRUE)))
 old_dir <- getwd()
@@ -135,5 +137,24 @@ eval(delivery[[1]])
 stopifnot(sent_count == 1L, file.exists(issued_csv), file.exists("data/SalAdjCurator_last_emailed.csv"))
 eval(delivery[[1]])
 stopifnot(sent_count == 1L)
+combined_action_email <- FALSE
+exceptions_only <- TRUE
+email_report <- saladj_checker_email_findings(pending, monday, exceptions_only = TRUE)
+eval(delivery[[1]])
+stopifnot(sent_count == 1L)
+review_item <- pending[1, ] |>
+  mutate(issue = "SALADJ_POSTING_REVIEW", issue_key = "waiver-review-1", player = "Review Player",
+         transaction_date = "2026-11-15 15:00:00 UTC", action = "Verify the waiver outcome.")
+email_report <- saladj_checker_email_findings(bind_rows(pending, review_item), monday, exceptions_only = TRUE)
+send_alert_mail <- function(subject, body, ...) {
+  stopifnot(!grepl("action report", subject, fixed = TRUE),
+            grepl("Verify the waiver outcome.", body, fixed = TRUE),
+            !grepl("pending adjustments", body, fixed = TRUE))
+  sent_count <<- sent_count + 1L
+  list(sent = TRUE)
+}
+eval(delivery[[1]])
+eval(delivery[[1]])
+stopifnot(sent_count == 2L)
 setwd(old_dir)
 message("PASS: one combined action email; TEN/DET/ATL context; legacy receipts; independent errors; failed delivery retries without consuming receipts.")
