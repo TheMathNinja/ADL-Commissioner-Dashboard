@@ -19,7 +19,7 @@ saladj_http <- local({
       response <- request()
       status <- httr::status_code(response)
       if (status != 429L) {
-        httr::stop_for_status(response, task = paste(method, endpoint, operation))
+        if (status >= 400L) httr::stop_for_status(response, task = paste(method, endpoint, operation))
         return(response)
       }
       header <- httr::headers(response)[["retry-after"]]
