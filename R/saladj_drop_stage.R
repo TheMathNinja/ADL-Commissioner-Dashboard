@@ -104,6 +104,10 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
         if (!mark("ACC")) stop("Could not verify ACC in Contract Admin")
       }
     },
+    settled = function() {
+      flags <- read()$flags
+      any(is_marked(unlist(flags[c("ENTD?", "RVSD?")])))
+    },
     read = function() {
       current <- read()
       expected <- verify_penalty(current)
