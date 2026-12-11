@@ -19,15 +19,19 @@ stopifnot(saladj_drop_disposition(drop, claims[FALSE, ], list(AFC = "456"), now)
 events <- character()
 actual <- numeric()
 record <- function(event) events <<- c(events, event)
-run <- function(status) saladj_process_drop(status, function() record("sheet"),
+run <- function(status, post_cleared = TRUE) saladj_process_drop(status, function() record("sheet"),
   function() { record("RVSD?"); TRUE },
   function() list(waiver = "cleared", expected_cents = 126, verified = TRUE),
   function() list(verified = TRUE, cents = actual),
   function(input) { record("MFL"); actual <<- input$expected_cents },
-  function(input) { record("ENTD?"); TRUE })
+  function(input) { record("ENTD?"); TRUE }, post_cleared = post_cleared)
 stopifnot(run("pending") == "pending", identical(events, "sheet"))
 events <- character()
 stopifnot(run("claimed") == "reversed", identical(events, c("sheet", "RVSD?")))
+events <- character()
+stopifnot(run("cleared", post_cleared = FALSE) == "awaiting_mfl", identical(events, "sheet"))
+events <- character()
+stopifnot(run("claimed", post_cleared = FALSE) == "reversed", identical(events, c("sheet", "RVSD?")))
 events <- character()
 stopifnot(run("cleared") == "verified", identical(events, c("sheet", "MFL", "ENTD?")))
 events <- character()
