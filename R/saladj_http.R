@@ -1,6 +1,7 @@
 # Share pacing and cooldown across the direct SalAdj requests in this process.
 saladj_http <- local({
   next_mfl <- 0
+  next_sheets_read <- 0
   cooldown <- list()
   function(method, url, request, operation, retry = method == "GET",
            now = function() as.numeric(Sys.time()), sleep = Sys.sleep) {
@@ -8,14 +9,16 @@ saladj_http <- local({
     host <- parts$hostname
     mfl <- endsWith(host, ".myfantasyleague.com")
     service <- if (mfl) "mfl" else host
+    sheets_read <- host == "sheets.googleapis.com" && method == "GET"
     # Exclude queries, headers, bodies and spreadsheet identifiers from logs.
     path <- sub("(/?v4/spreadsheets/)[^/]+", "\\1<sheet>", parts$path)
     endpoint <- paste0(host, "/", sub("^/", "", path))
     for (attempt in seq_len(if (retry) 5L else 1L)) {
-      ready <- max(if (mfl) next_mfl else 0, if (is.null(cooldown[[service]])) 0 else cooldown[[service]])
+      ready <- max(if (mfl) next_mfl else if (sheets_read) next_sheets_read else 0, if (is.null(cooldown[[service]])) 0 else cooldown[[service]])
       wait <- ready - now()
       if (wait > 0) sleep(wait)
       if (mfl) next_mfl <<- now() + 6
+      if (sheets_read) next_sheets_read <<- now() + 1.3
       response <- request()
       status <- httr::status_code(response)
       if (status != 429L) {
