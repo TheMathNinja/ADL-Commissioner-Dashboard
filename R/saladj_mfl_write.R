@@ -15,8 +15,15 @@ saladj_mfl_form <- function(report, report_url, fetch, franchise_id, amount, des
   links <- rvest::html_elements(report, "table a[href]")
   edit <- links[trimws(rvest::html_text2(links)) == "Edit"]
   if (identical(Sys.getenv("ADL_SALADJ_FORM_PROBE"), "true")) {
-    message("MFL report edit links: ", length(edit), "; commissioner mode actions: ",
-            sum(grepl("commissioner", rvest::html_text2(rvest::html_elements(report, "a")), ignore.case = TRUE)))
+    anchors <- rvest::html_elements(report, "a[href]")
+    labels <- trimws(rvest::html_text2(anchors))
+    index <- grep("commissioner|manage league|log.?in|owner mode", labels, ignore.case = TRUE)
+    safe_paths <- vapply(rvest::html_attr(anchors[index], "href"), function(href) {
+      parts <- httr::parse_url(xml2::url_absolute(href, report_url))
+      paste0(parts$path, if (length(parts$query)) paste0(" (fields ", paste(names(parts$query), collapse = ", "), ")") else "")
+    }, "")
+    message("MFL report edit links: ", length(edit), "; navigation: ",
+            paste(utils::head(paste(labels[index], safe_paths, sep = " -> "), 8L), collapse = " | "))
   }
   forms <- lapply(unique(rvest::html_attr(edit, "href")), function(href) {
     url <- xml2::url_absolute(href, report_url)
