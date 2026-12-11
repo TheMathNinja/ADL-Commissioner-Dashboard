@@ -20,3 +20,4 @@ illegal_lineup|2026|WAS|10,2026-11-17 05:26:56 EST,2026,NFC,WAS,Washington Comma
 illegal_lineup|2026|MIN|10,2026-11-18 15:37:38 EST,2026,NFC,MIN,Minnesota Vikings,Illegal Lineup,Do not start a non-playing backup without pursuing an available active alternative (ADL V-A; XV-B),,
 illegal_lineup|2026|WAS|11,2026-11-24 05:27:25 EST,2026,NFC,WAS,Washington Commanders,Illegal Lineup,GM must submit a legal weekly lineup,,
 illegal_lineup|2026|LVR|13,2026-12-08 05:29:45 EST,2026,AFC,LVR,Las Vegas Raiders,Illegal Lineup,GM must submit a legal weekly lineup,,
+repeated_roster_violation|2026|BUF|Roster Cap Violation|Maximum 45 non-suspended/non-holdout players on Active Roster + Taxi Squad|2026-12-10,2026-12-11 05:29:43 EST,2026,AFC,BUF,Buffalo Bills,Roster Snapshot Violation,Repeated illegal roster violation for two consecutive days at the early morning snapshot,,
