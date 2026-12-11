@@ -1,3 +1,5 @@
+if (!exists("saladj_http", mode = "function")) source("R/saladj_http.R")
+
 # The commissioner form is discovered from the official report on each write.
 # Revalidate the origin, league, editable fields, and submit control before POST.
 saladj_mfl_form <- function(report, report_url, fetch, franchise_id, amount, description) {
@@ -60,9 +62,9 @@ saladj_mfl_form <- function(report, report_url, fetch, franchise_id, amount, des
 
 saladj_mfl_json <- function(conn, season, type) {
   url <- sprintf("https://www46.myfantasyleague.com/%d/export", season)
-  response <- httr::GET(url, query = list(TYPE = type, L = "60206", JSON = "1"),
+  response <- saladj_http("GET", url, function() httr::GET(url, query = list(TYPE = type, L = "60206", JSON = "1"),
                         conn$auth_cookie, httr::timeout(20), httr::config(followlocation = FALSE),
-                        httr::add_headers("Cache-Control" = "no-cache"))
+                        httr::add_headers("Cache-Control" = "no-cache")), paste("MFL export", type))
   if (httr::status_code(response) != 200L) stop("MFL export unavailable: ", type)
   data <- httr::content(response, as = "parsed")[[type]]
   if (is.null(data)) stop("MFL did not return ", type)
@@ -75,8 +77,9 @@ saladj_prepare_mfl_adjustment <- function(conn, season, franchise, amount, descr
   origin <- "https://www46.myfantasyleague.com"
   session <- httr::handle(origin)
   auth <- conn$auth_cookie
-  get <- function(url) httr::GET(url, handle = session, auth, httr::timeout(20),
-                                 httr::config(followlocation = FALSE))
+  get <- function(url, retry = TRUE) saladj_http("GET", url, function() httr::GET(url,
+    handle = session, auth, httr::timeout(20), httr::config(followlocation = FALSE)),
+    "MFL commissioner editor session", retry = retry)
   fetch <- function(url) {
     response <- get(url)
     if (httr::status_code(response) != 200L) stop("MFL commissioner form unavailable")
@@ -94,7 +97,7 @@ saladj_prepare_mfl_adjustment <- function(conn, season, franchise, amount, descr
         !identical(parsed$query$L, "60206") || is.null(parsed$query$BECOME)) {
       stop("Unexpected MFL commissioner mode link")
     }
-    response <- get(url)
+    response <- get(url, retry = FALSE)
     if (!httr::status_code(response) %in% c(200L, 302L, 303L)) stop("MFL commissioner mode unavailable")
     cookies <- httr::cookies(response)
     if (nrow(cookies)) {
@@ -127,8 +130,8 @@ saladj_mfl_drop_io <- function(conn, season, franchise, player, day, description
   }
   post <- function(sheet) {
     req <- saladj_prepare_mfl_adjustment(conn, season, franchise, sheet$expected_cents / 100, description)
-    response <- httr::POST(req$url, body = req$body, encode = "form", req$auth, handle = req$session,
-                           httr::timeout(25), httr::config(followlocation = FALSE))
+    response <- saladj_http("POST", req$url, function() httr::POST(req$url, body = req$body, encode = "form", req$auth, handle = req$session,
+                           httr::timeout(25), httr::config(followlocation = FALSE)), "MFL salary adjustment submit")
     if (!httr::status_code(response) %in% c(200L, 302L, 303L)) stop("MFL did not acknowledge salary adjustment")
   }
   list(read = read, post = post)
