@@ -202,7 +202,7 @@ jobs:
         run: |
           Rscript scripts/audit_recent_mfl_transactions.R
           Rscript scripts/test_saladj_drop_automation.R
-          ADL_SALADJ_POSTING_MODE=preview Rscript scripts/run_saladjcurator.R
+          Rscript scripts/run_saladjcurator.R
 
       - name: Respect MFL rate limit before salary-adjustment reconciliation
         if: ${{ github.event.inputs.run_live_mfl_checks == 'true' && github.event.inputs.run_saladj_reconciliation == 'true' && (github.event.inputs.run_commissioner_alerts == 'true' || github.event.inputs.run_salary_cap == 'true' || github.event.inputs.run_saladj_curator == 'true') }}
@@ -261,12 +261,14 @@ jobs:
           source("R/saladj_mfl_write.R")
           season <- get_current_season()
           credentials <- get_google_service_account_path()
-          tryCatch(googlesheets4::gs4_auth(path = credentials), finally = unlink(credentials))
+          googlesheets4::gs4_auth(path = credentials)
+          if (!nzchar(Sys.getenv("GOOGLE_APPLICATION_CREDENTIALS"))) unlink(credentials)
           sheet_id <- "1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw"
           for (conference in c("AFC", "NFC")) {
             grid <- saladj_contract_grid(sheet_id, conference, season)
             message("Verified ", grid$tab, " layout. Empty formula-backed rows: ",
                     sum(vapply(grid$rows, function(row) grid$empty(row) && grid$has_formulas(row), TRUE)))
           }
+          Sys.setenv(ADL_SALADJ_FORM_PROBE = "true")
           invisible(saladj_prepare_mfl_adjustment(connect_adl_mfl(season), season, "0005", 1, "Read-only verification"))
           message("Verified authenticated MFL commissioner form without submitting it")
