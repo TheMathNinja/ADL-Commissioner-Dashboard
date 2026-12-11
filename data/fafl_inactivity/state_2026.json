@@ -281,7 +281,8 @@
         "status": "accepted",
         "attempted_at": "2026-12-08T04:09:51.267724+00:00",
         "issued_at": "2026-12-08T04:09:51.267724+00:00"
-      }
+      },
+      "resolved_at": "2026-12-11T00:34:49+00:00"
     },
     "0014:2eae302f396e760dc873:lineup:13": {
       "franchise_id": "0014",
@@ -328,14 +329,15 @@
       "count": 3,
       "observed": "Last league access: Dec 02, 2026 at 12:20 PM EST",
       "detected_at": "2026-12-09T18:09:46.952254+00:00",
-      "status": "watch",
+      "status": "resolved",
       "activity_at": "2026-12-02T17:20:16+00:00",
       "notice": {
         "status": "accepted",
         "attempted_at": "2026-12-09T18:09:52.207429+00:00",
         "issued_at": "2026-12-09T18:09:52.207429+00:00"
       },
-      "deadline": "2026-12-14T18:09:52.207429+00:00"
+      "deadline": "2026-12-14T18:09:52.207429+00:00",
+      "resolved_at": "2026-12-11T00:34:49+00:00"
     },
     "0024:bcc3d4ff500357cc7c1e:login:1796308007": {
       "franchise_id": "0024",
@@ -507,7 +509,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-10T18:09:50.255825+00:00",
+  "last_checked_at": "2026-12-11T02:09:48.066615+00:00",
   "digest_signature": "518818d708b34594459f30096eed205846a4795abce2b3371a132cf7bacf747d",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
