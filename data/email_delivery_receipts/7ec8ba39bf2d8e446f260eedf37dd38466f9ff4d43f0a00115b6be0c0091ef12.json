@@ -1,1 +1,1 @@
-{"delivery_receipts": {"7ec8ba39bf2d8e446f260eedf37dd38466f9ff4d43f0a00115b6be0c0091ef12": {"attempted_at": "2026-12-11T10:23:43.718182+00:00", "status": "sending"}}}
+{"delivery_receipts": {"7ec8ba39bf2d8e446f260eedf37dd38466f9ff4d43f0a00115b6be0c0091ef12": {"accepted_at": "2026-12-11T10:23:46.086388+00:00", "attempted_at": "2026-12-11T10:23:43.718182+00:00", "status": "accepted"}}}
