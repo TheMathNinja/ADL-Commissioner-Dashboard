@@ -106,7 +106,8 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
     read = function() {
       current <- read()
       expected <- verify_penalty(current)
-      list(waiver = "cleared", verified = saladj_same_drop_inputs(current$inputs, input) &&
+      list(waiver = "cleared", entered = isTRUE(is_marked(current$flags[["ENTD?"]])),
+           verified = saladj_same_drop_inputs(current$inputs, input) &&
            !isTRUE(is_marked(current$flags[["RVSD?"]])) && isTRUE(expected), expected_cents = round(as.numeric(current$current) * 100))
     },
     reverse = function() {
