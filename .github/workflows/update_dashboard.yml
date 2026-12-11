@@ -1,7 +1,10 @@
 name: Update Dashboard
-run-name: ${{ inputs.orchestrator_run_id != '' && format('Daily maintenance {0} - Commissioner data', inputs.orchestrator_run_id) || 'Update Dashboard' }}
+run-name: ${{ inputs.orchestrator_run_id != '' && format('Daily maintenance {0} - Commissioner data', inputs.orchestrator_run_id) || (github.event_name == 'schedule' && 'Evening SalAdj (Contract Admin)' || 'Update Dashboard') }}
 
 on:
+  schedule:
+    - cron: '17 21 * * *'
+    - cron: '17 22 * * *'
   workflow_call:
     inputs:
       send_saladj_email:
@@ -122,27 +125,16 @@ jobs:
 
           TORONTO_OFFSET=$(TZ=America/Toronto date +%z)
           SCHEDULE="${{ github.event.schedule }}"
-          echo "ADL_WORKFLOW_SCHEDULED_AT=${LOCAL_DATE} 05:17:00" >> "$GITHUB_ENV"
-          echo "Toronto UTC offset is $TORONTO_OFFSET"
-          echo "Scheduled cron is $SCHEDULE"
+          echo "ADL_WORKFLOW_SCHEDULED_AT=${LOCAL_DATE} 17:17:00" >> "$GITHUB_ENV"
+          echo "enable_mfl_salary_writes=false" >> "$GITHUB_OUTPUT"
 
-          if { [ "$TORONTO_OFFSET" = "-0400" ] && [ "$SCHEDULE" = "17 9 * * *" ]; } || \
-             { [ "$TORONTO_OFFSET" = "-0500" ] && [ "$SCHEDULE" = "17 10 * * *" ]; }; then
+          if { [ "$TORONTO_OFFSET" = "-0400" ] && [ "$SCHEDULE" = "17 21 * * *" ]; } || \
+             { [ "$TORONTO_OFFSET" = "-0500" ] && [ "$SCHEDULE" = "17 22 * * *" ]; }; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
-            echo "Correct 5 a.m. Toronto cron slot -> proceeding."
+            echo "Correct 5:17 p.m. Eastern cron slot -> SalAdj sheet-only pass."
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "enable_mfl_salary_writes=false" >> "$GITHUB_OUTPUT"
-            echo "Duplicate non-5 a.m. Toronto cron slot -> skipping."
-            exit 0
-          fi
-
-          if [ "${LOCAL_MONTH_DAY}" = "07-01" ] && [ "${CURRENT_SEASON}" -ge 2027 ]; then
-            echo "enable_mfl_salary_writes=true" >> "$GITHUB_OUTPUT"
-            echo "July 1 salary write window open for ${CURRENT_SEASON}."
-          else
-            echo "enable_mfl_salary_writes=false" >> "$GITHUB_OUTPUT"
-            echo "MFL salary writes disabled outside July 1 season 2027+ window."
+            echo "Skipping the alternate daylight-saving cron slot."
           fi
 
       - name: Create cache directories
@@ -191,12 +183,12 @@ jobs:
           ADL_OFFICE_LEDGER_URL: ${{ vars.ADL_OFFICE_LEDGER_URL }}
           ADL_OFFICE_LEDGER_READER: ${{ secrets.ADL_OFFICE_LEDGER_READER }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          ADL_SALADJ_POSTING_MODE: ${{ (inputs.orchestrator_run_id || inputs.apply_saladj_posting || github.event_name == 'schedule') && 'apply' || 'off' }}
+          ADL_SALADJ_POSTING_MODE: ${{ github.event_name == 'schedule' && 'sheet' || (inputs.orchestrator_run_id || inputs.apply_saladj_posting) && 'apply' || 'off' }}
         run: Rscript scripts/run_saladjcurator.R
 
       - name: Check commissioner salary-adjustment entries
         id: reconciliation
-        if: steps.localtime.outputs.should_run == 'true'
+        if: steps.localtime.outputs.should_run == 'true' && github.event_name != 'schedule'
         env:
           DEFER_SALADJ_MAIL_FAILURE: 'true'
           CURRENT_SEASON: ${{ steps.localtime.outputs.current_season }}
@@ -213,7 +205,7 @@ jobs:
           Rscript scripts/check_saladj_reconciliation.R --season=${CURRENT_SEASON} ${EMAIL_ARG}
 
       - name: Build official July 1 salary snapshot
-        if: steps.localtime.outputs.should_run == 'true'
+        if: steps.localtime.outputs.should_run == 'true' && github.event_name != 'schedule'
         env:
           CURRENT_SEASON: ${{ steps.localtime.outputs.current_season }}
           RAW_CACHE_DIR: ${{ env.RAW_CACHE_DIR }}
