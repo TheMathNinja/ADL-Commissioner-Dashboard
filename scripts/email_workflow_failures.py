@@ -1461,6 +1461,43 @@ def inactivity_watch_replacement(repo, run, later, original, completed):
     return False
 
 
+def saladj_preflight_recovered(repo, run, later, original, completed):
+    """Verify the read-only probe independently of overlapping workflow jobs."""
+    if (repo != COMMISSIONER or run.get('path') != '.github/workflows/automation-preflight.yml'
+            or run.get('conclusion') != 'failure'
+            or any(r.get('head_branch') != 'main' or r.get('event') != 'workflow_dispatch'
+                   for r in (run, later))):
+        return False
+    probe_job = 'saladj_posting_readback'
+    probe_step = 'Verify both sheets and the MFL form without posting'
+    affected = [job for job in original if job.get('conclusion') in BAD]
+    if len(affected) != 1 or affected[0].get('name') != probe_job:
+        return False
+    if any(job.get('conclusion') != 'success' for job in original
+           if job.get('name') != probe_job):
+        return False
+    if failures(run, affected) != [f'{probe_job}: {probe_step}']:
+        return False
+    failed_at = next((step.get('completed_at') for step in affected[0].get('steps', [])
+                      if step.get('name') == probe_step and step.get('conclusion') == 'failure'), None)
+    if not failed_at or not any(
+            job.get('name') == probe_job and job.get('conclusion') == 'success'
+            and any(step.get('name') == probe_step and step.get('conclusion') == 'success'
+                    and (step.get('started_at') or '') > failed_at for step in job.get('steps', []))
+            for job in completed):
+        return False
+    first, second = run.get('head_sha') or '', later.get('head_sha') or ''
+    if not all(re.fullmatch('[a-f0-9]{40}', sha) for sha in (first, second)):
+        return False
+    if first == second:
+        return True
+    try:
+        comparison = api(repo, 'compare/' + first + '...' + second)
+        return comparison.get('status') == 'ahead' and comparison.get('behind_by') == 0
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def verified_recovery(repo, run, job_list, history):
     """Suppress historical alerts only when the same production work passed."""
     if run.get('conclusion') not in BAD:
@@ -1483,6 +1520,8 @@ def verified_recovery(repo, run, job_list, history):
             completed = jobs(repo, later)
         except (OSError, RuntimeError, ValueError, KeyError):
             continue  # Unavailable recovery evidence must not hide the failure.
+        if saladj_preflight_recovered(repo, run, later, job_list, completed):
+            return later
         if inactivity_watch_replacement(repo, run, later, job_list, completed):
             return later
         if (repo == DAILY_REPO and run.get('path') == GM_DASHBOARD_DEPLOY_PATH
