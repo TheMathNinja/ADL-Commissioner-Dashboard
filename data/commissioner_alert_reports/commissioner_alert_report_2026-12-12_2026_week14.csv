@@ -1,0 +1,6 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,14,2026-12-12 10:30:22 UTC,Illegal Lineup Warning,warning,AFC,CIN,Cincinnati Bengals,No starters on bye,"Overshown, DeMarvion DAL LB on Bye in Week 14.  Must replace with eligible DT/DE/LB/CB.",,,"[""player:16283""]",
+2026,14,2026-12-12 10:30:22 UTC,Illegal Lineup Warning,warning,AFC,LVR,Las Vegas Raiders,No starters on bye,"Williams, Quinnen DAL DT on Bye in Week 14.  Must replace with eligible DT/DE/LB/CB.",,,"[""player:14157""]",
+2026,14,2026-12-12 10:30:22 UTC,Illegal Lineup Warning,warning,AFC,LVR,Las Vegas Raiders,No starters on bye,"Sweat, Josh ARI DE on Bye in Week 14.  Must replace with eligible DE.",,,"[""player:13690""]",
+2026,14,2026-12-12 10:30:22 UTC,Illegal Lineup Warning,warning,AFC,LVR,Las Vegas Raiders,Starting lineups require minimum 1 PK,0 PK,Must start 1 additional PK,,"[""position:PK""]",
+2026,14,2026-12-12 10:30:22 UTC,Illegal Lineup Warning,warning,NFC,LAR,Los Angeles Rams,No inactive players allowed in starting lineup,"Van Ginkel, Andrew MIN DE is inactive (O)",,,"[""player:14249""]",
