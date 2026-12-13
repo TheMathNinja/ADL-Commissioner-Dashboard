@@ -272,3 +272,8 @@ if (send_email) {
     )
   }
 }
+
+if (send_email && mode %in% c("check", "inseason")) {
+  source("R/probation_warnings.R")
+  send_weekly_probation_warnings(season, week)
+}
