@@ -1,0 +1,125 @@
+name: League Office MFL renewal
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Store the verified session in League Office
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: adl-office-mfl-renewal
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+      MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+      MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
+      OFFICE_RENEWAL_KEY: ${{ secrets.ADL_LEAGUE_OFFICE_RENEWAL_KEY }}
+      PUBLISH_SESSION: ${{ inputs.publish }}
+    steps:
+      - name: Verify commissioner form and optionally renew the Worker session
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import html
+          import http.cookiejar
+          import json
+          import os
+          import re
+          import time
+          import urllib.parse
+          import urllib.request
+          import xml.etree.ElementTree as ET
+
+          origin = 'https://www46.myfantasyleague.com'
+          league = '60206'
+          franchise = '0005'
+          lineup = origin + '/2026/lineup?' + urllib.parse.urlencode(
+              {'LEAGUE_ID': league, 'FRANCHISE': franchise, 'SELECT': 'Select Franchise'})
+          jar = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          opener.addheaders = [('User-Agent', os.environ.get('MFL_USER_AGENT') or 'ADL-League-Office/1.0')]
+
+          def fetch(url, session=None, data=None):
+              headers = {'Cookie': 'MFL_USER_ID=' + session} if session else {}
+              with opener.open(urllib.request.Request(url, data=data, headers=headers), timeout=20) as response:
+                  return response.read(2_000_000)
+
+          def latest_cookie():
+              return next((cookie.value for cookie in jar if cookie.name == 'MFL_USER_ID'), None)
+
+          def text(markup):
+              return ' '.join(html.unescape(re.sub('<[^>]*>', ' ', markup)).split())
+
+          def verify(markup):
+              visible = text(re.sub(r'<script\b[^>]*>[\s\S]*?</script>', '', markup, flags=re.I))
+              commissioner = re.search(r'Commissioner\s*\(\s*Logout\s*\|\s*Link Franchise\s*\)|(?:leave|exit) commissioner mode|become (?:a |the )?(?:franchise )?owner', visible, re.I)
+              return bool(commissioner and not re.search(r'become commissioner|commissioner lockout', visible, re.I)
+                          and re.search(r'name\s*=\s*["\']?(?:QB|RB|WR|TE|PK|PN|DT|DE|LB|CB|S)0005\b', markup, re.I))
+
+          def run():
+              username = os.environ['MFL_USERNAME']
+              password = os.environ['MFL_PASSWORD']
+              if not username or not password:
+                  raise RuntimeError('Hosted MFL credentials unavailable')
+              try:
+                  login = fetch('https://api.myfantasyleague.com/2026/login',
+                      data=urllib.parse.urlencode({'USERNAME': username, 'PASSWORD': password, 'XML': '1'}).encode())
+              except Exception:
+                  raise RuntimeError('MFL login request failed') from None
+              session = latest_cookie()
+              try:
+                  nodes = ET.fromstring(login).iter()
+                  session = next((node.attrib['MFL_USER_ID'] for node in nodes if 'MFL_USER_ID' in node.attrib), session)
+              except ET.ParseError:
+                  pass
+              if not session:
+                  raise RuntimeError('MFL login did not return an unattended session')
+              markup = fetch(lineup, session).decode(errors='replace')
+              if not verify(markup):
+                  links = [urllib.parse.urljoin(origin, html.unescape(url)) for url, label in re.findall(
+                      r'<a\b[^>]*\bhref=["\']([^"\']+)["\'][^>]*>([\s\S]*?)</a>', markup, re.I)
+                      if text(label).lower() == 'become commissioner']
+                  links = list(dict.fromkeys(links))
+                  if len(links) != 1:
+                      raise RuntimeError('MFL did not expose a unique commissioner mode link')
+                  target = urllib.parse.urlparse(links[0])
+                  query = urllib.parse.parse_qs(target.query)
+                  if target.scheme != 'https' or target.netloc != 'www46.myfantasyleague.com' or target.path != '/2026/logout' or query.get('L') != [league] or 'BECOME' not in query:
+                      raise RuntimeError('Unexpected commissioner mode link')
+                  fetch(links[0], session)
+                  session = latest_cookie() or session
+              # Recheck with exactly the single cookie the Worker will use.
+              jar.clear()
+              if not verify(fetch(lineup, session).decode(errors='replace')):
+                  raise RuntimeError('Fresh MFL session did not open the verified commissioner lineup form')
+              print('Verified the MFL commissioner lineup form without submitting it.')
+              if os.environ['PUBLISH_SESSION'].lower() != 'true':
+                  return
+              key = os.environ['OFFICE_RENEWAL_KEY']
+              if not re.fullmatch(r'[0-9a-f]{64}', key):
+                  raise RuntimeError('League Office renewal key is unavailable')
+              payload = json.dumps({'league': league, 'session': session, 'issuedAt': int(time.time() * 1000)}).encode()
+              request = urllib.request.Request('https://adl-league-office.fili-mikey.workers.dev/api/internal/mfl-session',
+                  data=payload, headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  receipt = json.load(response)
+              if not receipt.get('ok') or receipt.get('expiresAt', 0) <= int(time.time() * 1000):
+                  raise RuntimeError('League Office did not acknowledge a renewed session')
+              print('League Office acknowledged a renewed MFL session.')
+
+          try:
+              run()
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f'Renewal endpoint returned HTTP {error.code}') from None
+          except RuntimeError as error:
+              raise SystemExit(str(error)) from None
+          except Exception as error:
+              raise SystemExit('Renewal failed: ' + type(error).__name__) from None
+          PY
