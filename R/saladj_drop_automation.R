@@ -60,6 +60,13 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
     drop <- drop[which(drop$FRAN == mfl_player_team(franchise[[1]]$abbrev) &
       normalize_player_token(drop$PLAYER) == normalize_player_token(check$PLAYER)), , drop = FALSE]
     if (nrow(drop) != 1L) return(NULL)
+    # The Curator applies the exact franchise, date, player and salary match.
+    # A commissioner-voided test must never reach staging or an MFL write.
+    if (isTRUE(is_marked(drop[["RVSD?"]])) &&
+        isTRUE(grepl("COMMISSIONER EXCEPTION [", drop$NOTES, fixed = TRUE))) {
+      message("Skipping commissioner-voided salary adjustment for ", drop$FRAN, " / ", drop$PLAYER, ".")
+      return(NULL)
+    }
     salary <- suppressWarnings(as.numeric(drop$SALARY))
     years <- suppressWarnings(as.numeric(drop$YEARS))
     if (!is.finite(salary) || salary <= 0 || !is.finite(years) || years < 1L || years > 6L ||
