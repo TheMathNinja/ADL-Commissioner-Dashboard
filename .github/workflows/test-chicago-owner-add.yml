@@ -2,6 +2,10 @@ name: Test Chicago owner Emergency Add
 on:
   workflow_dispatch:
     inputs:
+      cleanup_alford:
+        description: Drop only Chicago’s verified Alford test contract in owner mode
+        type: boolean
+        default: false
       verify_only:
         description: Sign and verify the already recorded owner add without submitting another add
         type: boolean
@@ -17,6 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     env:
+      CLEANUP_ALFORD: ${{ inputs.cleanup_alford }}
       MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
       MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
       MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
@@ -68,9 +73,50 @@ jobs:
             const rosterBefore = await ownerPage.evaluate(async () => {
               const r = await fetch('/2026/export?TYPE=rosters&L=60206&FRANCHISE=0005&JSON=1');
               const data = await r.json();
-              return data.rosters?.franchise?.player?.some(player => player.id === '16012');
+              return Array.isArray(data.rosters?.franchise?.player) ? (data.rosters.franchise.player.find(player => player.id === '16012') ?? null) : undefined;
             });
-            if (rosterBefore !== false) throw Error('Alford is already on the roster or the roster could not be read. No add was attempted.');
+            if (process.env.CLEANUP_ALFORD === 'true') {
+              if (rosterBefore?.status !== 'ROSTER' || Number(rosterBefore.salary) !== 2.1 ||
+                  rosterBefore.contractYear !== '1' || rosterBefore.contractInfo !== '2026 UFA') {
+                throw Error('Chicago’s exact Alford test contract did not match. No drop was attempted.');
+              }
+              const submitted = Date.now();
+              if (submitted >= deadline) throw Error('Alford has kicked off. No drop was attempted.');
+              const result = await ownerPage.evaluate(async () => {
+                const r = await fetch('/2026/import?TYPE=fcfsWaiver&L=60206', {
+                  method: 'POST', credentials: 'same-origin', redirect: 'error',
+                  body: new URLSearchParams({DROP:'16012'})
+                });
+                const xml = new DOMParser().parseFromString(await r.text(), 'application/xml');
+                return {ok:r.ok, status:r.status, error:xml.querySelector('error')?.textContent?.trim()};
+              });
+              if (!result.ok || result.error) throw Error('MFL owner drop failed: ' + (result.error || result.status));
+              for (const delay of [0, 2000, 4000]) {
+                if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+                const proof = await ownerPage.evaluate(async since => {
+                  const [roster, transactions] = await Promise.all([
+                    fetch('/2026/export?TYPE=rosters&L=60206&FRANCHISE=0005&JSON=1', {cache:'no-store'}).then(r=>r.json()),
+                    fetch('/2026/export?TYPE=transactions&L=60206&TRANS_TYPE=*&DAYS=1&JSON=1', {cache:'no-store'}).then(r=>r.json())
+                  ]);
+                  const players = roster.rosters?.franchise?.player;
+                  const events = transactions.transactions?.transaction;
+                  if (!Array.isArray(players) || players.some(p=>p.id==='16012') || !Array.isArray(events)) return null;
+                  const matches = events.filter(row => row.franchise === '0005' &&
+                    Number(row.timestamp)*1000 >= Math.floor(since/1000)*1000 &&
+                    String(row.dropped ?? String(row.transaction).split('|')[1] ?? '').split(',').includes('16012'));
+                  if (matches.length !== 1) return null;
+                  return {timestamp:Number(matches[0].timestamp),type:matches[0].type};
+                }, submitted);
+                if (proof) {
+                  console.log('CONFIRMED_ALFORD_TEST_DROP ' + JSON.stringify(proof));
+                  process.exitCode = 0;
+                  break;
+                }
+              }
+              if (process.exitCode === 0) throw new Error('__ALFORD_DROP_DONE__');
+              throw Error('The drop response arrived, but the exact transaction could not yet be verified. Do not retry blindly.');
+            }
+            if (rosterBefore !== null) throw Error('Alford is already on the roster or the roster could not be read. No add was attempted.');
             console.log('Verified Chicago owner session and roster absence before the test.');
             await ownerPage.close();
 
@@ -136,6 +182,8 @@ jobs:
               }));
             }
             console.log('Completed: Chicago owner add, $2.10M, 1 year, 2026 UFA.');
+          } catch(error) {
+            if (error.message !== '__ALFORD_DROP_DONE__') throw error;
           } finally {
             await browser.close();
           }
