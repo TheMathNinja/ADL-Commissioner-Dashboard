@@ -169,7 +169,7 @@ jobs:
                       r'<textarea\b([^>]*)>([\s\S]*?)</textarea>', inner, re.I)
                       if attributes(tag).get('name') == 'MSG']
                   headers = [item for item in fields if item.get('name') == 'IN_HEADER' and item.get('type') == 'checkbox']
-                  if hidden.get('LEAGUE_ID') == league and hidden.get('NAME') == 'message' and messages == [''] and len(headers) == 1:
+                  if hidden.get('LEAGUE_ID') == league and hidden.get('NAME') == 'message' and messages in ([''], ['<script defer src="' + script_url + '"></script>']) and len(headers) == 1:
                       forms.append((action, hidden, headers[0].get('value') or 'on'))
               if len(forms) != 1:
                   raise RuntimeError('Message #1 is not uniquely identified and empty')
@@ -178,9 +178,9 @@ jobs:
               if first_tab < 0 or re.search(r'Start Home Page Message', public_home[:first_tab], re.I):
                   raise RuntimeError('Could not rule out replacing a custom league-page header')
               action, fields, header_value = forms[0]
-              fields.update(MSG='<script defer src="' + script_url + '"></script>',
+              fields.update(MSG='<script async src="' + script_url + '"></script>',
                             LABEL='League Office Chicago pilot', IN_HEADER=header_value)
-              print('Saving the confirmed empty MFL message #1.')
+              print('Updating only the Chicago pilot script in MFL message #1.')
               submit = urllib.request.Request(action, data=urllib.parse.urlencode(fields).encode(), headers={
                   'Cookie': session, 'Origin': origin, 'Referer': origin + '/2026/csetup?L=60206&C=HMPGMSG',
                   'Content-Type': 'application/x-www-form-urlencoded'
