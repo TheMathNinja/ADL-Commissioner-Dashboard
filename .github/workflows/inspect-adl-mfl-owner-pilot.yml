@@ -100,22 +100,27 @@ jobs:
                   if not verify(response.read(2_000_000).decode(errors='replace')):
                       raise RuntimeError('Renewed commissioner cookie header did not verify')
               print('Verified the MFL commissioner lineup form without submitting it.')
-              setup = urllib.request.Request(origin + '/2026/csetup?L=60206', headers={'Cookie': session})
+              setup = urllib.request.Request(origin + '/2026/csetup?L=60206&C=HMPGMSG', headers={'Cookie': session})
               with opener.open(setup, timeout=20) as response:
                   page = response.read(2_000_000).decode(errors='replace')
                   print('MFL setup page path: ' + urllib.parse.urlparse(response.geturl()).path)
                   title = re.search(r'<title[^>]*>([\s\S]*?)</title>', page, re.I)
                   print('MFL setup page title: ' + (text(title[1])[:120] if title else '(missing)'))
-              links = []
-              for href, label in re.findall(r'<a\b[^>]*\bhref=["\']([^"\']+)["\'][^>]*>([\s\S]*?)</a>', page, re.I):
-                  label = text(label)
-                  if re.search(r'home\s*page|message|appearance|layout|custom|commissioner setup', label, re.I):
-                      u = urllib.parse.urlparse(urllib.parse.urljoin(origin, html.unescape(href)))
-                      if u.scheme == 'https' and u.netloc == 'www46.myfantasyleague.com':
-                          links.append((label, u.path, urllib.parse.parse_qs(u.query).get('O')))
-              print('MFL commissioner homepage message controls: ' + json.dumps(links))
-              if not links:
-                  raise RuntimeError('Could not identify the ADL commissioner homepage message editor')
+              def attributes(tag):
+                  pattern = r'([\w-]+)\s*=\s*(?:"([^"]*)"|\x27([^\x27]*)\x27|([^\s>]+))'
+                  return {key.lower(): next((item for item in values if item), '') for key, *values in re.findall(pattern, tag)}
+              for tag, inner in re.findall(r'<form\b([^>]*)>([\s\S]*?)</form>', page, re.I):
+                  form = attributes(tag)
+                  fields = []
+                  for input_tag in re.findall(r'<(?:input|select|textarea)\b([^>]*)>', inner, re.I):
+                      item = attributes(input_tag)
+                      if item.get('name'):
+                          fields.append([item['name'], item.get('type', ''), item.get('value', '') if item['name'] in {'C', 'L', 'MESSAGE_ID', 'HMPGMSG'} else ''])
+                  print('MFL homepage editor form: ' + json.dumps({'method': form.get('method'), 'action': form.get('action', '').split('?')[0], 'fields': fields[:45]}))
+                  for name, body in re.findall(r'<textarea\b([^>]*)>([\s\S]*?)</textarea>', inner, re.I):
+                      print('MFL message field: ' + json.dumps([attributes(name).get('name'), bool(html.unescape(body).strip())]))
+              labels = [text(label)[:180] for label in re.findall(r'<option\b[^>]*>([\s\S]*?)</option>', page, re.I)]
+              print('MFL editor option labels: ' + json.dumps(labels[:45]))
 
           try:
               run()
