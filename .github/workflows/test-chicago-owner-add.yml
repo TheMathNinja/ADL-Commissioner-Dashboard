@@ -46,8 +46,14 @@ jobs:
             const context = await browser.newContext();
             await context.addCookies([{name: 'MFL_USER_ID', value: owner, domain: '.myfantasyleague.com', path: '/', secure: true}]);
             const ownerPage = await context.newPage();
-            await ownerPage.goto(mfl + '/2026/home/60206');
-            const welcome = await ownerPage.locator('.welcome').first().innerText({timeout: 10000});
+            let welcome = '';
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const response = await ownerPage.goto(mfl + '/2026/home/60206', {waitUntil:'domcontentloaded'});
+              console.log('MFL owner homepage HTTP ' + response?.status() + ' at ' + new URL(ownerPage.url()).pathname);
+              welcome = await ownerPage.locator('.welcome').first().innerText({timeout: 5000}).catch(() => '');
+              if (welcome || response?.status() === 403) break;
+              await new Promise(resolve => setTimeout(resolve, 3000));
+            }
             if (!/Chicago Bears/i.test(welcome) || !/Logout/i.test(welcome) || /Commissioner\s*\(/i.test(welcome)) {
               throw Error('MFL did not identify this session as Chicago in owner mode.');
             }
