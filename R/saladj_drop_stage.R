@@ -115,10 +115,16 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
     },
     read = function() {
       current <- read()
-      expected <- verify_penalty(current)
+      issues <- c(
+        if (!saladj_same_drop_inputs(current$inputs, input)) "drop inputs differ from Curator",
+        if (isTRUE(is_marked(current$flags[["RVSD?"]]))) "RVSD? is checked for a cleared drop",
+        if (!isTRUE(verify_penalty(current))) paste0(
+          "penalty or controls did not pass the Curator check (", current$tab, " row ", index,
+          ", current=", current$current, ", future=", current$future, ")")
+      )
       list(waiver = "cleared", entered = isTRUE(is_marked(current$flags[["ENTD?"]])),
-           verified = saladj_same_drop_inputs(current$inputs, input) &&
-           !isTRUE(is_marked(current$flags[["RVSD?"]])) && isTRUE(expected), expected_cents = round(as.numeric(current$current) * 100))
+           verified = !length(issues), verification_issue = paste(issues, collapse = "; "),
+           expected_cents = round(as.numeric(current$current) * 100))
     },
     reverse = function() {
       if (isTRUE(is_marked(read()$flags[["ENTD?"]]))) stop("Claimed drop already marked entered")
