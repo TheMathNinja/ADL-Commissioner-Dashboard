@@ -1,5 +1,7 @@
 name: League Office MFL renewal
 on:
+  schedule:
+    - cron: '23 */2 * * *'
   workflow_dispatch:
     inputs:
       publish:
@@ -21,7 +23,7 @@ jobs:
       MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
       MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
       OFFICE_RENEWAL_KEY: ${{ secrets.ADL_LEAGUE_OFFICE_RENEWAL_KEY }}
-      PUBLISH_SESSION: ${{ inputs.publish }}
+      PUBLISH_SESSION: ${{ github.event_name == 'schedule' || inputs.publish }}
     steps:
       - name: Verify commissioner form and optionally renew the Worker session
         shell: bash
