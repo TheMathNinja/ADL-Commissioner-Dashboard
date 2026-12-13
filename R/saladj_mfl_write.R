@@ -117,7 +117,7 @@ saladj_mfl_drop_io <- function(conn, season, franchise, player, day, description
   read <- function() {
     data <- saladj_waiver_nodes(saladj_mfl_json(conn, season, "salaryAdjustments")$salaryAdjustment)
     if (!length(data) || any(vapply(data, function(row) is.null(row$id) || is.null(row$franchise_id), TRUE))) {
-      return(list(verified = FALSE))
+      return(list(verified = FALSE, verification_issue = "salary-adjustment feed was empty or omitted adjustment/franchise IDs"))
     }
     entries <- Filter(function(row) {
       text <- as.character(row$description)
@@ -126,7 +126,8 @@ saladj_mfl_drop_io <- function(conn, season, franchise, player, day, description
       isTRUE(saladj_sheet_day(date) == day) && description_matches_expected(text, player, FALSE)
     }, data)
     amounts <- vapply(entries, function(row) parse_amount(row$amount), 0)
-    list(verified = all(is.finite(amounts)), cents = round(amounts * 100))
+    list(verified = all(is.finite(amounts)), cents = round(amounts * 100),
+         verification_issue = "matching adjustment has an unreadable amount")
   }
   post <- function(sheet) {
     req <- saladj_prepare_mfl_adjustment(conn, season, franchise, sheet$expected_cents / 100, description)
