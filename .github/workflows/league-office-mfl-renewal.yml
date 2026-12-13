@@ -97,7 +97,17 @@ jobs:
                   session = latest_cookie() or session
               # Recheck with exactly the single cookie the Worker will use.
               jar.clear()
-              if not verify(fetch(lineup, session).decode(errors='replace')):
+              checked = fetch(lineup, session).decode(errors='replace')
+              if not verify(checked):
+                  visible = text(re.sub(r'<script\b[^>]*>[\s\S]*?</script>', '', checked, flags=re.I))
+                  print('MFL response indicators: ' + json.dumps({
+                      'owner-mode link': bool(re.search(r'become commissioner', visible, re.I)),
+                      'commissioner label': bool(re.search(r'commissioner\s*\(\s*logout', visible, re.I)),
+                      'lineup selector': 'Select Franchise' in visible,
+                      'lineup form': bool(re.search(r'<form\b', checked, re.I)),
+                      'team position fields': len(re.findall(r'name\s*=\s*["\']?(?:QB|RB|WR|TE|PK|PN|DT|DE|LB|CB|S)0005\b', checked, re.I)),
+                      'lockout notice': bool(re.search(r'commissioner lockout', visible, re.I))
+                  }))
                   raise RuntimeError('Fresh MFL session did not open the verified commissioner lineup form')
               print('Verified the MFL commissioner lineup form without submitting it.')
               if os.environ['PUBLISH_SESSION'].lower() != 'true':
