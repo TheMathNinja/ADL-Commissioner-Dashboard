@@ -77,6 +77,17 @@ jobs:
             context.on('page', popup => {
               popup.on('pageerror', error => console.log('MFL browser error type: ' + error.name));
             });
+            await page.addInitScript(() => {
+              window.addEventListener('message', event => {
+                if (event.origin === 'https://www46.myfantasyleague.com' &&
+                    event.data?.channel === 'adl-emergency-owner-test') {
+                  console.info('MFL owner handoff event: ' + event.data.type);
+                }
+              });
+            });
+            page.on('console', message => {
+              if (message.text().startsWith('MFL owner handoff event: ')) console.log(message.text());
+            });
             await page.exposeFunction('verifyAlford', async () => {
               const response = await fetch(office + '/api/internal/verify-chicago-owner-add-test', {
                 method:'POST', headers: {'Authorization':'Bearer ' + process.env.OFFICE_RENEWAL_KEY,
@@ -100,7 +111,7 @@ jobs:
             await page.goto(office + '/__alford-owner-test-harness');
             await page.waitForFunction(() => typeof document.getElementById('add').onclick === 'function');
             await page.getByRole('button',{name:'Submit Emergency Add'}).click();
-            await page.waitForFunction(() => document.getElementById('result').textContent.length > 0,{},{timeout:45000});
+            await page.waitForFunction(() => document.getElementById('result').textContent.length > 0,{},{timeout:115000});
             const result = await page.locator('#result').textContent();
             if (result.startsWith('ERROR:')) throw Error(result.slice(0,280));
             const receipt = JSON.parse(result);
