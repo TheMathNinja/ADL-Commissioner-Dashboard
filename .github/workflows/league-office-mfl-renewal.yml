@@ -120,7 +120,7 @@ jobs:
                   raise RuntimeError('League Office renewal key is unavailable')
               payload = json.dumps({'league': league, 'session': session, 'issuedAt': int(time.time() * 1000)}).encode()
               request = urllib.request.Request('https://adl-league-office.fili-mikey.workers.dev/api/internal/mfl-session',
-                  data=payload, headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+                  data=payload, headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key, 'User-Agent': 'ADL-League-Office-Renewal/1.0', 'Accept': 'application/json'})
               with urllib.request.urlopen(request, timeout=20) as response:
                   receipt = json.load(response)
               if not receipt.get('ok') or receipt.get('expiresAt', 0) <= int(time.time() * 1000):
@@ -130,7 +130,17 @@ jobs:
           try:
               run()
           except urllib.error.HTTPError as error:
-              raise SystemExit(f'Renewal endpoint returned HTTP {error.code}') from None
+              content_type = error.headers.get('Content-Type', '')
+              detail = ''
+              if 'application/json' in content_type:
+                  try:
+                      parsed = json.loads(error.read(2048))
+                      value = parsed.get('error', '')
+                      if value in {'MFL commissioner form or mode could not be verified.', 'MFL commissioner form could not be reached.', 'Invalid MFL renewal.', 'Not authorized.', 'MFL renewal is temporarily unavailable.'}:
+                          detail = ' (' + value + ')'
+                  except (ValueError, AttributeError):
+                      pass
+              raise SystemExit(f'Renewal endpoint returned HTTP {error.code} [{content_type}]{detail}') from None
           except RuntimeError as error:
               raise SystemExit(str(error)) from None
           except Exception as error:
