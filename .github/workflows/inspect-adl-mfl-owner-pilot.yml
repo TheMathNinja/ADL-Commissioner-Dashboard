@@ -151,7 +151,9 @@ jobs:
               if os.environ['INSTALL_CHICAGO_PILOT'].lower() != 'true':
                   return
               script_url = 'https://adl-league-office.fili-mikey.workers.dev/chi-mfl-owner-control.js'
-              with urllib.request.urlopen(script_url, timeout=15) as response:
+              print('Checking the published League Office pilot asset.')
+              asset = urllib.request.Request(script_url, headers={'User-Agent': 'ADL-League-Office-Install/1.0', 'Accept': 'text/javascript'})
+              with urllib.request.urlopen(asset, timeout=15) as response:
                   script = response.read(20_000).decode()
               if 'adl-emergency-owner-test' not in script or 'Chicago Bears' not in script:
                   raise RuntimeError('Could not verify the published Chicago-only control')
@@ -178,6 +180,7 @@ jobs:
               action, fields, header_value = forms[0]
               fields.update(MSG='<script defer src="' + script_url + '"></script>',
                             LABEL='League Office Chicago pilot', IN_HEADER=header_value)
+              print('Saving the confirmed empty MFL message #1.')
               fetch(action, session, urllib.parse.urlencode(fields).encode())
               checked = fetch(origin + '/2026/csetup?L=60206&C=HMPGMSG', session).decode(errors='replace')
               if script_url not in html.unescape(checked):
@@ -189,6 +192,8 @@ jobs:
 
           try:
               run()
+          except urllib.error.HTTPError as error:
+              raise SystemExit('MFL pilot verifier received HTTP ' + str(error.code) + ' from ' + urllib.parse.urlparse(error.url).netloc) from None
           except RuntimeError as error:
               raise SystemExit(str(error)) from None
           except Exception as error:
