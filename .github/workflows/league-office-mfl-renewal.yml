@@ -95,7 +95,10 @@ jobs:
                       raise RuntimeError('Unexpected commissioner mode link')
                   fetch(links[0], session)
                   session = latest_cookie() or session
-              # Recheck with exactly the single cookie the Worker will use.
+              # Compare the browser-style session with the single-cookie Worker format.
+              role_page = fetch(lineup).decode(errors='replace')
+              print('MFL cookie-jar commissioner form verified: ' + str(verify(role_page)))
+              print('MFL cookie names after commissioner switch: ' + ', '.join(sorted({cookie.name for cookie in jar})))
               jar.clear()
               checked = fetch(lineup, session).decode(errors='replace')
               if not verify(checked):
