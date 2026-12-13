@@ -1,21 +1,6 @@
 The Commissioner Error Checker found salary-adjustment discrepancies.
 
-DAL | Tyrique Stevenson | Drop 2026-12-09 22:30:10
-Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
-
-ATL | CJ Henderson | Drop 2026-12-08 14:42:14
-Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
-
-PHI | Jake Ferguson | Drop 2026-12-07 17:14:45
-Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
-
-TEN | Tyreek Hill | Drop 2026-12-06 13:52:16
-Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
-
-CHI | Rico Dowdle | Drop 2026-12-06 12:55:01
-Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
-
-PHI | Devonte Wyatt | Drop 2026-12-06 12:38:52
-Required: Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).
+HOU | David Montgomery | Drop 2026-12-11 18:11:27
+Required: Review automatic posting result: unverified
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.
