@@ -1,0 +1,118 @@
+name: Test Chicago owner Emergency Add
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: chicago-alford-owner-add-test
+  cancel-in-progress: false
+jobs:
+  owner:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+      MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+      MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
+      OFFICE_RENEWAL_KEY: ${{ secrets.ADL_LEAGUE_OFFICE_RENEWAL_KEY }}
+    steps:
+      - name: Install an isolated Chromium test environment
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium --with-deps
+      - name: Test only the filed Alford request from a Chicago owner session
+        run: |
+          cat > owner-test.mjs <<'JS'
+          import { chromium } from 'playwright';
+          const office = 'https://adl-league-office.fili-mikey.workers.dev';
+          const mfl = 'https://www46.myfantasyleague.com';
+          const deadline = 1797211200000;
+          const pilot = { id: '2026:0005:emergency-one-click:1797204223932', status: 'Awaiting MFL',
+            ownerHandoff: true, franchise: '0005', playerId: '16012', kickoffAt: deadline };
+          if (Date.now() >= deadline) throw Error('Alford has kicked off. No add was attempted.');
+          if (!process.env.MFL_USERNAME || !process.env.MFL_PASSWORD || !process.env.OFFICE_RENEWAL_KEY) {
+            throw Error('The hosted test credentials are unavailable.');
+          }
+          const login = await fetch('https://api.myfantasyleague.com/2026/login', {
+            method: 'POST', headers: {'User-Agent': process.env.MFL_USER_AGENT || 'ADL-League-Office-Owner-Test/1.0'},
+            body: new URLSearchParams({USERNAME: process.env.MFL_USERNAME, PASSWORD: process.env.MFL_PASSWORD, XML: '1'})
+          });
+          const body = await login.text();
+          const owner = body.match(/MFL_USER_ID="([^"]+)"/)?.[1] ||
+            login.headers.getSetCookie().map(value => value.match(/^MFL_USER_ID=([^;]+)/)?.[1]).find(Boolean);
+          if (!owner || !/^[^\r\n;,]+$/.test(owner)) throw Error('MFL did not provide an owner session.');
+          const browser = await chromium.launch();
+          try {
+            const context = await browser.newContext();
+            await context.addCookies([{name: 'MFL_USER_ID', value: owner, domain: '.myfantasyleague.com', path: '/', secure: true}]);
+            const ownerPage = await context.newPage();
+            await ownerPage.goto(mfl + '/2026/home/60206');
+            const welcome = await ownerPage.locator('.welcome').first().innerText({timeout: 10000});
+            if (!/Chicago Bears/i.test(welcome) || !/Logout/i.test(welcome) || /Commissioner\s*\(/i.test(welcome)) {
+              throw Error('MFL did not identify this session as Chicago in owner mode.');
+            }
+            const rosterBefore = await ownerPage.evaluate(async () => {
+              const r = await fetch('/2026/export?TYPE=rosters&L=60206&FRANCHISE=0005&JSON=1');
+              const data = await r.json();
+              return data.rosters?.franchise?.player?.some(player => player.id === '16012');
+            });
+            if (rosterBefore !== false) throw Error('Alford is already on the roster or the roster could not be read. No add was attempted.');
+            console.log('Verified Chicago owner session and roster absence before the test.');
+            await ownerPage.close();
+
+            let adds = 0;
+            await context.route('**/2026/import?TYPE=fcfsWaiver&L=60206', async route => {
+              const request = route.request();
+              if (request.method() !== 'POST' || request.postData() !== 'ADD=16012' || adds || Date.now() >= deadline) {
+                await route.abort();
+                return;
+              }
+              adds++;
+              console.log('Observed one MFL owner POST for Alford, without a franchise override.');
+              await route.continue();
+            });
+
+            const page = await context.newPage();
+            page.on('pageerror', error => console.log('League Office browser error type: ' + error.name));
+            context.on('page', popup => {
+              popup.on('pageerror', error => console.log('MFL browser error type: ' + error.name));
+            });
+            await page.exposeFunction('verifyAlford', async () => {
+              const response = await fetch(office + '/api/internal/verify-chicago-owner-add-test', {
+                method:'POST', headers: {'Authorization':'Bearer ' + process.env.OFFICE_RENEWAL_KEY,
+                  'User-Agent':'ADL-League-Office-Renewal/1.0','Content-Type':'application/json'}, body:'{}'
+              });
+              const parsed = await response.json().catch(() => ({}));
+              if (!response.ok) throw Error(parsed.error || 'Verification HTTP ' + response.status);
+              return parsed;
+            });
+            // Local harness supplies the existing, server-filed receipt. The published popup module and MFL site are live.
+            await page.route(office + '/__alford-owner-test-harness', route => route.fulfill({
+              contentType: 'text/html',
+              body: '<button id="add">Submit Emergency Add</button><p id="result"></p>' +
+              '<script type="module">' +
+              'import { startChicagoOwnerWindow } from "/chi-office-owner-window.mjs";' +
+              'document.getElementById("add").onclick=async()=>{' +
+              'try{const popup=startChicagoOwnerWindow();const receipt=await popup.add(' + JSON.stringify(pilot) +
+              ',window.verifyAlford);document.getElementById("result").textContent=JSON.stringify(receipt)}' +
+              'catch(error){document.getElementById("result").textContent="ERROR: "+error.message}};</script>'
+            }));
+            await page.goto(office + '/__alford-owner-test-harness');
+            await page.waitForFunction(() => typeof document.getElementById('add').onclick === 'function');
+            await page.getByRole('button',{name:'Submit Emergency Add'}).click();
+            await page.waitForFunction(() => document.getElementById('result').textContent.length > 0,{},{timeout:45000});
+            const result = await page.locator('#result').textContent();
+            if (result.startsWith('ERROR:')) throw Error(result.slice(0,280));
+            const receipt = JSON.parse(result);
+            if (receipt.status !== 'Completed' || receipt.playerId !== '16012' ||
+                receipt.contract?.salary !== 2.1 || receipt.contract?.years !== 1 || receipt.contract?.contract !== '2026 UFA') {
+              throw Error('The add and contract were not confirmed. Receipt: ' + JSON.stringify({
+                status:receipt.status, message:receipt.diagnostic?.message, verification:receipt.diagnostic?.verification
+              }));
+            }
+            console.log('Completed: Chicago owner add, $2.10M, 1 year, 2026 UFA.');
+          } finally {
+            await browser.close();
+          }
+          JS
+          node owner-test.mjs
