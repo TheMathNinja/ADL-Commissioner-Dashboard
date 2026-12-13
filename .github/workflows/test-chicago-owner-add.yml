@@ -1,5 +1,11 @@
 name: Test Chicago owner Emergency Add
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Sign and verify the already recorded owner add without submitting another add
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -17,10 +23,12 @@ jobs:
       OFFICE_RENEWAL_KEY: ${{ secrets.ADL_LEAGUE_OFFICE_RENEWAL_KEY }}
     steps:
       - name: Install an isolated Chromium test environment
+        if: ${{ !inputs.verify_only }}
         run: |
           npm install --no-save playwright
           npx playwright install chromium --with-deps
       - name: Test only the filed Alford request from a Chicago owner session
+        if: ${{ !inputs.verify_only }}
         run: |
           cat > owner-test.mjs <<'JS'
           import { chromium } from 'playwright';
@@ -133,3 +141,19 @@ jobs:
           }
           JS
           node owner-test.mjs
+
+      - name: Verify only the existing Chicago owner add and contract
+        if: ${{ inputs.verify_only }}
+        run: |
+          node --input-type=module <<'JS'
+          const url = 'https://adl-league-office.fili-mikey.workers.dev/api/internal/verify-chicago-owner-add-test';
+          const response = await fetch(url, {method:'POST', headers:{'Authorization':'Bearer ' + process.env.OFFICE_RENEWAL_KEY,
+            'User-Agent':'ADL-League-Office-Renewal/1.0','Content-Type':'application/json'},body:'{}'});
+          const r = await response.json().catch(() => ({}));
+          if (!response.ok || r.status !== 'Completed' || r.playerId !== '16012' ||
+              r.contract?.salary !== 2.1 || r.contract?.years !== 1 || r.contract?.contract !== '2026 UFA') {
+            throw Error(JSON.stringify({http:response.status,status:r.status,error:r.error,
+              diagnostic:r.diagnostic?.message || r.diagnostic?.verification}));
+          }
+          console.log('Completed: verified Chicago Alford add and $2.10M, 1 year, 2026 UFA.');
+          JS
