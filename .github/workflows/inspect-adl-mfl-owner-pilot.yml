@@ -79,6 +79,11 @@ jobs:
                       leagues = [leagues]
                   print('MFL owner context: ' + json.dumps({
                       'Chicago welcome': bool(welcome and 'Chicago Bears' in text(welcome[1])),
+                      'account logout': bool(welcome and 'Logout' in text(welcome[1])),
+                      'franchise link in welcome': bool(welcome and '0005' in welcome[1]),
+                      'identity response keys': list(profile),
+                      'league field names': list(leagues[0]) if leagues else [],
+                      'ADL league listed': any(str(item.get('id')) == league for item in leagues),
                       'owner franchise returned': any(str(item.get('id')) == league and str(item.get('franchise_id')) == franchise for item in leagues)
                   }))
               except Exception as error:
@@ -132,6 +137,7 @@ jobs:
                   print('MFL homepage editor form: ' + json.dumps({'method': form.get('method'), 'action': form.get('action', '').split('?')[0], 'fields': fields[:45]}))
                   for name, body in re.findall(r'<textarea\b([^>]*)>([\s\S]*?)</textarea>', inner, re.I):
                       print('MFL message field: ' + json.dumps([attributes(name).get('name'), bool(html.unescape(body).strip())]))
+              print('MFL update buttons: ' + json.dumps(re.findall(r'<(?:button|input)\b[^>]*(?:type\s*=\s*["\']submit|value\s*=\s*["\']Save)[^>]*>', page, re.I)[:6]))
               labels = [text(label)[:180] for label in re.findall(r'<option\b[^>]*>([\s\S]*?)</option>', page, re.I)]
               print('MFL editor option labels: ' + json.dumps(labels[:45]))
 
