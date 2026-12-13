@@ -70,6 +70,19 @@ jobs:
                   pass
               if not session:
                   raise RuntimeError('MFL login did not return an unattended session')
+              try:
+                  owner_page = fetch(origin + '/2026/home/60206', session).decode(errors='replace')
+                  welcome = re.search(r'<td\b[^>]*class=["\']welcome["\'][^>]*>([\s\S]*?)</td>', owner_page, re.I)
+                  profile = json.loads(fetch(origin + '/2026/export?TYPE=myleagues&JSON=1&FRANCHISE_NAMES=1', session))
+                  leagues = profile.get('myleagues', {}).get('league', [])
+                  if isinstance(leagues, dict):
+                      leagues = [leagues]
+                  print('MFL owner context: ' + json.dumps({
+                      'Chicago welcome': bool(welcome and 'Chicago Bears' in text(welcome[1])),
+                      'owner franchise returned': any(str(item.get('id')) == league and str(item.get('franchise_id')) == franchise for item in leagues)
+                  }))
+              except Exception as error:
+                  print('MFL owner context unavailable: ' + type(error).__name__)
               markup = fetch(lineup, session).decode(errors='replace')
               if not verify(markup):
                   links = [urllib.parse.urljoin(origin, html.unescape(url)) for url, label in re.findall(
@@ -115,7 +128,7 @@ jobs:
                   for input_tag in re.findall(r'<(?:input|select|textarea)\b([^>]*)>', inner, re.I):
                       item = attributes(input_tag)
                       if item.get('name'):
-                          fields.append([item['name'], item.get('type', ''), item.get('value', '') if item['name'] in {'C', 'L', 'MESSAGE_ID', 'HMPGMSG'} else ''])
+                          fields.append([item['name'], item.get('type', ''), item.get('value', '') if item['name'] in {'C', 'L', 'LEAGUE_ID', 'NAME', 'MESSAGE_ID', 'HMPGMSG'} else ''])
                   print('MFL homepage editor form: ' + json.dumps({'method': form.get('method'), 'action': form.get('action', '').split('?')[0], 'fields': fields[:45]}))
                   for name, body in re.findall(r'<textarea\b([^>]*)>([\s\S]*?)</textarea>', inner, re.I):
                       print('MFL message field: ' + json.dumps([attributes(name).get('name'), bool(html.unescape(body).strip())]))
