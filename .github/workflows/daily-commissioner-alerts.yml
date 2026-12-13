@@ -109,6 +109,7 @@ jobs:
 
       - name: Test Commissioner recipient resolution
         run: |
+          Rscript tests/test_probation_warnings.R
           Rscript tests/test_commissioner_recipient_directory.R
           Rscript tests/test_lineup_email_grouping.R
           Rscript tests/test_final_lineup_confirmation.R
