@@ -1,5 +1,11 @@
 name: Inspect ADL MFL owner pilot hosting
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      install_chicago_pilot:
+        description: Use confirmed empty Home Page Message #1 to load the Chicago-only control
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -8,6 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
+      INSTALL_CHICAGO_PILOT: ${{ inputs.install_chicago_pilot }}
       MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
       MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
       MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
@@ -140,6 +147,45 @@ jobs:
               print('MFL update buttons: ' + json.dumps(re.findall(r'<(?:button|input)\b[^>]*(?:type\s*=\s*["\']submit|value\s*=\s*["\']Save)[^>]*>', page, re.I)[:6]))
               labels = [text(label)[:180] for label in re.findall(r'<option\b[^>]*>([\s\S]*?)</option>', page, re.I)]
               print('MFL editor option labels: ' + json.dumps(labels[:45]))
+
+              if os.environ['INSTALL_CHICAGO_PILOT'].lower() != 'true':
+                  return
+              script_url = 'https://adl-league-office.fili-mikey.workers.dev/chi-mfl-owner-control.js'
+              with urllib.request.urlopen(script_url, timeout=15) as response:
+                  script = response.read(20_000).decode()
+              if 'adl-emergency-owner-test' not in script or 'Chicago Bears' not in script:
+                  raise RuntimeError('Could not verify the published Chicago-only control')
+              forms = []
+              for tags, inner in re.findall(r'<form\b([^>]*)>([\s\S]*?)</form>', page, re.I):
+                  form = attributes(tags)
+                  action = urllib.parse.urljoin(origin, form.get('action', ''))
+                  if form.get('method', '').lower() != 'post' or action != origin + '/2026/message':
+                      continue
+                  fields = [attributes(tag) for tag in re.findall(r'<input\b([^>]*)>', inner, re.I)]
+                  hidden = {item['name']: item.get('value', '') for item in fields if item.get('type') == 'hidden' and item.get('name')}
+                  messages = [html.unescape(value).strip() for tag, value in re.findall(
+                      r'<textarea\b([^>]*)>([\s\S]*?)</textarea>', inner, re.I)
+                      if attributes(tag).get('name') == 'MSG']
+                  headers = [item for item in fields if item.get('name') == 'IN_HEADER' and item.get('type') == 'checkbox']
+                  if hidden.get('LEAGUE_ID') == league and hidden.get('NAME') == 'message' and messages == [''] and len(headers) == 1:
+                      forms.append((action, hidden, headers[0].get('value') or 'on'))
+              if len(forms) != 1:
+                  raise RuntimeError('Message #1 is not uniquely identified and empty')
+              public_home = fetch(origin + '/2026/home/60206').decode(errors='replace')
+              first_tab = public_home.find('id="homepagetabs"')
+              if first_tab < 0 or re.search(r'Start Home Page Message', public_home[:first_tab], re.I):
+                  raise RuntimeError('Could not rule out replacing a custom league-page header')
+              action, fields, header_value = forms[0]
+              fields.update(MSG='<script defer src="' + script_url + '"></script>',
+                            LABEL='League Office Chicago pilot', IN_HEADER=header_value)
+              fetch(action, session, urllib.parse.urlencode(fields).encode())
+              checked = fetch(origin + '/2026/csetup?L=60206&C=HMPGMSG', session).decode(errors='replace')
+              if script_url not in html.unescape(checked):
+                  raise RuntimeError('MFL did not confirm the saved homepage message')
+              public_after = fetch(origin + '/2026/home/60206').decode(errors='replace')
+              if script_url not in public_after:
+                  raise RuntimeError('MFL saved message #1 but the homepage did not render its script')
+              print('Verified the Chicago-only script is saved in message #1 and served on the live MFL homepage.')
 
           try:
               run()
