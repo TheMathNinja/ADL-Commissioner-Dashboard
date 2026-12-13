@@ -103,10 +103,13 @@ jobs:
               setup = urllib.request.Request(origin + '/2026/csetup?L=60206', headers={'Cookie': session})
               with opener.open(setup, timeout=20) as response:
                   page = response.read(2_000_000).decode(errors='replace')
+                  print('MFL setup page path: ' + urllib.parse.urlparse(response.geturl()).path)
+                  title = re.search(r'<title[^>]*>([\s\S]*?)</title>', page, re.I)
+                  print('MFL setup page title: ' + (text(title[1])[:120] if title else '(missing)'))
               links = []
               for href, label in re.findall(r'<a\b[^>]*\bhref=["\']([^"\']+)["\'][^>]*>([\s\S]*?)</a>', page, re.I):
                   label = text(label)
-                  if re.search(r'home\s*page messages?', label, re.I):
+                  if re.search(r'home\s*page|message|appearance|layout|custom|commissioner setup', label, re.I):
                       u = urllib.parse.urlparse(urllib.parse.urljoin(origin, html.unescape(href)))
                       if u.scheme == 'https' and u.netloc == 'www46.myfantasyleague.com':
                           links.append((label, u.path, urllib.parse.parse_qs(u.query).get('O')))
