@@ -2535,11 +2535,8 @@ if (send_email && (combined_action_email || nrow(email_report))) {
     writeLines(body, file.path("data", "commissioner_alerts", "email_outbox_commissioner_error_checker.txt"))
     recipients <- if (nzchar(email_to)) {
       tibble(email = email_to)
-    } else if (combined_action_email || exceptions_only) {
-      # Preserve the entry team's delivery scope when replacing its digest.
-      tibble(email = c("fili.mikey@gmail.com", "wittecarson@gmail.com", "andrewrmast@gmail.com"))
     } else {
-      resolve_commissioner_alert_recipients(season = season)
+      tibble(email = "fili.mikey@gmail.com")
     }
     status <- tryCatch(
       send_alert_mail(
