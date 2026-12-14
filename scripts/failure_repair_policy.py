@@ -12,6 +12,10 @@ READ_ONLY_WORKFLOWS = {
 }
 DEADLINE = timedelta(minutes=30)
 RULES = (
+    ('fafl-weekly-workflow-order', r'^weekly workflow fast-publication order is invalid:',
+     'The workflow dependency check failed before publication. Verify the corrected order before retrying.'),
+    ('fafl-postseason-bye-validation', r'fail: test_published_weeks_and_lineup_results[^\n]*\n(?:[^\n]*\n)*?assertionerror: 0 != 1',
+     'The postseason matchup test rejected a bye row. Verify the corrected fixture before retrying.'),
     ('mfl-login-no-session-cookie', r'^error in m_cookie\[\[1l?\]\]\s*:\s*subscript out of bounds\s*$',
      'MFL did not return a session cookie. Verify a fresh roster/EXT/Salary Cap Manager refresh only; do not rerun completed maintenance components.'),
     ('live-watch-read-exhausted', r'^(?:error|collect_live_bonus\.mflreadexhausted): mfl public read retry exhausted: [a-z]+$',
@@ -112,3 +116,71 @@ def consider_replay(state, repo, run, failed, diagnoses, now, *, dry_run, read, 
 
 def fingerprint(errors):
     return hashlib.sha256('\n'.join(errors[-4:]).encode()).hexdigest() if errors else 'unclassified'
+
+FAFL_REPO = 'TheMathNinja/FAFL-GM-Dashboard'
+CORRECTION_TITLE = re.compile(r'Official FAFL correction update · Week (\d{1,2}) · ([a-f0-9]{64})')
+CORRECTION_FIXES = {
+    'scripts/check_weekly_workflow_order.py': 'f4766b6fc1a518a893125606c379dd0a54ce3131',
+    'tests/test_weekly_matchups.py': 'b1f525003a0c494e2bbe29723a4adffa2db0f05b',
+    '.github/workflows/refresh.yml': '34f275df29cf5594e24c00c7b9d838d0516e8495',
+    '.github/workflows/poll_score_corrections.yml': '26da8a1d3cd80345fc24a7d41c6e3ba47fcf6fd5',
+}
+CORRECTION_CAUSES = {'fafl-weekly-workflow-order', 'fafl-postseason-bye-validation'}
+
+
+def consider_fafl_correction(state, repo, run, failed, diagnoses, now, *, dry_run,
+                             read, document, poll, save):
+    """Record a known preflight incident, then request one fresh readiness check."""
+    match = CORRECTION_TITLE.fullmatch(run.get('display_title') or '')
+    cause = diagnoses.get('refresh')
+    if (repo != FAFL_REPO or run.get('path') != '.github/workflows/refresh.yml'
+            or run.get('head_branch') != 'main' or run.get('event') != 'workflow_dispatch'
+            or run.get('status') != 'completed' or run.get('conclusion') != 'failure'
+            or not match or cause not in CORRECTION_CAUSES or dry_run
+            or 'refresh: Install dependencies and validate' not in failed):
+        return None
+    week, digest = int(match[1]), match[2]
+    ended = read_time(run['updated_at'])
+    season = ended.year - (ended.month == 1)
+    if not 1 <= week <= 17:
+        return None
+    key = f'{season}:{week}:{digest}:{cause}'
+    ledger = state.setdefault('fafl_correction_repairs', {})
+    record = ledger.get(key)
+    if not record:
+        record = ledger[key] = dict(run=run['id'], opened_at=now.isoformat(), status='open', failed=list(failed), cause=cause)
+        save(state)
+    if record['status'] == 'verified':
+        return None
+    official = document(repo, 'data/refresh_receipts/corrections.json') or {}
+    if (official.get('season') == season and str(official.get('league_id')) == '22686'
+            and official.get('week') == week and official.get('process') == 'corrections'
+            and official.get('status') == 'success' and official.get('bonus_mfl_verified') is True
+            and official.get('payouts_verified') is True and official.get('run_id') and official.get('player_score_digest') == digest):
+        record.update(status='verified', receipt_run=official['run_id'])
+        save(state)
+        return None
+    if record['status'] != 'open':
+        return 'pending' if (record['status'] in {'sending', 'requested', 'uncertain'}
+                             and now < read_time(record['deadline'])) else None
+    if now - ended > timedelta(hours=36) or read(repo, '').get('private') is not False:
+        return None
+    pre = document(repo, 'data/refresh_receipts/preliminary.json') or {}
+    if (pre.get('season'), str(pre.get('league_id')), pre.get('week'), pre.get('process'), pre.get('status')) != (
+            season, '22686', week, 'preliminary', 'success'):
+        return None
+    head = read(repo, 'git/ref/heads/main')['object']['sha']
+    if any(read(repo, f'contents/{path}?ref={head}').get('sha') != sha
+           for path, sha in CORRECTION_FIXES.items()):
+        return None
+    for workflow in ('refresh.yml', 'poll_score_corrections.yml'):
+        runs = read(repo, f'actions/workflows/{workflow}/runs?branch=main&per_page=15')['workflow_runs']
+        if any(item['status'] != 'completed' for item in runs):
+            return None
+    if read(repo, 'git/ref/heads/main')['object']['sha'] != head:
+        return None
+    record.update(status='sending', deadline=(now + timedelta(minutes=30)).isoformat(), verified_head=head)
+    save(state)
+    record['status'] = poll(repo, week)
+    save(state)
+    return 'pending' if record['status'] != 'rejected' else None
