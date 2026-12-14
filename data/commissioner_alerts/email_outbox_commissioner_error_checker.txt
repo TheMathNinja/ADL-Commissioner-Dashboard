@@ -1,6 +1,6 @@
 The Commissioner Error Checker found salary-adjustment discrepancies.
 
-HOU | David Montgomery | Drop 2026-12-11 18:11:27
-Required: Review automatic posting result: unverified
+CHI | Dee Alford | Drop 2026-12-14 00:05:41
+Required: Verify the waiver outcome. No MFL charge was submitted.
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.
