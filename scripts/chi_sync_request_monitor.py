@@ -17,7 +17,7 @@ WORKFLOW = 'sync_chi_team_tools.yml'
 
 def exchange(body=None):
     request = Request(URL, data=None if body is None else json.dumps(body).encode(), headers={
-        'OAI-Sites-Authorization': 'Bearer ' + os.environ['CHI_SITE_SERVICE_TOKEN'], 'Content-Type': 'application/json'})
+        'User-Agent': 'League-incident-reporter/1.0', 'OAI-Sites-Authorization': 'Bearer ' + os.environ['CHI_SITE_SERVICE_TOKEN'], 'Content-Type': 'application/json'})
     # Retry reads only. A lost response to a mutation does not prove it failed.
     timeouts = (8, 12, 20) if body is None else (30,)
     for attempt, timeout in enumerate(timeouts):

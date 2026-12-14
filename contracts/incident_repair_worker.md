@@ -64,3 +64,17 @@ outcomes. Do not enable a remote replacement without owner approval.
   live matchup index to match the published main-branch blob for that rebuild.
   Confirmed recovery stays quiet; the original incident owns any unresolved
   retry alert. Configuration, permission and unknown failures are not replayed.
+
+## Receipt reads and idle live workers
+
+Both leagues use the same idle check for a stale active game or a confirmed
+final discrepancy. A fresh main Watch may start only when the league matches,
+a starter has a recent kickoff, and no active worker is found. Persist the
+claim first. A start is not evidence of a fresh publication.
+
+Weekly completion retries only its initial reads. A plain denial stops the
+job. The reporter may request one normal check after access is verified, with
+a two-hour cooldown, only for default delivery with a pre-delivery read
+failure marker. Never force a resend. Require later successful delivery
+evidence before closing the incident. Escalate unresolved failures after
+30 minutes. No changes to roster, salary, scoring or spending permissions.

@@ -33,7 +33,7 @@ def send_for_pending(pending, now, token, transport=None):
                 'expiresAt': expires.isoformat(),
             }
             request = Request(URL, data=json.dumps(alert).encode(), method='PUT', headers={
-                'Content-Type': 'application/json', 'OAI-Sites-Authorization': 'Bearer ' + token,
+                'Content-Type': 'application/json', 'User-Agent': 'League-incident-reporter/1.0', 'OAI-Sites-Authorization': 'Bearer ' + token,
             })
             with transport(request, timeout=8) as response:
                 result = json.load(response)

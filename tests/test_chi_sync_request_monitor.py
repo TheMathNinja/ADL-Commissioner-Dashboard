@@ -20,6 +20,7 @@ class Requests(unittest.TestCase):
                 patch.object(monitor.time, 'sleep'), patch.object(monitor, 'urlopen') as read:
             read.side_effect = [unavailable, io.BytesIO(b'{"current":null}')]
             self.assertEqual(monitor.exchange(), {'current': None})
+            self.assertEqual(read.call_args.args[0].get_header('User-agent'), 'League-incident-reporter/1.0')
             self.assertEqual(read.call_count, 2)
             for body, error in (({'action': 'claim'}, unavailable), (None, denied)):
                 read.reset_mock()

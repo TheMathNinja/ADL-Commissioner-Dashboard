@@ -595,3 +595,44 @@ class CompletionEmailTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ReceiptRecovery(unittest.TestCase):
+    def test_quota_reset_refreshes_every_input_but_plain_denial_stops(self):
+        def forbidden(headers):
+            return m.urllib.error.HTTPError('https://api.github.com/', 403, 'Forbidden', headers, None)
+        with patch.dict(os.environ, GITHUB_REPOSITORY='fixture'), patch.object(m, 'document') as read, \
+                patch.object(m.time, 'sleep') as wait:
+            read.side_effect = [{'old': True}, forbidden({'Retry-After': '7'}), {}, {}, {}, {}, {'sent': {}}]
+            receipts, state = m.completion_inputs()
+            self.assertEqual(receipts['ADL']['preliminary'], {})
+            wait.assert_called_once_with(7)
+            read.cache_clear.assert_called_once()
+            read.side_effect = forbidden({})
+            with self.assertRaises(m.urllib.error.HTTPError):
+                m.completion_inputs()
+            wait.assert_called_once()
+
+
+    def test_recheck_requires_initial_read_failure_default_mode_and_single_claim(self):
+        import email_workflow_failures as f
+        now = datetime.now(timezone.utc)
+        stamp = (now - timedelta(minutes=5)).isoformat()
+        run = dict(id=1, path=f.WEEKLY_MAIL_PATH, conclusion='failure', head_branch='main',
+                   updated_at=stamp, created_at=stamp)
+        job = dict(name='report', id=2, steps=[dict(name=f.WEEKLY_MAIL_STEP,
+                   started_at=stamp, conclusion='failure')])
+        flags = ['DRY_RUN: false', 'TARGET_LEAGUE:', 'TARGET_PROCESS:', 'RECIPIENT_OVERRIDE:',
+                 'FORCE_RESEND: false', 'FORCE_GOTW: false']
+        marker = 'Weekly receipt read denied before delivery.'
+        state = {}
+        with patch.dict(os.environ, PRIVATE_REPORT_TOKEN='fixture'), patch.object(f, 'save') as save, \
+                patch.object(f.mail, 'completion_inputs') as verify, patch.object(f.subprocess, 'run') as call, \
+                patch.object(reliability, 'fetch_job_log') as log:
+            for rows in (flags, flags[1:] + [marker], flags + [marker], flags + [marker]):
+                log.return_value = '\n'.join(stamp[:19] + 'Z ' + line for line in rows)
+                f.weekly_mail_replacement(f.COMMISSIONER, run, [job], [run], now, repair_state=state)
+                self.assertEqual(call.call_count, int(rows == flags + [marker]))
+            verify.assert_called_once()
+            save.assert_called_once()
+            self.assertIn('dry_run=false', call.call_args.args[0])

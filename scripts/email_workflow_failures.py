@@ -1374,9 +1374,30 @@ WEEKLY_MAIL_STEP = 'Verify live publication and email the owner'
 WEEKLY_MAIL_GRACE = timedelta(minutes=30)
 
 
-def weekly_mail_replacement(repo, run, job_list, history, at):
+def request_weekly_recheck(state, at, history):
+    """Only an initial input failure is eligible. Never replay a delivery."""
+    if not os.environ.get('PRIVATE_REPORT_TOKEN'):
+        return
+    last = state.get('weekly_recheck_at')
+    if last and at - gameday_time(last) < timedelta(hours=2):
+        return
+    if any(r.get('path') == WEEKLY_MAIL_PATH and r.get('status') != 'completed'
+           and not r.get('conclusion') for r in history):
+        return
+    # Require current access with the ordinary workflow credential, including
+    # both GM repositories and the Commissioner's delivery ledger.
+    mail.completion_inputs(retry=False)
+    state['weekly_recheck_at'] = at.isoformat()
+    save(state)
+    subprocess.run(['gh', 'workflow', 'run', 'email_weekly_completion.yml',
+                    '--repo', COMMISSIONER, '--ref', 'main', '-f', 'dry_run=false'],
+                   env={**os.environ, 'GH_TOKEN': os.environ['PRIVATE_REPORT_TOKEN']},
+                   capture_output=True, timeout=20, check=True)
+
+
+def weekly_mail_replacement(repo, run, job_list, history, at, *, repair_state=None):
     if (repo != COMMISSIONER or run.get('path') != WEEKLY_MAIL_PATH
-            or run.get('conclusion') != 'cancelled' or run.get('head_branch') != 'main'
+            or run.get('conclusion') not in ('cancelled', 'failure') or run.get('head_branch') != 'main'
             or failures(run, job_list) != [f'report: {WEEKLY_MAIL_STEP}']):
         return None, None
     from weekly_refresh_reliability import fetch_job_log
@@ -1399,7 +1420,13 @@ def weekly_mail_replacement(repo, run, job_list, history, at):
     ended = gameday_time(run['updated_at'])
     try:
         original = next(j for j in job_list if j.get('name') == 'report')
-        if default_delivery(original) is None:
+        messages = default_delivery(original)
+        if messages is None:
+            return None, None
+        input_failure = run['conclusion'] == 'failure'
+        if input_failure and not messages.intersection({
+                'Weekly receipt read denied before delivery.',
+                'Weekly receipt read deferred before delivery.'}):
             return None, None
         for later in history:
             if (later.get('id') == run['id'] or later.get('path') != WEEKLY_MAIL_PATH
@@ -1418,9 +1445,11 @@ def weekly_mail_replacement(repo, run, job_list, history, at):
                     for league in ('ADL', 'FAFL')
                     for process, allowed in (
                         ('preliminary', ('report submitted', 'report already sent')),
-                        ('corrections', ('report submitted', 'report already sent', 'waiting for completion receipt')))):
+                        ('corrections', ('report submitted', 'report already sent') if input_failure else ('report submitted', 'report already sent', 'waiting for completion receipt')))):
                 return later, None
-    except (OSError, RuntimeError, ValueError, KeyError, StopIteration):
+        if input_failure and repair_state is not None and timedelta(minutes=2) <= at - ended < WEEKLY_MAIL_GRACE:
+            request_weekly_recheck(repair_state, at, history)
+    except (OSError, RuntimeError, ValueError, KeyError, StopIteration, subprocess.SubprocessError):
         pass  # Missing logs are not delivery evidence.
     return None, ('pending' if at < ended + WEEKLY_MAIL_GRACE else 'retry_deadline')
 
@@ -1763,7 +1792,10 @@ def gameday_failed_repair(receipt, week, season, now):
         return False
 
 
-def request_idle_adl_watch(state, record, snapshot, now, *, final=False):
+def request_idle_watch(league, state, record, snapshot, now, *, final=False):
+    repo = {'ADL': DAILY_REPO, 'FAFL': FAFL_REPO}[league]
+    if snapshot.get('league') != league:
+        return
     claim = 'watch_final_refresh_requested' if final else 'watch_restart_requested'
     if record.get(claim) or not os.environ.get('PRIVATE_REPORT_TOKEN'):
         return
@@ -1772,18 +1804,18 @@ def request_idle_adl_watch(state, record, snapshot, now, *, final=False):
                if type(player.get('kickoff')) in (int, float)):
         return
     path = 'actions/workflows/live_bonus_watch.yml'
-    runs = api(DAILY_REPO, path + '/runs?branch=main&per_page=10')['workflow_runs']
+    runs = api(repo, path + '/runs?branch=main&per_page=10')['workflow_runs']
     if any(run.get('status') != 'completed' for run in runs):
         return
     # Claim before the write; a lost response is not permission to dispatch twice.
     record[claim] = now.isoformat()
     save(state)
     subprocess.run(['gh', 'workflow', 'run', 'live_bonus_watch.yml',
-                    '--repo', DAILY_REPO, '--ref', 'main', '-f', 'once=true' if final else 'once=false'],
+                    '--repo', repo, '--ref', 'main', '-f', 'once=true' if final else 'once=false'],
                    env={**os.environ, 'GH_TOKEN': os.environ['PRIVATE_REPORT_TOKEN']},
                    capture_output=True, timeout=20, check=True)
-    print('Requested ADL final refresh; awaiting a verified final.' if final else
-          'Requested continuous ADL Watch; awaiting a fresh publication.')
+    print(f'Requested {league} final refresh; awaiting a verified final.' if final else
+          f'Requested continuous {league} Watch; awaiting a fresh publication.')
 
 
 def check_gameday_direct(state, dry_run, receipts, coverage_errors, *, now=None):
@@ -1827,11 +1859,11 @@ def check_gameday_direct(state, dry_run, receipts, coverage_errors, *, now=None)
         record.pop('healthy_since', None)
         record.pop('last_good', None)
         final_refresh = error.startswith('NFL scoreboard confirms a final for ')
-        if league == 'ADL' and (final_refresh or error == 'The live snapshot is stale.') and not dry_run:
+        if (final_refresh or error == 'The live snapshot is stale.') and not dry_run:
             try:
-                request_idle_adl_watch(state, record, evidence, now, final=final_refresh)
+                request_idle_watch(league, state, record, evidence, now, final=final_refresh)
             except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-                print('::warning::ADL Watch restart could not be verified; retaining existing alert path.')
+                print(f'::warning::{league} Watch restart could not be verified; retaining existing alert path.')
         requested = record.get('watch_final_refresh_requested')
         if final_refresh and requested and now - gameday_time(requested) < GAMEDAY_AFTER_REPAIR:
             continue  # Do not alert before the requested snapshot can be checked.
@@ -2225,7 +2257,8 @@ def main():
                     if key in state['checked']:
                         continue
                 mail_replacement, mail_wait = weekly_mail_replacement(
-                    repo, run, job_list, history, datetime.now(timezone.utc))
+                    repo, run, job_list, history, datetime.now(timezone.utc),
+                    repair_state=None if args.dry_run else state)
                 if mail_replacement:
                     state['checked'][key] = 'verified replacement weekly mail delivery: ' + mail_replacement['html_url']
                     continue

@@ -985,6 +985,46 @@ def save_state(state, path=None):
         time.sleep(2 ** (attempt + 1))
 
 
+def completion_inputs(*, retry=True):
+    """Finish the read-only phase before any email or state mutation."""
+    for attempt in range(3):
+        try:
+            receipts = {league: {process: document(repo, f'data/refresh_receipts/{process}.json')
+                                 for process in ('preliminary', 'corrections')}
+                        for league, (repo, _, _) in LEAGUES.items()}
+            state = document(os.environ['GITHUB_REPOSITORY'], STATE_PATH) or {'sent': {}}
+            return receipts, state
+        except urllib.error.HTTPError as exc:
+            headers = exc.headers or {}
+            limited = exc.code == 429 or (exc.code == 403 and (
+                headers.get('X-RateLimit-Remaining') == '0' or headers.get('Retry-After')))
+            if limited:
+                print('Error: GitHub quota exhausted during weekly receipt verification.', flush=True)
+                delay = 60
+                if str(headers.get('Retry-After')).isdigit():
+                    delay = int(headers['Retry-After'])
+                elif str(headers.get('X-RateLimit-Reset')).isdigit():
+                    delay = int(headers['X-RateLimit-Reset']) - int(time.time()) + 2
+            elif exc.code in (408, 500, 502, 503, 504):
+                delay = 5 * (attempt + 1)
+            elif exc.code == 403:
+                print('Weekly receipt read denied before delivery.', flush=True)
+                raise
+            else:
+                raise
+            if not retry or attempt == 2 or delay > 90:
+                print('Weekly receipt read deferred before delivery.', flush=True)
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if not retry or attempt == 2:
+                print('Weekly receipt read deferred before delivery.', flush=True)
+                raise
+            delay = 5 * (attempt + 1)
+        time.sleep(max(1, delay))
+        # Do not mix inputs from before and after a quota reset.
+        document.cache_clear()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dry-run', action='store_true')
@@ -1001,10 +1041,7 @@ def main():
         parser.error('targeted delivery requires --league, --process, and --recipient-override')
     if args.force_resend and not targeted:
         parser.error('--force-resend is only available for targeted delivery')
-    receipts = {league: {process: document(repo, f'data/refresh_receipts/{process}.json')
-                        for process in ('preliminary', 'corrections')}
-                for league, (repo, _, _) in LEAGUES.items()}
-    state = document(os.environ['GITHUB_REPOSITORY'], STATE_PATH) or {'sent': {}}
+    receipts, state = completion_inputs()
     if not targeted:
         maybe_send_gotw(state, args.dry_run, args.force_gotw)
     if args.force_gotw:
