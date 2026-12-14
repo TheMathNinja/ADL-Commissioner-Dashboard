@@ -1,5 +1,10 @@
 name: League Office MFL renewal
+run-name: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'Renew hosted ADL session' || 'Verify ADL access only' }}
 on:
+  workflow_run:
+    workflows: ['Email league workflow failures']
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '23 */2 * * *'
   workflow_dispatch:
@@ -10,12 +15,17 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: adl-office-mfl-renewal
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
@@ -23,9 +33,29 @@ jobs:
       MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
       MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
       OFFICE_RENEWAL_KEY: ${{ secrets.ADL_LEAGUE_OFFICE_RENEWAL_KEY }}
-      PUBLISH_SESSION: ${{ github.event_name == 'schedule' || inputs.publish }}
+      PUBLISH_SESSION: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
     steps:
-      - name: Verify commissioner form and optionally renew the Worker session
+      # The externally dispatched reporter keeps running when GitHub cron stalls.
+      # Only a completed publishing step counts, never a dry run or skipped step.
+      - name: Check recent publication
+        if: github.event_name == 'workflow_run'
+        id: recent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d '110 minutes ago' +%FT%TZ)
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs=$(gh api "$api/workflows/league-office-mfl-renewal.yml/runs?branch=main&status=success&per_page=20"             --jq '.workflow_runs[] | select(.display_title == "Renew hosted ADL session") | .id')
+          for run in $runs; do
+            published=$(gh api "$api/runs/$run/jobs" --jq '.jobs[].steps[] | select(.name == "Verify and publish commissioner session" and .conclusion == "success") | .completed_at')
+            if [[ "$published" > "$cutoff" ]]; then
+              echo "fresh=true" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+      - name: ${{ env.PUBLISH_SESSION == 'true' && 'Verify and publish commissioner session' || 'Verify commissioner form only' }}
+        if: steps.recent.outputs.fresh != 'true'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -128,7 +158,15 @@ jobs:
               print('League Office acknowledged a renewed MFL session.')
 
           try:
-              run()
+              try:
+                  run()
+              except RuntimeError as error:
+                  if str(error) != 'MFL did not issue a complete commissioner cookie header':
+                      raise
+                  print('Incomplete commissioner cookies. Retrying once with a clean session.')
+                  jar.clear()
+                  time.sleep(10)
+                  run()
           except urllib.error.HTTPError as error:
               content_type = error.headers.get('Content-Type', '')
               detail = ''
