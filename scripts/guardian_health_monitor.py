@@ -275,7 +275,20 @@ def refresh(api, now, dry=False):
         path = HEALTH
     ledger = decode(api(REPO, 'contents/' + path + '?ref=main'))
     original = api(REPO, 'contents/' + STATE + '?ref=main')
+    import guardian_budget as budget
+    exhausted = False
+    if budget.enabled():
+        # Public checks remain historical coverage, never private write evidence.
+        from guardian_basic import HEALTH
+        basic = validate(decode(api(REPO, 'contents/' + HEALTH + '?ref=main')), now)
+        validate(ledger, now)
+        if basic['leagues'] != ledger['leagues']:
+            raise ValueError('Guardian owner league mismatch')
+        ledger = dict(ledger, checks=ledger['checks'] + basic['checks'])
+        exhausted = budget.current(lambda: decode(api(REPO, 'contents/' + budget.PATH + '?ref=main')), now) == 2000
     state = evaluate(ledger, decode(original), now)
+    if budget.enabled():
+        state['checkScope'] = ('public basic fallback' if exhausted else 'private Guardian with historical basic receipts')
     if path != LEDGER:
         from guardian_basic import WARNINGS
         warning = decode(api(REPO, 'contents/' + WARNINGS + '?ref=main'))

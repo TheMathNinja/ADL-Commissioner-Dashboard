@@ -272,3 +272,26 @@ class BudgetTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class DispatchTierTests(unittest.TestCase):
+    def test_boundaries_and_reset(self):
+        import guardian_budget as gb
+        from datetime import datetime, timezone
+        now = datetime(2026,12,14,tzinfo=timezone.utc)
+        for used, forecast, expected in [(14,377,0),(1499,1500,1500),(1500,1510,1500),
+                (1600,1700,1700),(1700,1750,1700),(1899,2100,1700),(1900,2050,1900),(2000,2050,2000)]:
+            bill = dict(status='verified', month='2026-12', checkedAt=now.isoformat(),
+                        usedLinuxEquivalentMinutes=used, includedMinutes=2000,
+                        remainingLinuxEquivalentMinutes=2000-used)
+            record = dict(billing=bill, projectedMonthEnd=forecast)
+            self.assertEqual(gb.tier(record, now), expected)
+            self.assertEqual(gb.tier(record, now.replace(day=16)), 1900)
+        self.assertEqual(gb.tier({},now),1900)
+
+    def test_safety_priority(self):
+        import guardian_budget as gb
+        for level in [0,1500,1700,1900,2000]:
+            for reason in ['required_window','initial_safety']:
+                self.assertTrue(gb.allow(reason,level))
+            self.assertEqual(gb.allow('public_inputs_changed',level),level<1500)
+            self.assertEqual(gb.allow('morning_health',level),level<1900)

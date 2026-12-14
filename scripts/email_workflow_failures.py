@@ -2008,7 +2008,7 @@ def guardian_phase(state, dry, coverage_errors, *, deliver_alerts):
     if deliver_alerts:
         try:
             report_missing_checks(coverage, state, dry, mail.deliver_once, save, mail.send_email)
-            if os.environ.get('GUARDIAN_BASIC_OWNER') == 'public-basic-v1':
+            if os.environ.get('GUARDIAN_BASIC_OWNER') == 'public-basic-v1' or coverage.get('checkScope') == 'public basic fallback':
                 from guardian_basic import report
                 from guardian_phone import send_for_pending
                 token = os.environ.get('CHI_SITE_SERVICE_TOKEN', '')

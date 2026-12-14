@@ -3,6 +3,7 @@
 Reads public MFL feeds and opaque private health metadata, not Guardian source,
 personal projections, private snapshots or formulas. A dispatch is never coverage.
 """
+import guardian_budget as budget
 import argparse
 import hashlib
 import json
@@ -188,6 +189,8 @@ def dispatch(identifier, workflow='guardian.yml', force_standard=False):
 
 def run(dry=True, now=None, verify_basic=False):
     public_basic = os.environ.get('GUARDIAN_BASIC_OWNER') == PUBLIC_BASIC
+    level = budget.current(lambda: document(budget.PATH)[0], now) if budget.enabled() else 0
+    public_basic = public_basic or level == 2000
     if verify_basic and not public_basic:
         raise ValueError('Basic verification requires the public read-only owner')
     fixed_clock = now is not None
@@ -229,6 +232,9 @@ def run(dry=True, now=None, verify_basic=False):
     wanted = decision(ledger, coverage, saved, observations, now)
     if not wanted:
         print('Guardian scheduling gate: no due work; no private runner requested.')
+        return
+    if not budget.allow(wanted['reason'], level):
+        print('Guardian scheduling gate: optional work deferred.')
         return
     claim = saved.get('claim', {})
     if claim.get('at') and timedelta(0) <= now - stamp(claim['at']) < LEASE:

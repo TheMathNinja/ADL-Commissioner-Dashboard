@@ -206,7 +206,10 @@ def review(api, now, dry=False):
     plan = json.loads(PLAN_PATH.read_text())
     conservation = os.environ.get('PRIVATE_DISCRETIONARY_ACTIONS') == 'paused'
     runner = os.environ.get('GUARDIAN_RUNNER') or 'ubuntu-24.04'
+    import guardian_budget as budget
     retry_hours = 24 if prior.get('billing', {}).get('status') == 'verified' else 0.5
+    if budget.enabled():
+        retry_hours = min(retry_hours, 1 if budget.tier(prior, now) else 6)
     if (prior.get('schemaVersion') == 2 and prior.get('month') == now.strftime('%Y-%m')
             and prior.get('checkedAt') and now - stamp(prior['checkedAt']) < timedelta(hours=retry_hours)
             and prior.get('planProjection', {}).get('version') == plan['version']
@@ -252,6 +255,7 @@ def review(api, now, dry=False):
              'projectedMonthEnd': round(used + projection['minutesThroughReset'], 2) if verified else None,
              'forecastVerified': verified and not projection['unmeasuredScheduledWorkflows']
                                  and not billing.get('nonstandardComputeUSD')}
+    value['dispatchTier'] = budget.tier(value, now)
     print('Actions budget: billing ' + billing['status'] + '; runtime evidence ' + runtime_status +
           '; financial details retained privately')
     if not verified:
