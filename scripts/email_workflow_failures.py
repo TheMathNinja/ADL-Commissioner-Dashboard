@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from maintenance_failure_links import covered_components, WATCHDOG_STEP
 from guardian_incidents import validate_coverage, owned_check_failure, owned_startup_failure, owned_basic_failure, report_missing_checks
 from guardian_incidents import assessor_startup_disposition
-from failure_repair_policy import RULES as FAILURE_RULES, consider_replay, diagnose, fingerprint
+from failure_repair_policy import RULES as FAILURE_RULES, consider_replay, consider_fafl_correction, diagnose, fingerprint
 import fafl_rebuild_repair as fafl_repair
 import bonus_publication_watch as bonus_watch
 
@@ -570,7 +570,7 @@ def failure_evidence(repo,run,job_list):
             log=subprocess.run(cmd,capture_output=True,text=True,timeout=25,encoding='utf8',errors='replace',check=True,env=env).stdout
             for line in log.splitlines():
                 line=re.split(r'\d{4}-\d\d-\d\dT[\d:.]+Z\s+',line,maxsplit=1)[-1].strip()
-                if not re.match(r'^(?:##\[error\]|HTTP 403: API rate limit exceeded for installation\b|(?:[\w.]*Error|collect_live_bonus\.MFLReadExhausted|fatal|error):)',line,re.I):continue
+                if not re.match(r'^(?:Weekly workflow fast-publication order is invalid:|FAIL: test_published_weeks_and_lineup_results\b|##\[error\]|HTTP 403: API rate limit exceeded for installation\b|(?:[\w.]*Error|collect_live_bonus\.MFLReadExhausted|fatal|error):)',line,re.I):continue
                 if 'process completed with exit code' in line.lower():continue
                 line=re.sub(r'actions/runs/\d+|\b[0-9a-f]{32,64}\b','<revision>',line)
                 errors.append(line)
@@ -592,6 +592,22 @@ def request_read_only_replay(repo, run_id):
     if not reply.returncode:
         return 'requested'
     return 'rejected' if re.search(r'\(HTTP (?:401|403|404|422)\)', reply.stderr) else 'uncertain'
+
+
+def request_fafl_correction_poll(repo, week):
+    token = os.environ.get('PRIVATE_REPORT_TOKEN')
+    if not token:
+        return 'rejected'
+    try:
+        result = subprocess.run(
+            ['gh', 'workflow', 'run', 'poll_score_corrections.yml', '--repo', repo, '--ref', 'main',
+             '-f', f'week={week}', '-f', 'dry_run=false'],
+            env={**os.environ, 'GH_TOKEN': token}, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return 'uncertain'
+    if not result.returncode:
+        return 'requested'
+    return 'rejected' if re.search(r'\(HTTP (?:401|403|404|422)\)', result.stderr) else 'uncertain'
 
 
 def request_fafl_rebuild():
@@ -2345,6 +2361,16 @@ def main():
                     state['checked'][key] = f'verified later production correction poll {replacement}'
                     continue
                 codes, diagnoses = rebuild or failure_evidence(repo, run, job_list)
+                try:
+                    correction = consider_fafl_correction(
+                        state, repo, run, failed, diagnoses, datetime.now(timezone.utc),
+                        dry_run=args.dry_run, read=api, document=mail.document,
+                        poll=request_fafl_correction_poll, save=save)
+                except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+                    coverage_errors.append('FAFL correction repair: ' + type(error).__name__)
+                    correction = None
+                if correction == 'pending':
+                    continue
                 if (repo == COMMISSIONER and run.get('path') == '.github/workflows/fafl-inactivity-watch.yml'
                         and run.get('head_branch') == 'main' and run.get('display_title') == 'FAFL Inactivity Watch'
                         and diagnoses.get('check') == 'github-installation-rate-limit'
