@@ -86,15 +86,18 @@ def parse_lineups(html,season,week):
 
 def read_complete_lineups(client,url,season,week,expected,sleep=time.sleep):
     expected=set(expected)
-    for attempt in range(3):
+    # Allow extra time for an empty MFL page, before evaluation or delivery.
+    delays=(2,4,15,30)
+    for attempt in range(len(delays)+1):
         # Retry incomplete successful HTTP responses, not just transport errors.
         target=url if not attempt else url+'&_inactivity_retry='+str(time.time_ns())
         parsed=parse_lineups(client.read(target),season,week)
         if set(parsed)==expected:return parsed
         missing=sorted(expected-set(parsed));unexpected=sorted(set(parsed)-expected)
-        print(f'Week {week} lineup coverage attempt {attempt+1}/3: {len(parsed)}/{len(expected)} teams; missing={missing}; unexpected={unexpected}')
-        if attempt<2:sleep(2*(attempt+1))
-    raise ValueError(f'Incomplete Week {week} lineup report after 3 attempts; no inactivity conclusions were issued')
+        print(f'Week {week} lineup coverage attempt {attempt+1}: {len(parsed)}/{len(expected)} teams; missing={missing}; unexpected={unexpected}')
+        if attempt==len(delays) or (attempt>=2 and parsed):break
+        sleep(delays[attempt])
+    raise ValueError(f'Incomplete Week {week} lineup report after {attempt+1} attempts; no inactivity conclusions were issued')
 
 def week_windows(schedule):
     result={}

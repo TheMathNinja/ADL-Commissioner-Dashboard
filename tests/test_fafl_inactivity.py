@@ -238,6 +238,19 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(result['0001']['status'],'missing')
         self.assertEqual(client.read.call_count,2);sleep.assert_called_once_with(2)
         self.assertIn('_inactivity_retry=',client.read.call_args.args[0])
+    def test_empty_week_recovers_after_short_retries_exhausted(self):
+        client=Mock();sleep=Mock()
+        client.read.side_effect=['<html></html>']*4+[self.html('No lineup submitted')]
+        report=m.read_complete_lineups(client,'https://example.com/?W=8',2026,8,{'0001'},sleep)
+        self.assertEqual(set(report),{'0001'})
+        self.assertEqual([c.args[0] for c in sleep.call_args_list],[2,4,15,30])
+
+    def test_empty_week_still_fails_closed(self):
+        client=Mock();client.read.return_value='<html></html>'
+        with self.assertRaisesRegex(ValueError,'after 5 attempts'):
+            m.read_complete_lineups(client,'https://example.com/?W=8',2026,8,{'0001'},Mock())
+        self.assertEqual(client.read.call_count,5)
+
     def test_persistently_incomplete_report_fails_closed_with_bounded_retries(self):
         client=Mock();client.read.return_value=self.html('No lineup submitted');sleep=Mock()
         with self.assertRaisesRegex(ValueError,'after 3 attempts'):
