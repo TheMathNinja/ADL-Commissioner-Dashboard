@@ -148,7 +148,7 @@ def consider_fafl_correction(state, repo, run, failed, diagnoses, now, *, dry_ru
     ledger = state.setdefault('fafl_correction_repairs', {})
     record = ledger.get(key)
     if not record:
-        record = ledger[key] = dict(run=run['id'], opened_at=now.isoformat(), status='open')
+        record = ledger[key] = dict(run=run['id'], opened_at=now.isoformat(), status='open', failed=list(failed), cause=cause)
         save(state)
     if record['status'] == 'verified':
         return None
@@ -156,7 +156,7 @@ def consider_fafl_correction(state, repo, run, failed, diagnoses, now, *, dry_ru
     if (official.get('season') == season and str(official.get('league_id')) == '22686'
             and official.get('week') == week and official.get('process') == 'corrections'
             and official.get('status') == 'success' and official.get('bonus_mfl_verified') is True
-            and official.get('payouts_verified') is True and official.get('run_id')):
+            and official.get('payouts_verified') is True and official.get('run_id') and official.get('player_score_digest') == digest):
         record.update(status='verified', receipt_run=official['run_id'])
         save(state)
         return None
