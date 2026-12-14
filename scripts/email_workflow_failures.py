@@ -1687,12 +1687,41 @@ GAMEDAY_AFTER_REPAIR = timedelta(minutes=5)
 GAMEDAY_MAX_SAMPLE_GAP = timedelta(minutes=30)
 
 def read_gameday_snapshot(league, now):
-    url = (f'https://raw.githubusercontent.com/TheMathNinja/{league}-GM-Dashboard/'
-           f'live-bonus-watch/live.json?health={int(now.timestamp()) // 60}')
-    req = urllib.request.Request(url, headers={'User-Agent':'League-incident-reporter',
-                                               'Cache-Control':'no-cache'})
-    with urllib.request.urlopen(req, timeout=8) as response:
-        return json.load(response)
+    repo = {'ADL': DAILY_REPO, 'FAFL': FAFL_REPO}[league]
+
+    def read(path):
+        req = urllib.request.Request(f'https://raw.githubusercontent.com/{repo}/{path}',
+                                     headers={'User-Agent': 'League-incident-reporter',
+                                              'Cache-Control': 'no-cache'})
+        with urllib.request.urlopen(req, timeout=8) as response:
+            value = json.load(response)
+        if not isinstance(value, dict) or value.get('league') != league:
+            raise ValueError('Unexpected Gameday league')
+        return value
+
+    # A branch URL can still serve a previous minute's manual scores-only
+    # refresh. Recheck the exact published revision before starting a repair.
+    try:
+        cached = read(f'live-bonus-watch/live.json?health={int(now.timestamp()) // 60}')
+        stamp = gameday_time(cached['fetchedAt'])
+        if (timedelta(0) <= now - stamp < timedelta(minutes=2)
+                and not cached.get('forecastsPending') and not cached.get('liveProbabilityUnavailable')):
+            return cached
+    except (OSError, http.client.IncompleteRead, ValueError, TypeError, AttributeError, KeyError):
+        cached = None
+    try:
+        sha = api(repo, 'git/ref/heads/live-bonus-watch')['object']['sha']
+        if not re.fullmatch('[0-9a-f]{40}', sha):
+            raise ValueError('Invalid Watch revision')
+        current = read(f'{sha}/live.json')
+        fetched = gameday_time(current['fetchedAt'])
+        if fetched <= now and (cached is None or fetched >= stamp):
+            return current
+    except (OSError, http.client.IncompleteRead, RuntimeError, ValueError, TypeError, AttributeError, KeyError):
+        pass
+    if cached is None or stamp > now:
+        raise ValueError('No verifiable Gameday snapshot')
+    return cached
 
 
 def live_watch_read_recovery(repo, run, failed, diagnoses, now):

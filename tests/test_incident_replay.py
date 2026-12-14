@@ -407,3 +407,27 @@ class IncidentReplay(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WatchRevision(unittest.TestCase):
+    def test_rechecks_stale_branch_without_trusting_a_foreign_or_older_snapshot(self):
+        import io
+        import json
+        now = m.gameday_time('2026-12-14T01:39:30Z')
+        old = dict(league='ADL', fetchedAt='2026-12-14T01:34:00Z')
+        fresh = dict(old, fetchedAt='2026-12-14T01:39:00Z')
+        for current, expected in [(fresh, fresh), (dict(fresh, league='FAFL'), old),
+                                  (dict(old, fetchedAt='2026-12-14T01:33:00Z'), old)]:
+            with patch.object(m, 'api', return_value={'object': {'sha': 'a' * 40}}), \
+                    patch.object(m.urllib.request, 'urlopen', side_effect=[
+                        io.BytesIO(json.dumps(item).encode()) for item in (old, current)]) as read:
+                self.assertEqual(m.read_gameday_snapshot('ADL', now), expected)
+                self.assertIn('/' + 'a' * 40 + '/live.json', read.call_args.args[0].full_url)
+
+    def test_fresh_snapshot_uses_no_github_api_quota(self):
+        import io
+        now = m.gameday_time('2026-12-14T01:39:30Z')
+        with patch.object(m, 'api') as api, patch.object(m.urllib.request, 'urlopen',
+                return_value=io.BytesIO(b'{"league":"FAFL","fetchedAt":"2026-12-14T01:39:00Z"}')):
+            self.assertEqual(m.read_gameday_snapshot('FAFL', now)['league'], 'FAFL')
+            api.assert_not_called()
