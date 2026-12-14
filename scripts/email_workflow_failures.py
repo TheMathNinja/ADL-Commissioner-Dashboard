@@ -1433,7 +1433,7 @@ def request_weekly_recheck(state, at, history):
                    capture_output=True, timeout=20, check=True)
 
 
-def weekly_mail_replacement(repo, run, job_list, history, at, *, repair_state=None):
+def weekly_mail_replacement(repo, run, job_list, history, at, *, repair_state=None, evidence_only=False):
     if (repo != COMMISSIONER or run.get('path') != WEEKLY_MAIL_PATH
             or run.get('conclusion') not in ('cancelled', 'failure') or run.get('head_branch') != 'main'
             or failures(run, job_list) != [f'report: {WEEKLY_MAIL_STEP}']):
@@ -1462,7 +1462,7 @@ def weekly_mail_replacement(repo, run, job_list, history, at, *, repair_state=No
         if messages is None:
             return None, None
         input_failure = run['conclusion'] == 'failure'
-        if input_failure and not messages.intersection({
+        if input_failure and not evidence_only and not messages.intersection({
                 'Weekly receipt read denied before delivery.',
                 'Weekly receipt read deferred before delivery.'}):
             return None, None
@@ -1569,6 +1569,11 @@ def verified_recovery(repo, run, job_list, history):
     """Suppress historical alerts only when the same production work passed."""
     if run.get('conclusion') not in BAD:
         return None
+    if repo == COMMISSIONER and run.get('path') == WEEKLY_MAIL_PATH:
+        # The same workflow runs previews and forced, targeted deliveries.
+        # A successful job alone cannot close a production delivery incident.
+        return weekly_mail_replacement(repo, run, job_list, history, datetime.now(timezone.utc),
+                                       evidence_only=True)[0]
     already_deployed = completed_pages_before_cancel(repo, run, job_list)
     if already_deployed:
         return already_deployed

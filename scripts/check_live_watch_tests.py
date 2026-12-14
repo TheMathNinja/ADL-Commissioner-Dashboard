@@ -1,5 +1,6 @@
 """Run the watcher's declared tests without collecting or publishing live data."""
 import argparse
+import ast
 from pathlib import Path
 import shlex
 import subprocess
@@ -39,8 +40,17 @@ if __name__ == '__main__':
     parser.add_argument('repositories', nargs='+', type=Path)
     args = parser.parse_args()
     contract = read_contract()
+    reference = None
     for repo in args.repositories:
         synchronize(repo, contract)
+        # Both workers must handle the same forecast gaps and publication races.
+        tree = ast.parse((repo / 'scripts/collect_live_bonus.py').read_text())
+        shared = {node.name: ast.dump(node) for node in tree.body
+                  if isinstance(node, ast.FunctionDef) and node.name in
+                  {'usable_forecast', 'snapshot_advances', 'publish'}}
+        if len(shared) != 3 or (reference is not None and shared != reference):
+            raise SystemExit('Live publication contract differs between GM dashboards')
+        reference = shared
     for repo in args.repositories:
         for command in test_commands(repo):
             print(f'{repo.name}: {shlex.join(command)}', flush=True)

@@ -636,3 +636,26 @@ class ReceiptRecovery(unittest.TestCase):
             verify.assert_called_once()
             save.assert_called_once()
             self.assertIn('dry_run=false', call.call_args.args[0])
+
+    def test_preview_cannot_close_a_delivered_weekly_failure(self):
+        import email_workflow_failures as f
+        start = '2026-12-14T00:57:20Z'
+        run = dict(id=1, path=f.WEEKLY_MAIL_PATH, conclusion='failure', head_branch='main',
+                   updated_at=start, created_at=start)
+        later = dict(run, id=2, conclusion='success', created_at='2026-12-14T01:23:43Z',
+                     updated_at='2026-12-14T01:23:59Z', status='completed')
+        def job(record):
+            return dict(name='report', id=record['id'], conclusion=record['conclusion'], steps=[
+                dict(name=f.WEEKLY_MAIL_STEP, started_at=record['created_at'], conclusion=record['conclusion'])])
+        def log(repo, job_id):
+            dry = job_id == 2 and preview
+            flags = ['DRY_RUN: ' + str(dry).lower(), 'TARGET_LEAGUE:', 'TARGET_PROCESS:',
+                     'RECIPIENT_OVERRIDE:', 'FORCE_RESEND: false', 'FORCE_GOTW: false']
+            rows = [f'{league} {process}: report already sent' for league in ('ADL', 'FAFL')
+                    for process in ('preliminary', 'corrections')]
+            return '\n'.join(later['updated_at'] + ' ' + line for line in flags + rows)
+        with patch.object(reliability, 'fetch_job_log', side_effect=log), \
+                patch.object(f, 'jobs', return_value=[job(later)]):
+            for preview in (True, False):
+                result = f.verified_recovery(f.COMMISSIONER, run, [job(run)], [later])
+                self.assertEqual(result, None if preview else later)
