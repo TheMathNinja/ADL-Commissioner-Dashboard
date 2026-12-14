@@ -184,3 +184,30 @@ class AccountCoverage(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HistoryCoverage(unittest.TestCase):
+    def test_splits_capped_search_newest_first_without_boundary_gap(self):
+        results = [{'total_count': 2500, 'workflow_runs': []},
+                   {'total_count': 1, 'workflow_runs': [{'id': 2}]},
+                   {'total_count': 1, 'workflow_runs': [{'id': 1}]}]
+        with patch.object(m, 'api', side_effect=results) as read:
+            self.assertEqual([r['id'] for r in m.runs(m.COMMISSIONER)], [2, 1])
+        bounds = [call.args[1].split('created=')[1].split('..') for call in read.call_args_list]
+        self.assertEqual(bounds[0], [bounds[2][0], bounds[1][1]])
+        self.assertEqual(m.gameday_time(bounds[1][0]) - m.gameday_time(bounds[2][1]), m.timedelta(seconds=1))
+
+    def test_short_page_does_not_stamp_coverage(self):
+        with patch.object(m, 'api', return_value={'total_count': 2, 'workflow_runs': [{'id': 1}]}):
+            with self.assertRaises(RuntimeError):
+                list(m.runs(m.COMMISSIONER))
+
+    def test_verified_success_expires_on_retry_status_change_or_window_exit(self):
+        run = dict(id=7, run_attempt=1, updated_at='stamp', status='completed', conclusion='success')
+        for changes in [dict(run_attempt=2), dict(updated_at='later'), dict(conclusion='failure'),
+                        dict(status='in_progress'), None]:
+            state = {}
+            m.recent_successes(state, 'repo', [])['7:1'] = 'stamp'
+            self.assertEqual(m.recent_successes(state, 'repo', [run]), {'7:1': 'stamp'})
+            self.assertEqual(m.recent_successes(state, 'other', [run]), {})
+            self.assertEqual(m.recent_successes(state, 'repo', [] if changes is None else [dict(run, **changes)]), {})

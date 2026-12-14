@@ -296,17 +296,55 @@ def independently_monitored(repo, run):
 
 
 def runs(repo):
-    start = (datetime.now(timezone.utc) - timedelta(days=LOOKBACK_DAYS)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    page = 1
-    while True:
-        account = os.environ.get('ACCOUNT_FAILURE_COVERAGE') == 'true'
-        branch = '' if account else '&branch=main'
-        size = 100 if account else 20
-        batch = api(repo, f'actions/runs?per_page={size}&page={page}{branch}&created=%3E%3D{start}')['workflow_runs']
-        yield from batch
-        if len(batch) < size:
-            return
-        page += 1
+    # Filtered Actions searches stop at 1,000 even when total_count is larger.
+    # Freeze the upper bound so new runs cannot displace entries between pages.
+    end = datetime.now(timezone.utc).replace(microsecond=0)
+    account = os.environ.get('ACCOUNT_FAILURE_COVERAGE') == 'true'
+    branch = '' if account else '&branch=main'
+    size = 100 if account else 20
+
+    def window(start, stop):
+        interval = f'{start:%Y-%m-%dT%H:%M:%SZ}..{stop:%Y-%m-%dT%H:%M:%SZ}'
+        seen = set()
+        for page in range(1, 1000 // size + 1):
+            result = api(repo, f'actions/runs?per_page={size}&page={page}{branch}&created={interval}')
+            total = result.get('total_count')
+            if total is not None and total > 1000:
+                if page != 1 or start >= stop:
+                    raise RuntimeError('Cannot verify complete run history')
+                midpoint = start + timedelta(seconds=int((stop - start).total_seconds()) // 2)
+                yield from window(midpoint + timedelta(seconds=1), stop)
+                yield from window(start, midpoint)
+                return
+            batch = result['workflow_runs']
+            for run in batch:
+                if total is not None:
+                    if run['id'] in seen:
+                        raise RuntimeError('Duplicate Actions page entry')
+                    seen.add(run['id'])
+                yield run
+            if len(batch) < size or total is not None and len(seen) == total:
+                if total is not None and len(seen) != total:
+                    raise RuntimeError('Incomplete Actions page')
+                return
+        raise RuntimeError('Unverified Actions search limit')
+
+    yield from window(end - timedelta(days=LOOKBACK_DAYS), end)
+
+
+def recent_successes(state, repo, history):
+    # Compaction removes routine successes from checked. Keep only exact,
+    # still-visible attempts whose job lists have already been inspected.
+    previous = state.get('verified_successes', {}).get(repo, {})
+    current = {}
+    for run in history:
+        if run.get('status') != 'completed' or run.get('conclusion') != 'success':
+            continue
+        identity = f"{run['id']}:{run.get('run_attempt', 1)}"
+        if run.get('updated_at') and previous.get(identity) == run['updated_at']:
+            current[identity] = run['updated_at']
+    state.setdefault('verified_successes', {})[repo] = current
+    return current
 
 
 def jobs(repo, run):
@@ -2127,6 +2165,7 @@ def main():
                 if not production(run):
                     run['_account_report'] = True
         histories[repo]=history
+        successes = recent_successes(state, repo, history)
         for latest in reversed(history):
             if independently_monitored(repo, latest):
                 continue
@@ -2143,6 +2182,8 @@ def main():
             for attempt in range(1, latest.get('run_attempt', 1) + 1):
                 key = f'{repo}:{latest["id"]}:{attempt}'
                 if key in state['checked']:
+                    continue
+                if f"{latest['id']}:{attempt}" in successes and key not in state['sent']:
                     continue
                 if key in state['sent']:
                     entry = state['sent'][key]
@@ -2369,6 +2410,8 @@ def main():
                     # commits must not create a perpetual state-commit/build loop.
                     if 'email_workflow_failures.yml' not in run.get('path', '') and run.get('name') != 'pages-build-deployment':
                         state['checked'][key] = run.get('conclusion')
+                        if run.get('conclusion') == 'success' and run.get('updated_at') and job_list:
+                            successes[f"{run['id']}:{attempt}"] = run['updated_at']
                     continue
                 incident = incident_key(repo, run)
                 replacement = correction_poll_replacement(repo, run, history, datetime.now(timezone.utc))
