@@ -16,6 +16,11 @@ probation_all_play <- function(scores, season, through_week) {
   data.frame(franchise_id = ids, win_pct = wins / (31L * through_week))
 }
 
+pending_probation_recipients <- function(below, base) {
+  if (!length(below)) return(character())
+  below[!file.exists(file.path(base, paste0(below, ".txt")))]
+}
+
 send_weekly_probation_warnings <- function(season, week) {
   if (is.na(week) || week < 4L || week > 17L) return(invisible(NULL))
   through_week <- week - 1L
@@ -28,7 +33,7 @@ send_weekly_probation_warnings <- function(season, week) {
   below <- standings$franchise_id[standings$win_pct < 0.20]
   base <- file.path("data", "commissioner_alert_reports", "probation_delivery",
     as.character(season), sprintf("week-%02d", week))
-  pending <- below[!file.exists(file.path(base, paste0(below, ".txt")))]
+  pending <- pending_probation_recipients(below, base)
   if (!length(pending)) {
     message("Probation warnings: no eligible franchises without a delivery receipt for Week ", week, ".")
     return(invisible(NULL))

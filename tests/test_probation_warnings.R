@@ -11,3 +11,13 @@ incomplete <- tryCatch(probation_all_play(scores[-1L, ], 2026L, 3L), error = ide
 stopifnot(inherits(incomplete, "error"))
 send_weekly_probation_warnings(2026L, 3L)
 send_weekly_probation_warnings(2026L, 18L)
+
+# An empty eligibility list must not manufacture an NA recipient.
+local({
+  base <- tempfile()
+  dir.create(base)
+  stopifnot(identical(pending_probation_recipients(character(), base), character()))
+  file.create(file.path(base, "0001.txt"))
+  stopifnot(identical(pending_probation_recipients(c("0001", "0002"), base), "0002"))
+  stopifnot(identical(pending_probation_recipients("0001", base), character()))
+})
