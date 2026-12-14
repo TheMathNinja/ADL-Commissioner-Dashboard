@@ -1116,6 +1116,30 @@ def cancelled_pages_run(run):
     return native_pages_run(run) and run.get('conclusion') == 'cancelled'
 
 
+def already_published_pages_state(repo, run, history):
+    """Prove a cancelled reporter-state build had no site content to publish."""
+    sha = run.get('head_sha', '')
+    if repo != COMMISSIONER or not cancelled_pages_run(run) or not re.fullmatch('[a-f0-9]{40}', sha):
+        return None
+    previous = max((item for item in history
+                    if native_pages_run(item) and item.get('status') == 'completed'
+                    and item.get('conclusion') == 'success'
+                    and item.get('updated_at', '') < run.get('created_at', '')
+                    and re.fullmatch('[a-f0-9]{40}', item.get('head_sha', ''))),
+                   key=lambda item: item['updated_at'], default=None)
+    if not previous:
+        return None
+    try:
+        comparison = api(repo, 'compare/' + previous['head_sha'] + '...' + sha)
+        if (comparison.get('status') == 'ahead' and comparison.get('behind_by') == 0
+                and [item.get('filename') for item in comparison.get('files', [])] == [STATE_PATH]
+                and any(pages_deploy_succeeded(job) for job in jobs(repo, previous))):
+            return previous.get('html_url')
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError):
+        pass  # Keep the normal alert path when publication evidence is missing.
+    return None
+
+
 def pages_deploy_failure(run, steps):
     return (native_pages_run(run) and run.get('conclusion') == 'failure'
             and steps == ['deploy: Deploy to GitHub Pages'])
@@ -2336,6 +2360,10 @@ def main():
                     # commits must not create a perpetual state-commit/build loop.
                     if 'email_workflow_failures.yml' not in run.get('path', '') and run.get('name') != 'pages-build-deployment':
                         state['checked'][key] = run.get('conclusion')
+                    continue
+                published = already_published_pages_state(repo, run, history)
+                if published:
+                    state['checked'][key] = 'reporting state only; Pages content already deployed: ' + published
                     continue
                 incident = incident_key(repo, run)
                 replacement = correction_poll_replacement(repo, run, history, datetime.now(timezone.utc))
