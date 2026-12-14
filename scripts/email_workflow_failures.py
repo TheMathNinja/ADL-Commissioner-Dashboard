@@ -1963,6 +1963,18 @@ def main():
     original = copy.deepcopy(state)
     histories={}
     coverage_errors=[]
+    if args.deadlines and not args.dry_run:
+        for item in list(state.get('fafl_correction_repairs', {}).values()):
+            if item.get('status') == 'verified' or not item.get('failed'):
+                continue
+            try:
+                incident = api(FAFL_REPO, f"actions/runs/{item['run']}")
+                consider_fafl_correction(
+                    state, FAFL_REPO, incident, item['failed'], {'refresh': item['cause']},
+                    datetime.now(timezone.utc), dry_run=False, read=api, document=mail.document,
+                    poll=request_fafl_correction_poll, save=save)
+            except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+                coverage_errors.append('Open FAFL correction repair: ' + type(error).__name__)
     if args.guardian_only:
         guardian_phase(state, args.dry_run, coverage_errors, deliver_alerts=True)
         if coverage_errors:
