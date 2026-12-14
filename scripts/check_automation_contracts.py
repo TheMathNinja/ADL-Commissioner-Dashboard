@@ -276,6 +276,11 @@ def main() -> int:
         errors.append('Every league repository must install the shared MFL NFL team contract')
 
     if set(roots) == required:
+        # ADL 2026 parity must use the same roster constraints as the GM weekly source.
+        optimizers = [roots[repo] / "scripts/adl_optimal.py" for repo in
+                      ("ADL-Commissioner-Dashboard", "ADL-GM-Dashboard")]
+        if not all(p.is_file() for p in optimizers) or len({p.read_bytes() for p in optimizers}) != 1:
+            errors.append("ADL 2026 Potential Points optimizer must match in Commissioner and GM")
         cap_money = [roots[repo] / "R" / "cap_money.R" for repo in
                      ("ADL-Commissioner-Dashboard", "ADL-GM-Dashboard")]
         if not all(path.is_file() for path in cap_money) or len({

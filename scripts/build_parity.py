@@ -123,6 +123,10 @@ def regular_season(h2h,summary,last_week):
     for week in range(1,last_week+1):
         payload=json.loads((ADL/f'{year}_results_w{week:02}.json').read_text())['weeklyResults']
         entries=[r for m in records(payload.get('matchup')) for r in records(m.get('franchise'))]+records(payload.get('franchise'))
+        if year == 2026:
+            from adl_optimal import apply_week
+            players = json.loads((ADL / "2026_players.json").read_text())["players"]["player"]
+            apply_week(entries, {p["id"]: p for p in players})
         values={r['id']:(float(r['score']),float(r['opt_pts'])) for r in entries if r['id'] in {t['team_id'] for t in h2h}}
         assert len(values)==32
         weekly[week]={k:(sum((s>other)+.5*(s==other) for j,(other,_) in values.items() if j!=k),s,p) for k,(s,p) in values.items()}

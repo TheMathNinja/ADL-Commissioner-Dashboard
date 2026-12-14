@@ -21,6 +21,7 @@ for year in range(2021,2027):
     league=json.loads(fetch(f'https://api.myfantasyleague.com/{year}/export?TYPE=league&L=60206&JSON=1',ADL/f'{year}_league.json',year==2026))['league']
     last=12
     if year==2026:
+        fetch(f"https://api.myfantasyleague.com/{year}/export?TYPE=players&L=60206&JSON=1",ADL/f"{year}_players.json",True)
         games=[r for r in rows if r['season']==str(year) and r['game_type']=='REG']
         completed=[w for w in range(1,19) if any(int(r['week'])==w for r in games) and all(r['home_score'] and r['away_score'] for r in games if int(r['week'])==w)]
         last=min(12,max(completed))
