@@ -2227,6 +2227,10 @@ def main():
     passes = [(repo, False) for repo in ordered]
     if COMMISSIONER in ordered:
         passes.append((COMMISSIONER, True))
+    # A long scan can cross the notification deadline between the private
+    # audit and its parent. Evaluate both against the same clock so the
+    # child can own delivery before the parent is considered.
+    audit_scan_time = datetime.now(timezone.utc)
     for repo, watchdog_only in passes:
         try:
             if watchdog_only and repo not in histories:
@@ -2318,7 +2322,9 @@ def main():
                     continue  # A bounded missing-entry repair owns notification at its deadline.
                 if args.deadlines and preliminary_deadline_owns_run(repo, run):
                     continue  # The league/week receipt watchdog owns this production outcome.
-                if notification_pending(repo,run,datetime.now(timezone.utc)):
+                linked_audit = (repo, PurePosixPath(run.get('path', '')).name) in {
+                    (GUARDIAN, 'league-audit.yml'), (COMMISSIONER, 'automation-preflight.yml')}
+                if notification_pending(repo, run, audit_scan_time if linked_audit else datetime.now(timezone.utc)):
                     continue  # Leave unacknowledged for the next periodic scan.
                 if str(run['id']) == os.environ.get('GITHUB_RUN_ID') and repo == os.environ['GITHUB_REPOSITORY']:
                     continue

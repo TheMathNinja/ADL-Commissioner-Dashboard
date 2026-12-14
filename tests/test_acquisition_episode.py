@@ -27,3 +27,32 @@ class AcquisitionEpisode(unittest.TestCase):
         passed = dict(run,event='workflow_dispatch',created_at='2026-12-14T04:05:30Z',conclusion='success',updated_at='2026-12-14T04:06:00Z')
         with patch.object(m,'jobs',return_value=[dict(name=job,conclusion='success',steps=[dict(name=step,conclusion='success')])]):
             self.assertEqual(remaining(history=[passed]),failed)
+
+    def test_parent_cannot_age_into_delivery_after_private_pass(self):
+        import os
+        from datetime import datetime, timezone
+        class Clock(datetime):
+            minute = 34
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026,12,14,19,cls.minute,45,tzinfo=timezone.utc)
+        def runs(repo):
+            if repo == m.COMMISSIONER:
+                Clock.minute = 36
+            private = repo == m.GUARDIAN
+            return [dict(id=49371162377 if private else 49371108610, run_attempt=1,
+                         path='.github/workflows/'+('league-audit.yml' if private else 'automation-preflight.yml'),
+                         display_title='Private league audit - guardian - source 49371108610-1-guardian' if private else 'Example',
+                         status='completed', conclusion='failure', event='workflow_dispatch' if private else 'push',
+                         head_branch='main', created_at='2026-12-14T19:19:28Z',
+                         updated_at='2026-12-14T19:21:23Z' if private else '2026-12-14T19:21:29Z')]
+        state={'checked':{},'sent':{}}
+        with patch.dict(os.environ, {'WEEKLY_REPORT_EMAIL_TO':m.OWNER,'GITHUB_REPOSITORY':m.COMMISSIONER,
+                'PRIVATE_FAILURE_REPORTING_SINCE':'2026-01-01'},clear=True), patch.object(sys,'argv',['report']), \
+             patch.object(m,'REPOS',[m.COMMISSIONER]), patch.object(m,'datetime',Clock), \
+             patch.object(m,'runs',side_effect=runs), patch.object(m,'jobs',side_effect=AssertionError('premature parent')), \
+             patch.object(m,'notification_pending',wraps=m.notification_pending) as pending, \
+             patch.object(m.mail,'document',return_value=state), patch.object(m,'save'), patch.object(m.mail,'send_email') as send:
+            m.main()
+            self.assertEqual(pending.call_count,2)
+            send.assert_not_called()
