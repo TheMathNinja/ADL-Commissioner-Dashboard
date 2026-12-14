@@ -803,6 +803,7 @@ AFC,BUF,Buffalo Bills,15779,"Doubs, Romeo NEP WR","Doubs, Romeo",NEP,WR,Active,,
 AFC,BUF,Buffalo Bills,17622,"Muhammad, Malik CHI CB","Muhammad, Malik",CHI,CB,Active,R,1.2,1,266.62,2026 UFA,,muhammad
 AFC,BUF,Buffalo Bills,14168,"White, Devin DET LB","White, Devin",DET,LB,Active,,1.1,1,266.62,2026 UFA,,white
 AFC,BUF,Buffalo Bills,12697,"Robinson, A'Shawn TBB DT","Robinson, A'Shawn",TBB,DT,Active,,4.56,2,266.62,2026 UFA,,robinson
+AFC,BUF,Buffalo Bills,14518,"Thompson, Jalen DAL S","Thompson, Jalen",DAL,S,Active,,2.18,1,266.62,2026 oEXT,,thompson
 AFC,BUF,Buffalo Bills,16256,"Bresee, Bryan NOS DT","Bresee, Bryan",NOS,DT,INJURED_RESERVE,IR,3.7,1,266.62,2023 2.04^,,bresee
 AFC,BUF,Buffalo Bills,15831,"Chenal, Leo WAS LB","Chenal, Leo",WAS,LB,INJURED_RESERVE,,2.1,3,266.62,2026 oEXT,,chenal
 AFC,BUF,Buffalo Bills,17108,"Arroyo, Elijah SEA TE","Arroyo, Elijah",SEA,TE,INJURED_RESERVE,IR,1.35,3,266.62,2025 3.09,,arroyo
@@ -812,7 +813,6 @@ AFC,BUF,Buffalo Bills,16165,"Spears, Tyjae TEN RB","Spears, Tyjae",TEN,RB,INJURE
 AFC,BUF,Buffalo Bills,17129,"Morrison, Benjamin TBB CB","Morrison, Benjamin",TBB,CB,INJURED_RESERVE,,0.99,2,266.62,2025 UDFA,,morrison
 AFC,BUF,Buffalo Bills,15914,"Rodriguez, Malcolm DET LB","Rodriguez, Malcolm",DET,LB,INJURED_RESERVE,,1.1,1,266.62,2026 UFA,,rodriguez
 AFC,BUF,Buffalo Bills,16671,"Arnold, Terrion SEA CB","Arnold, Terrion",SEA,CB,Taxi,Suspended,1.18,2,266.62,2024 4.07,,arnold
-AFC,BUF,Buffalo Bills,14518,"Thompson, Jalen DAL S","Thompson, Jalen",DAL,S,Taxi,,2.18,1,266.62,2026 oEXT,,thompson
 AFC,MIA,Miami Dolphins,15287,"St. Brown, Amon-Ra DET WR","St. Brown, Amon-Ra",DET,WR,Active,,37.05,3,266.62,2024 iEXT,,st. brown
 AFC,MIA,Miami Dolphins,16188,"Johnston, Quentin LAC WR","Johnston, Quentin",LAC,WR,Active,,4.92,1,266.62,2023 1.07,,johnston
 AFC,MIA,Miami Dolphins,16190,"Flowers, Zay BAL WR","Flowers, Zay",BAL,WR,Active,,25.4,6,266.62,2026 iEXT,,flowers
@@ -1336,6 +1336,7 @@ AFC,TEN,Tennessee Titans,17600,"McClellan, Chris GBP DT","McClellan, Chris",GBP,
 AFC,TEN,Tennessee Titans,13791,"Scott, J.K. LAC PN","Scott, J.K.",LAC,PN,Active,,1.1,1,260.48,2026 UFA,,scott
 AFC,TEN,Tennessee Titans,12785,"Robinson, Demarcus SFO WR","Robinson, Demarcus",SFO,WR,Active,,1.1,1,260.48,2026 UFA,,robinson
 AFC,TEN,Tennessee Titans,14675,"Tuttle, Shy WAS DT","Tuttle, Shy",WAS,DT,Active,,1.1,1,260.48,2026 UFA,,tuttle
+AFC,TEN,Tennessee Titans,13227,"Lewis, Jourdan JAC CB","Lewis, Jourdan",JAC,CB,Active,,1.1,1,260.48,2026 UFA,,lewis
 AFC,TEN,Tennessee Titans,14867,"Kmet, Cole CHI TE","Kmet, Cole",CHI,TE,INJURED_RESERVE,,1.1,1,260.48,2026 UFA,,kmet
 AFC,TEN,Tennessee Titans,17552,"Howell, Cashius CIN DE","Howell, Cashius",CIN,DE,INJURED_RESERVE,IR,1.44,4,260.48,2026 3.04,,howell
 AFC,TEN,Tennessee Titans,16211,"Nacua, Puka LAR WR","Nacua, Puka",LAR,WR,INJURED_RESERVE,IR,5.81,1,260.48,2023 5.03^,,nacua
