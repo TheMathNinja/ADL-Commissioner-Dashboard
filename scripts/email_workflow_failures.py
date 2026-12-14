@@ -112,7 +112,7 @@ PRIVATE_PARENT_STEPS = {
 def private_parent(run):
     if PurePosixPath(run.get('path','')).name != 'league-audit.yml':
         return None
-    match = re.fullmatch(r'Private league audit - (guardian|contracts) - source (\d+)-(\d+)-\1', run.get('display_title',''))
+    match = re.fullmatch(r'Private league audit - (guardian|contracts) - source (\d+)-(\d+)-\1(?: - inputs [0-9a-f]{64})?', run.get('display_title',''))
     return (match[2],int(match[3]),match[1]) if match else None
 
 
@@ -681,10 +681,63 @@ def incident_scope(repo,run):
         day -= timedelta(days=1)
     return incident_key(repo,run)+':'+str(day)
 
+ACQUISITION_STEP = 'Verify projection-based acquisition values without acquiring players'
+ACQUISITION_JOBS = {'preflight.yml': 'preflight', 'league-audit.yml': 'guardian-audit / preflight'}
+# Only the exact, week-specific stale-publication error can cross workflow boundaries.
+STALE_VALUES = {fingerprint([f'Error: FAFL Week {week}: no acquisition values matching the requested weekly projections after retry. Check private forecast publication; do not use stale values.'])
+                for week in range(1, 19)}
+
+
+def acquisition_job(run):
+    if run.get('head_branch') != 'main':
+        return None
+    filename = PurePosixPath(run.get('path', '')).name
+    if filename == 'league-audit.yml' and private_audit_kind(run) != 'guardian':
+        return None
+    return ACQUISITION_JOBS.get(filename)
+
+
+def acquisition_passed(history, start, end):
+    for candidate in history:
+        job = acquisition_job(candidate)
+        if (not job or candidate.get('event') not in ('schedule', 'workflow_dispatch', 'push')
+                or candidate.get('conclusion') != 'success' or not start < candidate['created_at']
+                or not candidate['updated_at'] < end):
+            continue
+        completed = jobs(GUARDIAN, candidate)
+        if any(j['name'] == job and j.get('conclusion') == 'success' and
+               any(step['name'] == ACQUISITION_STEP and step.get('conclusion') == 'success'
+                   for step in j.get('steps', [])) for j in completed):
+            return candidate
+    return None
+
+
 def unreported_steps(state, repo, run, history, failed, codes=None):
     scope = incident_scope(repo,run)
     episode = notification_episode(incident_key(repo, run), run['created_at'])
     seen = set()
+    job = acquisition_job(run) if repo == GUARDIAN else None
+    code = (codes or {}).get(job)
+    if job and code in STALE_VALUES and job + ': ' + ACQUISITION_STEP in failed:
+        for key, previous in state['sent'].items():
+            if not key.startswith(GUARDIAN + ':') or previous.get('resolved_at'):
+                continue
+            if not any(previous.get('cause_codes', {}).get(name) == code and
+                       name + ': ' + ACQUISITION_STEP in previous.get('failed_steps', [])
+                       for name in ACQUISITION_JOBS.values()):
+                continue
+            start = previous.get('failed_at', '')
+            if start[:4] != run['updated_at'][:4]:
+                continue
+            if acquisition_passed(history, start, run['updated_at']):
+                continue
+            previous['last_seen_at'] = max(previous.get('last_seen_at', start), run['updated_at'])
+            seen.add(job + ': ' + ACQUISITION_STEP)
+            break
+        # A verified intervening publication in either audit reopens the incident.
+        failed = [line for line in failed if line not in seen]
+        if not failed or not seen:
+            return scope, failed
     for entry in state['sent'].values():
         identity = entry.get('incident_key') or re.sub(r':\d{4}-\d\d-\d\d$', '', entry.get('scope',''))
         if notification_episode(identity, entry.get('failed_at','')) != episode:
@@ -2455,6 +2508,15 @@ def main():
                     state['checked'][key] = f'verified later production correction poll {replacement}'
                     continue
                 codes, diagnoses = rebuild or failure_evidence(repo, run, job_list)
+                value_job = acquisition_job(run) if repo == GUARDIAN else None
+                if (value_job and failed == [value_job + ': ' + ACQUISITION_STEP]
+                        and codes.get(value_job) in STALE_VALUES):
+                    # The existing private worker owns rebuilds. Check both read-only
+                    # audit paths for an actual matching-values pass before mailing.
+                    verified = acquisition_passed(history, run['updated_at'], datetime.now(timezone.utc).isoformat())
+                    if verified:
+                        state['checked'][key] = 'resolved before notification; verified recovery: ' + verified['html_url']
+                        continue
                 if (repo == COMMISSIONER and run.get('path') == '.github/workflows/fafl-inactivity-watch.yml'
                         and run.get('head_branch') == 'main' and run.get('display_title') == 'FAFL Inactivity Watch'
                         and diagnoses.get('check') == 'github-installation-rate-limit'
