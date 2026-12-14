@@ -163,6 +163,7 @@ jobs:
       - name: Verify salary-adjustment notification rules before live processing
         if: steps.localtime.outputs.should_run == 'true'
         run: |
+          Rscript tests/test_saladj_roster_retry.R
           Rscript scripts/test_saladj_transaction_exceptions.R
           Rscript scripts/test_saladj_notification_policy.R
           Rscript scripts/test_saladj_email.R

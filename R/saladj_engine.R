@@ -1,3 +1,4 @@
+source("R/commissioner_mfl_retry.R", local = TRUE)
 source("R/saladj_transaction_exceptions.R")
 source("R/saladj_contracts.R")
 # saladj_engine.R
@@ -855,7 +856,7 @@ tx <- tx %>%
 # ----------------------------
 
 injuries_now <- get_current_mfl_injuries(adl_conn)
-rosters_now <- ffscrapr::ff_rosters(adl_conn)
+rosters_now <- retry_commissioner_mfl_read(function() ffscrapr::ff_rosters(adl_conn))
 
 salary_col <- intersect(names(rosters_now), c("salary", "player_salary", "contract_salary"))
 years_col  <- intersect(names(rosters_now), c("contract_years", "years", "contractYears"))
