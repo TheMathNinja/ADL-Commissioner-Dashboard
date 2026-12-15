@@ -415,6 +415,8 @@ def main() -> int:
     if adl and fafl:
         errors.extend(payout_publication_errors(adl, fafl))
         errors.extend(playoff_browser_errors(adl, fafl))
+        from sync_weekly_rollover import check as check_rollover
+        errors.extend(check_rollover(adl, fafl))
         corrections=(adl/'scripts/score_corrections.py').read_text(encoding='utf-8')
         if corrections != (fafl/'scripts/score_corrections.py').read_text(encoding='utf-8'):
             errors.append('ADL/FAFL Thursday correction readiness policies must match, not just their signatures')

@@ -1,0 +1,3 @@
+ADL owns the weekly readiness, correction, schedule planning and schedule submission scripts listed in scripts/sync_weekly_rollover.py. Run python commissioner/scripts/sync_weekly_rollover.py adl fafl --write from the four-checkout directory after reviewing changes. The private audit rejects divergence. Each league executes its own local copy with independent credentials, receipts and scheduling.
+
+Use league IDs to select the score export host, workflow title and ADL cap snapshot. Never retry an uncertain submission. Recover missing forms before writing and verify the target, kickoff and readback. The ADL 2026 Week 15 historical correction applies only to ADL.
