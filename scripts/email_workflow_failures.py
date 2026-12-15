@@ -1933,6 +1933,10 @@ def request_idle_watch(league, state, record, snapshot, now, *, final=False):
     if snapshot.get('league') != league:
         return
     claim = 'watch_final_refresh_requested' if final else 'watch_restart_requested'
+    retry = not final and bool(record.get(claim))
+    if retry:
+        claimed = gameday_time(record[claim])
+        claim = 'watch_skipped_collection_retry'
     if record.get(claim) or not os.environ.get('PRIVATE_REPORT_TOKEN'):
         return
     if not any(now.timestamp() - 5 * 3600 <= player.get('kickoff', -1) <= now.timestamp()
@@ -1943,6 +1947,20 @@ def request_idle_watch(league, state, record, snapshot, now, *, final=False):
     runs = api(repo, path + '/runs?branch=main&per_page=10')['workflow_runs']
     if any(run.get('status') != 'completed' for run in runs):
         return
+    if retry:
+        # A green run can skip collection entirely. Require a single matching
+        # dispatch and explicit skip evidence before another continuous watch.
+        recent = [r for r in runs if r.get('created_at') and gameday_time(r['created_at']) >= claimed.replace(microsecond=0)]
+        if len(recent) != 1:
+            return
+        run = recent[0]
+        if (run.get('event') != 'workflow_dispatch' or run.get('conclusion') != 'success'
+                or gameday_time(run['created_at']) > claimed + timedelta(minutes=2)):
+            return
+        outcomes = [step.get('conclusion') for job in jobs(repo, run) for step in job.get('steps', [])
+                    if step.get('name') == 'Refresh public MFL live scores']
+        if outcomes != ['skipped']:
+            return
     # Claim before the write; a lost response is not permission to dispatch twice.
     record[claim] = now.isoformat()
     save(state)
@@ -2001,7 +2019,9 @@ def check_gameday_direct(state, dry_run, receipts, coverage_errors, *, now=None)
             except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 print(f'::warning::{league} Watch restart could not be verified; retaining existing alert path.')
         requested = record.get('watch_final_refresh_requested')
-        if final_refresh and requested and now - gameday_time(requested) < GAMEDAY_AFTER_REPAIR:
+        if not final_refresh and error == 'The live snapshot is stale.':
+            requested = record.get('watch_skipped_collection_retry')
+        if requested and (final_refresh or error == 'The live snapshot is stale.') and now - gameday_time(requested) < GAMEDAY_AFTER_REPAIR:
             continue  # Do not alert before the requested snapshot can be checked.
         receipt = receipts.get(league)
         if receipt and (week is None or receipt['week'] == week):

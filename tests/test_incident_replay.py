@@ -12,6 +12,31 @@ import fafl_rebuild_repair as repair
 
 
 class IncidentReplay(unittest.TestCase):
+    def test_monday_watch_retries_only_proven_skipped_collection_once(self):
+        now = m.gameday_time('2026-12-15T01:22:51Z')
+        snapshot = dict(league='ADL', teams=[dict(starters=[dict(kickoff=1797297300)])])
+        record = dict(watch_restart_requested='2026-12-15T01:17:43Z')
+        run = dict(id=49436946758, event='workflow_dispatch', status='completed',
+                   created_at='2026-12-15T01:17:49Z', conclusion='success')
+        step = dict(name='Refresh public MFL live scores', conclusion='success')
+        with patch.dict(m.os.environ, PRIVATE_REPORT_TOKEN='fixture'), \
+                patch.object(m, 'api', return_value={'workflow_runs':[run]}), \
+                patch.object(m, 'jobs', return_value=[dict(steps=[step])]), \
+                patch.object(m, 'save') as save, patch.object(m.subprocess, 'run') as launch:
+            def check():
+                m.request_idle_watch('ADL', {}, record, snapshot, now)
+            check()
+            step['conclusion'] = 'skipped'
+            run['status'] = 'in_progress'
+            check()
+            launch.assert_not_called()
+            run['status'] = 'completed'
+            check()
+            check()
+            launch.assert_called_once()
+            save.assert_called_once()
+            self.assertIn('once=false', launch.call_args.args[0])
+
     def test_private_scan_outage_leaves_linked_parent_pending_only_briefly(self):
         run = dict(id=49419030164, updated_at='2026-12-14T23:27:01Z',
                    path='automation-preflight.yml', head_branch='main', run_attempt=1)
