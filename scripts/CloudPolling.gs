@@ -1,7 +1,12 @@
+// January's postseason belongs to the prior football season. February 1 ET is 05:00 UTC.
+function cloudSeasonYear_(now) {
+  const y = now.getUTCFullYear();
+  return now.getTime() < Date.UTC(y, 1, 1, 5) ? y - 1 : y;
+}
 // Free cloud scheduler for every recurring ADL and FAFL GitHub workflow.
 // Install one Apps Script time trigger with installCloudScheduler().
 const CLOUD_SCHEDULER = {
-  season: 2026,
+  season: cloudSeasonYear_(new Date()),
   easternTimezone: 'America/New_York',
   tokenProperty: 'GITHUB_WORKFLOW_TOKEN',
   alertEmail: 'fili.mikey@gmail.com',
@@ -105,6 +110,13 @@ function localJobMatchesDate_(job, date) {
 
 function cloudTargetWeekParts_(season, year, month, day) {
   if (year !== season && !(year === season + 1 && month === 1)) return 0;
+  if (season !== 2026) {
+    const date = new Date(Date.UTC(year, month-1, day));
+    date.setUTCDate(day + 3 - ((date.getUTCDay()+6)%7));
+    const due = date.toISOString().slice(0,10);
+    const dates = leagueCorrectionDates_(season);
+    return Number(Object.keys(dates).find(w => dates[w] === due) || 0);
+  }
   const septFirst = Date.UTC(season, 8, 1);
   const firstMonday = septFirst + (((8 - new Date(septFirst).getUTCDay()) % 7) + 7) * 86400000;
   const current = Date.UTC(year, month - 1, day);
@@ -295,7 +307,7 @@ function cloudRefreshReceiptMatches_(receipt, job, process, week) {
 
 function cloudRefreshComplete_(job, process, week, token, props) {
   if (!week) return false;
-  const key = 'CLOUD_REFRESH_COMPLETE_' + process + '_' + job.repo.replace(/[^A-Za-z0-9_]/g, '_') + '_' + week;
+  const key = 'CLOUD_REFRESH_COMPLETE_' + CLOUD_SCHEDULER.season + '_' + process + '_' + job.repo.replace(/[^A-Za-z0-9_]/g, '_') + '_' + week;
   if (process !== 'corrections' && props.getProperty(key) === 'true') return true;
   const receipt = cloudRepoJson_(job.repo, 'data/refresh_receipts/' + process + '.json', token);
   let complete = cloudRefreshReceiptMatches_(receipt, job, process, week);
@@ -437,8 +449,12 @@ function runCloudLeagueScheduler() {
     const intervalSlot = new Date(Math.floor(now.getTime() / intervalMs) * intervalMs);
     CLOUD_SCHEDULER.intervalJobs.forEach(function(job) { attempt(job, intervalSlot); });
     const pollingWindow = cloudPollWindow_(now);
-    const targetWeek = cloudTargetWeek_(now);
-    if (pollingWindow) CLOUD_SCHEDULER.polling[pollingWindow].forEach(function(job) {
+    let targetWeek = 0;
+    if (pollingWindow) {
+      try { targetWeek = cloudTargetWeek_(now); }
+      catch (error) { console.warn('League polling deferred: '+error.message); }
+    }
+    if (pollingWindow && targetWeek) CLOUD_SCHEDULER.polling[pollingWindow].forEach(function(job) {
       try {
         if (!cloudRefreshComplete_(job, pollingWindow, targetWeek, token, props)) {
           const history = cloudWorkflowRuns_(job, token, Math.max(10, CLOUD_SCHEDULER.circuitFailureThreshold));
@@ -495,4 +511,44 @@ function installCloudScheduler() {
   });
   ScriptApp.newTrigger('runCloudLeagueScheduler').timeBased().everyMinutes(5).create();
   return 'Installed one free 5-minute scheduler for all recurring league workflows.';
+}
+
+// Keep schedule reads out of global initialization and unrelated trigger executions.
+function leagueCorrectionDates_(year) {
+  if (leagueCorrectionDates_.year === year) return leagueCorrectionDates_.dates;
+  const key = 'NFL_CORRECTIONS_V1_' + year;
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get(key);
+  if (cached) return JSON.parse(cached);
+  const url = 'https://api.myfantasyleague.com/'+year+'/export?TYPE=nflSchedule&W=ALL&JSON=1';
+  const payload = JSON.parse(UrlFetchApp.fetch(url).getContentText());
+  const dates = leagueParseDates_(year, payload);
+  cache.put(key, JSON.stringify(dates), 1800);
+  leagueCorrectionDates_.year = year;
+  leagueCorrectionDates_.dates = dates;
+  return dates;
+}
+
+function leagueParseDates_(year, payload) {
+  const dates = {};
+  for (const item of payload.fullNflSchedule.nflSchedule) {
+    const w = Number(item.week), games = item.matchup;
+    if (w > 17) continue;
+    if (!Number.isInteger(w) || w < 1 || dates[w] || !Array.isArray(games) ||
+        games.length < 10 || games.length > 16) throw Error('Invalid MFL schedule week');
+    const ids = games.flatMap(g => g.team.map(t => t.id));
+    if (!ids.every(Boolean) || new Set(ids).size !== 2*games.length) throw Error('Invalid NFL teams');
+    const days = games.map(g => {
+      const day = Utilities.formatDate(new Date(Number(g.kickoff)*1000),'America/New_York','yyyy-MM-dd');
+      if (day < year+'-08-01' || day > (year+1)+'-01-31') throw Error('Wrong MFL season');
+      return day;
+    });
+    const last = new Date(days.sort().pop()+'T00:00:00Z');
+    last.setUTCDate(last.getUTCDate()+((11-last.getUTCDay())%7 || 7));
+    dates[w] = last.toISOString().slice(0,10);
+  }
+  for (let w=1; w<=17; w++) {
+    if (!dates[w] || (w>1 && dates[w]<=dates[w-1])) throw Error('Missing or overlapping MFL weeks');
+  }
+  return dates;
 }
