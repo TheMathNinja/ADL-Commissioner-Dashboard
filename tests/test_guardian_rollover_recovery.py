@@ -1,0 +1,52 @@
+import base64, json, sys, unittest
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
+import email_workflow_failures as m
+
+
+class Rollover(unittest.TestCase):
+    def test_only_missing_matchup(self):
+        log = '''"status": "idle"
+"message": "Outside the 90-minute monitoring window."
+"status": "error"
+"failureClass": "read_only_check"
+"message": "Franchise 0005 is absent from weekly results"'''
+        self.assertTrue(m.missing_matchup_only(log))
+        self.assertTrue(m.missing_matchup_only(log.replace('Franchise 0005 is absent from weekly results','Postseason schedule pending for Week 15')))
+        self.assertFalse(m.missing_matchup_only(log.replace('read_only_check','unknown')))
+        self.assertFalse(m.missing_matchup_only(log.replace('Franchise 0005 is absent from weekly results','Access denied')))
+
+    def test_requires_both_fresh_teams_and_no_dry_run(self):
+        run=dict(updated_at='2026-12-15T05:09:02Z')
+        later=dict(id=49470180223,display_title='Chicago Bears Lineup Guardian - public-backup-123',
+                   created_at='2026-12-15T05:20:21Z',updated_at='2026-12-15T05:21:11Z',head_branch='main',
+                   conclusion='success',path='.github/workflows/guardian.yml')
+        audit=dict(id='49470180223-1-monitor',runMode='monitor',dryRun=False,
+                   startedAt=later['created_at'],completedAt=later['updated_at'],
+                   results=[dict(key=k,week=15,status='idle') for k in ('ADL','FAFL')],
+                   snapshots=[dict(league=k,week=15,capturedAt='2026-12-15T05:20:33Z',players=[{}]) for k in ('ADL','FAFL')])
+        def check():
+            item=dict(content=base64.b64encode(json.dumps(audit).encode()))
+            with patch.object(m,'api',return_value=item):
+                return m.monitor_after_rollover(run,[later],m.gameday_time('2026-12-15T05:33:30Z'))
+        self.assertEqual(check(),later)
+        audit['dryRun']=True
+        self.assertIsNone(check())
+        audit['dryRun']=False
+        audit['results'][0]['status']='pending'
+        self.assertIsNone(check())
+        audit['results'][0]['status']='ok'
+        audit['snapshots'].pop()
+        self.assertIsNone(check())
+
+    def test_matching_week_and_delivered_notice_required(self):
+        code=m.fingerprint(['Error: FAFL Week 15: no acquisition values matching the requested weekly projections after retry. Check private forecast publication; do not use stale values.'])
+        req=dict(week=14,episode='a',status='attention',payload=dict(season=2026))
+        state=dict(sent={})
+        run=dict(created_at='2026-12-15T05:53:52Z')
+        self.assertFalse(m.forecast_owns_values(req,state,run,code))
+        state['sent']['chi-forecast:a']={'subject':'owner informed'}
+        self.assertEqual(m.forecast_owns_values(req,state,run,code),'reported')
+        self.assertFalse(m.forecast_owns_values(req,state,run,'unclassified'))
+        self.assertFalse(m.forecast_owns_values(dict(req,week=13),state,run,code))

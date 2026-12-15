@@ -617,6 +617,10 @@ def failure_evidence(repo,run,job_list):
             if repo == GUARDIAN:
                 env['GH_TOKEN'] = os.environ.get('PRIVATE_REPORT_TOKEN','')
             log=subprocess.run(cmd,capture_output=True,text=True,timeout=25,encoding='utf8',errors='replace',check=True,env=env).stdout
+            if repo == GUARDIAN and job['name'] == acquisition_job(run) and missing_matchup_only(log):
+                codes[job['name']] = 'postseason-matchup-missing'
+                diagnoses[job['name']] = 'postseason-matchup-missing'
+                continue
             for line in log.splitlines():
                 line=re.split(r'\d{4}-\d\d-\d\dT[\d:.]+Z\s+',line,maxsplit=1)[-1].strip()
                 if not re.match(r'^(?:##\[error\]|HTTP 403: API rate limit exceeded for installation\b|(?:[\w.]*Error|collect_live_bonus\.MFLReadExhausted|fatal|error):)',line,re.I):continue
@@ -692,11 +696,68 @@ def incident_scope(repo,run):
         day -= timedelta(days=1)
     return incident_key(repo,run)+':'+str(day)
 
+LIVE_INPUT_STEP = 'Verify credentials, league ownership, and live MFL inputs'
+
+
+def missing_matchup_only(log):
+    # Classify only a read-only absence. Never use log data as proof of recovery.
+    messages = re.findall(r'"message": "([^"\n]*)"', log)
+    errors = log.count('"status": "error"')
+    return (errors in (1, 2) and log.count('"failureClass": "read_only_check"') == errors
+            and len(messages) == 2 and sum(bool(re.fullmatch(
+                r'Franchise \d{4} is absent from weekly results|Postseason schedule pending for Week 1[3-7]', msg))
+                for msg in messages) == errors)
+
+
+def monitor_after_rollover(run, history, now):
+    # Never infer a complete preflight or valuation pass from lineup coverage.
+    end = gameday_time(run['updated_at'])
+    if end.weekday() != 1 or end.hour >= 10:
+        return None
+    for later in history:
+        if (later.get('path') != '.github/workflows/guardian.yml' or later.get('head_branch') != 'main'
+                or later.get('conclusion') != 'success' or not guardian_operational_run(later)
+                or not run['updated_at'] < later['created_at'] or gameday_time(later['updated_at']) > now):
+            continue
+        try:
+            ident = f"{int(later['id'])}-{int(later.get('run_attempt',1))}-monitor"
+            item = api(GUARDIAN, f'contents/data/audits/{ident}.json?ref=main')
+            audit = json.loads(base64.b64decode(item['content']))
+            if (audit['id'] != ident or audit['dryRun'] is not False or audit['runMode'] != 'monitor'
+                    or audit.get('error') or not end < gameday_time(audit['startedAt']) <=
+                    gameday_time(audit['completedAt']) <= min(now, end + timedelta(hours=6))):
+                continue
+            valid = {(r['key'], r['week']) for r in audit['results']
+                     if r['status'] in ('idle','ok','changed') and 13 <= r['week'] <= 17
+                     and any(s['league']==r['key'] and s['week']==r['week'] and s['players']
+                             and end < gameday_time(s['capturedAt']) <= gameday_time(audit['completedAt'])
+                             for s in audit['snapshots'])}
+            if len(audit['results']) == 2 and {k for k,w in valid} == {'ADL','FAFL'} and len({w for k,w in valid}) == 1:
+                return later
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
 ACQUISITION_STEP = 'Verify projection-based acquisition values without acquiring players'
 ACQUISITION_JOBS = {'preflight.yml': 'preflight', 'league-audit.yml': 'guardian-audit / preflight'}
 # Only the exact, week-specific stale-publication error can cross workflow boundaries.
 STALE_VALUES = {fingerprint([f'Error: FAFL Week {week}: no acquisition values matching the requested weekly projections after retry. Check private forecast publication; do not use stale values.'])
                 for week in range(1, 19)}
+
+
+def forecast_owns_values(request, state, run, code):
+    if not request or request.get('status') not in ('pending','attention'):
+        return False
+    week = request['week'] + 1
+    expected = fingerprint([f'Error: FAFL Week {week}: no acquisition values matching the requested weekly projections after retry. Check private forecast publication; do not use stale values.'])
+    if code != expected or request.get('payload',{}).get('season') != int(run['created_at'][:4]):
+        return False
+    if 'chi-forecast:' + request['episode'] in state['sent']:
+        return 'reported'
+    if request['status'] == 'pending' and datetime.now(timezone.utc) < gameday_time(request['deadlineAt']):
+        return 'pending'
+    return False
 
 
 def acquisition_job(run):
@@ -2300,6 +2361,7 @@ def main():
     # A long scan can cross the notification deadline between the private
     # audit and its parent. Evaluate both against the same clock so the
     # child can own delivery before the parent is considered.
+    deferred_children = set()
     audit_scan_time = datetime.now(timezone.utc)
     for repo, watchdog_only in passes:
         try:
@@ -2519,6 +2581,12 @@ def main():
                             continue
                 if failed and repo == COMMISSIONER and PurePosixPath(run['path']).name == 'automation-preflight.yml':
                     by_name = {j['name']:j for j in job_list}
+                    guardian_name, guardian_step = PRIVATE_PARENT_STEPS['guardian']
+                    if ((str(run['id']), run.get('run_attempt',1)) in deferred_children
+                            and guardian_name + ': ' + guardian_step in failed):
+                        failed = [line for line in failed if line != guardian_name + ': ' + guardian_step]
+                        if not failed:
+                            continue
                     if pending_guardian_scan(run, by_name, failed, coverage_errors, audit_scan_time):
                         # No acknowledgement or receipt. The next scan retries
                         # private evidence, while coverage failure stays visible.
@@ -2589,6 +2657,17 @@ def main():
                     continue
                 codes, diagnoses = rebuild or failure_evidence(repo, run, job_list)
                 value_job = acquisition_job(run) if repo == GUARDIAN else None
+                if (value_job and failed == [value_job + ': ' + LIVE_INPUT_STEP]
+                        and codes.get(value_job) == 'postseason-matchup-missing'):
+                    check = monitor_after_rollover(run, history, audit_scan_time)
+                    if check:
+                        state['checked'][key] = 'resolved before notification; verified recovery: ' + check['html_url']
+                        continue
+                    ended = gameday_time(run['updated_at'])
+                    if ended.weekday() == 1 and ended.hour < 9 and ended <= audit_scan_time < ended + timedelta(minutes=60):
+                        if audit_parent:
+                            deferred_children.add((audit_parent[0],audit_parent[1]))
+                        continue
                 if (value_job and failed == [value_job + ': ' + ACQUISITION_STEP]
                         and codes.get(value_job) in STALE_VALUES):
                     # The existing private worker owns rebuilds. Check both read-only
@@ -2610,6 +2689,13 @@ def main():
                     continue
                 if live_repair and live_repair[0] == 'pending':
                     continue  # Give the existing watch a chance to publish; do not dispatch a writer.
+                if (value_job and failed == [value_job + ': ' + ACQUISITION_STEP]
+                        and (owner := forecast_owns_values(forecast_request, state, run, codes.get(value_job)))):
+                    if owner == 'pending':
+                        if audit_parent:
+                            deferred_children.add((audit_parent[0],audit_parent[1]))
+                        continue
+                    failed = []  # Exact forecast owner already notified. Preserve child linkage.
                 scope,failed = unreported_steps(state,repo,run,history,failed,codes)
                 if not failed:
                     state['checked'][key] = 'duplicate notification for ' + incident
