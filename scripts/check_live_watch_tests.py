@@ -43,6 +43,11 @@ if __name__ == '__main__':
     reference = None
     for repo in args.repositories:
         synchronize(repo, contract)
+        scores = Path(__file__).resolve().parents[1] / 'contracts/postseason_scores.json'
+        if (repo / 'tests/fixtures/postseason_scores.json').read_text() != scores.read_text():
+            raise SystemExit('Postseason scoring contract drift')
+        subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests',
+                        '-p', 'test_postseason_scores.py'], cwd=repo, check=True)
         # Both workers must handle the same forecast gaps and publication races.
         tree = ast.parse((repo / 'scripts/collect_live_bonus.py').read_text())
         shared = {node.name: ast.dump(node) for node in tree.body

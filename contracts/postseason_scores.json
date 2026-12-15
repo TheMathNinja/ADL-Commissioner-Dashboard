@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "rule": "Sum legs in integer tenths. Lower seed number wins equal totals.",
+  "examples": [
+    {"legs": [[175.4,201.8],[185.0,192.2]], "seeds": [7,4], "winner": 1},
+    {"legs": [[175.4,201.9],[185.0,192.2]], "seeds": [7,4], "winner": 0}
+  ]
+}
