@@ -348,7 +348,7 @@
       "count": 5,
       "observed": "Last league access: Dec 03, 2026 at 09:26 AM EST",
       "detected_at": "2026-12-10T15:09:44.394172+00:00",
-      "status": "watch",
+      "status": "overdue",
       "activity_at": "2026-12-03T14:26:47+00:00",
       "notice": {
         "status": "accepted",
@@ -527,7 +527,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-15T15:09:46.246753+00:00",
+  "last_checked_at": "2026-12-15T16:09:45.984934+00:00",
   "digest_signature": "518818d708b34594459f30096eed205846a4795abce2b3371a132cf7bacf747d",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
