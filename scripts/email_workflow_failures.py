@@ -1371,8 +1371,43 @@ def gm_dashboard_unstarted(repo, run, jobs):
             and bool(re.fullmatch(r'[a-f0-9]{40}', run.get('head_sha') or '')))
 
 
+def reviewed_ext_failure(repo, run, original):
+    # Only a failed pre-publication check. Never replay either deployment step.
+    if not (repo == DAILY_REPO and run.get('path') == GM_DASHBOARD_DEPLOY_PATH
+            and run.get('display_title') == 'Deploy GM Dashboard [reviewed snapshot]'
+            and run.get('head_branch') == 'main' and run.get('event') == 'workflow_dispatch'
+            and run.get('conclusion') == 'failure' and len(original) == 1):
+        return False
+    job = original[0]
+    steps = job.get('steps', [])
+    return (job.get('name') == 'deploy' and job.get('conclusion') == 'failure'
+            and [s.get('name') for s in steps if s.get('conclusion') in BAD]
+            == ['Verify EXT publication regression cases']
+            and set(GM_DASHBOARD_DEPLOY_STEPS.values()) <=
+            {s.get('name') for s in steps if s.get('conclusion') == 'skipped'})
+
+
+def reviewed_ext_live():
+    url = 'https://analyticsff.shinyapps.io/adl-ext-calculator/'
+    try:
+        for attempt in range(2):
+            with urllib.request.urlopen(url, timeout=10) as response:
+                if response.geturl() != url or response.status != 200:
+                    return False
+                page = response.read(512000)
+            if attempt or b'var healthcheck_url =' not in page:
+                break
+            import time
+            time.sleep(5)  # Shiny's startup page is not a live calculator.
+        return all(marker in page for marker in
+                   (b'<title>ADL GM Dashboard</title>', b'Extension Calculator', b'id="fa_salary"'))
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+
+
 def gm_dashboard_cancellation_disposition(repo, run, jobs, now):
-    if not (gm_dashboard_unstarted(repo, run, jobs) or roster_refresh_unstarted(repo, run, jobs)):
+    if not (gm_dashboard_unstarted(repo, run, jobs) or roster_refresh_unstarted(repo, run, jobs)
+            or reviewed_ext_failure(repo, run, jobs)):
         return None
     try:
         ended = gameday_time(run['updated_at'])
@@ -1441,8 +1476,10 @@ def commissioner_dashboard_push_recovered(repo, run, later, completed):
             and commissioner_dashboard_push_replacement(repo, run, later))
 
 
-def gm_dashboard_unstarted_recovered(repo, run, later, original, completed):
-    if (repo != DAILY_REPO or original or run.get('conclusion') != 'cancelled'
+def gm_dashboard_replaced(repo, run, later, original, completed):
+    ext = reviewed_ext_failure(repo, run, original)
+    if (not (ext or gm_dashboard_unstarted(repo, run, original))
+            or later.get('workflow_id') != run.get('workflow_id')
             or later.get('id') == run.get('id')
             or any(item.get('path') != GM_DASHBOARD_DEPLOY_PATH or item.get('event') != 'workflow_dispatch'
                    or item.get('head_branch') != 'main' for item in (run, later))):
@@ -1463,10 +1500,11 @@ def gm_dashboard_unstarted_recovered(repo, run, later, original, completed):
                 or gameday_time(deployed['started_at']) < gameday_time(run['updated_at'])):
             return False
         first, second = run['head_sha'], later['head_sha']
-        if first == second:
-            return True
-        comparison = api(repo, 'compare/' + first + '...' + second)
-        return comparison.get('status') == 'ahead' and comparison.get('behind_by') == 0
+        if first != second:
+            comparison = api(repo, 'compare/' + first + '...' + second)
+            if comparison.get('status') != 'ahead' or comparison.get('behind_by') != 0:
+                return False
+        return not ext or reviewed_ext_live()
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
         return False
 
@@ -1660,9 +1698,10 @@ def verified_recovery(repo, run, job_list, history):
             return later
         if inactivity_watch_replacement(repo, run, later, job_list, completed):
             return later
-        if (repo == DAILY_REPO and run.get('path') == GM_DASHBOARD_DEPLOY_PATH
-                and run.get('conclusion') == 'cancelled' and not job_list and not retry):
-            if gm_dashboard_unstarted_recovered(repo, run, later, job_list, completed):
+        if not retry and ((repo == DAILY_REPO and run.get('path') == GM_DASHBOARD_DEPLOY_PATH
+                           and run.get('conclusion') == 'cancelled' and not job_list)
+                          or reviewed_ext_failure(repo, run, job_list)):
+            if gm_dashboard_replaced(repo, run, later, job_list, completed):
                 return later
             continue
         if unstarted_commissioner_dashboard_push(repo, run, job_list) and not retry:
