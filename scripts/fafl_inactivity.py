@@ -15,10 +15,17 @@ STATE_PATH='data/fafl_inactivity/state_2026.json'
 ACTION_DIGEST_PREFIX='fafl-inactivity-action:'
 ACTION_DIGEST_INTERVAL=timedelta(hours=24)
 
-def save_watch_state(updated, repo, request, sleep=time.sleep):
+def save_watch_state(updated, repo, request, sleep=time.sleep, *, expected=None):
     url=f'https://api.github.com/repos/{repo}/contents/{STATE_PATH}'
-    old=request(url+'?ref=main')
-    baseline=json.loads(base64.b64decode(old['content'])) if old else None
+    # A branch read can briefly lag the receipt we just saved. Never base a
+    # digest on a stale SHA or silently adopt a concurrent worker's document.
+    for delay in (0,1,2,4):
+        if delay:sleep(delay)
+        old=request(url+'?ref=main')
+        baseline=json.loads(base64.b64decode(old['content'])) if old else None
+        if expected is None or (baseline if old else {})==expected:break
+    else:
+        raise RuntimeError('Inactivity state changed concurrently; reload before sending notices')
     for attempt in range(4):
         if attempt:
             sleep(2**attempt)
@@ -372,8 +379,11 @@ def main():
     print(json.dumps({'mode':'dry-run'if args.dry_run else'live','franchises_checked':32,'week':current,'lineup_tracking_from_week':config['lineup_tracking_from_week'],'auction_active':bids is not None,'coverage':updated['coverage'],
                       'incidents':[dict(franchise=i['franchise'],rule=i['rule'],count=i['count'],status=i['status'],observed=i['observed'])for i in updated['incidents'].values()]}))
     if args.dry_run:return
+    expected=state
     def save():
-        save_watch_state(updated,repo,mail.get_json)
+        nonlocal expected
+        save_watch_state(updated,repo,mail.get_json,expected=expected)
+        expected=copy.deepcopy(updated)
     save()
     delivery_problems=deliver_owner_notices(updated,franchises,mail.send_email,save,commissioners=commissioners)
     # Owner warnings already copy commissioners; only unresolved operational or

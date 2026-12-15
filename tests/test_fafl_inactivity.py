@@ -262,3 +262,20 @@ class ParsingTests(unittest.TestCase):
         client.read.assert_called_once();sleep.assert_not_called()
 
 if __name__=='__main__':unittest.main()
+
+class ReceiptReadTests(unittest.TestCase):
+    def test_wait_for_accepted_receipt_before_digest_save(self):
+        def item(status):
+            return dict(sha=status, content=m.base64.b64encode(json.dumps({'receipt':status}).encode()).decode())
+        api=Mock(side_effect=[item('sending'),item('accepted'),{}])
+        m.save_watch_state({'receipt':'accepted','digest':'done'},'owner/repo',api,
+                           sleep=Mock(),expected={'receipt':'accepted'})
+        self.assertEqual(api.call_args.args[1]['sha'],'accepted')
+        self.assertEqual([c.kwargs.get('method','GET') for c in api.call_args_list],['GET','GET','PUT'])
+
+    def test_never_adopt_another_workers_baseline(self):
+        api=Mock(return_value=dict(sha='other',content=m.base64.b64encode(b'{"other":true}').decode()))
+        with self.assertRaisesRegex(RuntimeError,'changed concurrently'):
+            m.save_watch_state({'digest':'done'},'owner/repo',api,sleep=Mock(),expected={'receipt':'accepted'})
+        self.assertEqual(api.call_count,4)
+        self.assertTrue(all('method' not in c.kwargs for c in api.call_args_list))
