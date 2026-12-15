@@ -12,6 +12,23 @@ import fafl_rebuild_repair as repair
 
 
 class IncidentReplay(unittest.TestCase):
+    def test_private_scan_outage_leaves_linked_parent_pending_only_briefly(self):
+        run = dict(id=49419030164, updated_at='2026-12-14T23:27:01Z',
+                   path='automation-preflight.yml', head_branch='main', run_attempt=1)
+        name, step = m.PRIVATE_PARENT_STEPS['guardian']
+        jobs = {name: dict(name=name, id=42)}
+        line = name + ': ' + step
+        def pending(errors, failed, time='23:45:22'):
+            return m.pending_guardian_scan(run, jobs, failed, errors,
+                                           m.gameday_time('2026-12-14T'+time+'Z'))
+        with patch.object(m, 'private_child_link', return_value='49419067756'):
+            self.assertTrue(pending([m.GUARDIAN], [line]))
+            self.assertFalse(pending([], [line]))
+            self.assertFalse(pending([m.GUARDIAN], [line, 'another failure']))
+            self.assertFalse(pending([m.GUARDIAN], [line], '23:57:01'))
+        with patch.object(m, 'private_child_link', return_value=None):
+            self.assertFalse(pending([m.GUARDIAN], [line]))
+
     def test_no_job_coverage_timer_needs_fresh_two_league_receipt(self):
         run = dict(path='.github/workflows/guardian-coverage.yml', head_branch='main',
                    event='workflow_dispatch', display_title='Guardian coverage - apps-script-timer',

@@ -130,6 +130,17 @@ def private_child_link(repo, run, job, step):
     return ids.pop() if len(ids)==1 else None
 
 
+def pending_guardian_scan(run, by_name, failed, coverage_errors, now):
+    # The child owns cause matching. A failed private history read must not
+    # turn a previously reported outage into a new commit-specific incident.
+    name, step = PRIVATE_PARENT_STEPS['guardian']
+    if (GUARDIAN not in coverage_errors or failed != [name + ': ' + step]
+            or run.get('head_branch') != 'main'
+            or now >= gameday_time(run['updated_at']) + timedelta(minutes=30)):
+        return False
+    return bool(private_child_link(COMMISSIONER, run, by_name.get(name, {}), step))
+
+
 def delivered_private_child(state, repo, run, jobs_by_name, line):
     name, _, step = line.partition(': ')
     job = jobs_by_name.get(name,{})
@@ -2449,6 +2460,10 @@ def main():
                             continue
                 if failed and repo == COMMISSIONER and PurePosixPath(run['path']).name == 'automation-preflight.yml':
                     by_name = {j['name']:j for j in job_list}
+                    if pending_guardian_scan(run, by_name, failed, coverage_errors, audit_scan_time):
+                        # No acknowledgement or receipt. The next scan retries
+                        # private evidence, while coverage failure stays visible.
+                        continue
                     failed = [line for line in failed if not delivered_private_child(state,repo,run,by_name,line)]
                     if not failed:
                         state['checked'][key]='reported by exact private audit child'
