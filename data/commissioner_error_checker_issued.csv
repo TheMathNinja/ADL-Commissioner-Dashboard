@@ -357,3 +357,10 @@ SalAdj posting|SALADJ_POSTING_REVIEW|CHI|NA|Rico Dowdle|NA|NA|2026-12-06 12:55:0
 SalAdj posting|SALADJ_POSTING_REVIEW|PHI|NA|Devonte Wyatt|NA|NA|2026-12-06 12:38:52|Review automatic posting result: review: Too Many Requests (RFC 6585) (HTTP 429).,2026-12-11 05:23:47 EST
 SalAdj posting|SALADJ_POSTING_REVIEW|HOU|NA|David Montgomery|NA|NA|2026-12-11 18:11:27|Review automatic posting result: unverified,2026-12-13 05:23:18 EST
 SalAdj posting|SALADJ_POSTING_REVIEW|CHI|NA|Dee Alford|NA|NA|2026-12-14 00:05:41|Verify the waiver outcome. No MFL charge was submitted.,2026-12-14 05:02:08 EST
+SalAdj Curator -> Contract Admin Sal Adj|INCOMPLETE_FORMULA|CHI|NA|14978|NA|NA,2026-12-15 05:24:10 EST
+SalAdj Curator -> Contract Admin Sal Adj|INCOMPLETE_FORMULA|PHI|NA|13879|NA|NA,2026-12-15 05:24:10 EST
+MISSING_ENTRY|BUF|NA|Jalen Thompson|1.31|NA,2026-12-15 05:24:10 EST
+MISSING_ENTRY|CHI|NA|Dee Alford|1.26|NA,2026-12-15 05:24:10 EST
+MISSING_ENTRY|HOU|NA|David Montgomery|10.22|NA,2026-12-15 05:24:10 EST
+"SalAdj posting|SALADJ_POSTING_REVIEW|HOU|NA|David Montgomery|NA|NA|2026-12-11 18:11:27|Review automatic posting result: Verification failed: Contract Admin: penalty or controls did not pass the Curator check ( row 28, current=0, future=0)",2026-12-15 05:24:10 EST
+"SalAdj posting|SALADJ_POSTING_REVIEW|CHI|NA|Dee Alford|NA|NA|2026-12-14 00:05:41|Review automatic posting result: Verification failed: Contract Admin: penalty or controls did not pass the Curator check ( row 41, current=0, future=0)",2026-12-15 05:24:10 EST
