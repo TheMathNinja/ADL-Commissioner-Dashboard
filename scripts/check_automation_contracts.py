@@ -418,10 +418,10 @@ def main() -> int:
         corrections=(adl/'scripts/score_corrections.py').read_text(encoding='utf-8')
         if corrections != (fafl/'scripts/score_corrections.py').read_text(encoding='utf-8'):
             errors.append('ADL/FAFL Thursday correction readiness policies must match, not just their signatures')
-        if commissioner and "clock >= '04:15'" not in (commissioner/'scripts/CloudPolling.gs').read_text(encoding='utf-8'):
-            errors.append('Cloud scheduler must not start Thursday corrections before 04:15 Eastern')
-        if '"04:15"' not in (adl/'R/score_finalization_guard.R').read_text(encoding='utf-8'):
-            errors.append('ADL score-finality eligibility must agree with the 04:15 Thursday correction boundary')
+        if commissioner and "clock >= '04:00'" not in (commissioner/'scripts/CloudPolling.gs').read_text(encoding='utf-8'):
+            errors.append('Cloud scheduler must not start Thursday corrections before 04:00 Eastern')
+        if '"04:00"' not in (adl/'R/score_finalization_guard.R').read_text(encoding='utf-8'):
+            errors.append('ADL score-finality eligibility must agree with the 04:00 Thursday correction boundary')
         for root,parent in [(adl,'refresh_extension_calculator.yml'),(fafl,'refresh.yml')]:
             poll=(root/'.github/workflows/poll_score_corrections.yml').read_text(encoding='utf-8')
             if not all(marker in poll for marker in ('actions/cache/restore@v5','actions/cache/save@v5','.score_correction_observation.json')):

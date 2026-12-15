@@ -61,9 +61,9 @@ SMTP delivery. Do not create real roster/lineup changes merely to test an audit.
 
 ## Thursday Correction Readiness
 
-Thursday correction polling starts at 04:15 Eastern, not 03:45. This is an
-eligibility boundary after the normal approximately-04:00 MFL processing window,
-not proof that MFL has finished. Require reconciled standings/results/player
+Thursday correction polling opens at 04:00 Eastern. GitHub also schedules checks
+at 04:00, 04:05 and 04:10 Eastern. MFL may still be processing scores when
+polling begins. Require reconciled standings/results/player
 feeds and the same player-score revision observed at least five minutes apart.
 Cache the observation between polling jobs; a changed revision resets the wait.
 The half-hour-spaced GitHub backup slots must also be able to establish stability.
