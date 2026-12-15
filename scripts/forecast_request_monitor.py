@@ -63,21 +63,37 @@ def review(api, now, dry, report):
     if value is None:
         return
     validate(value)
-    if problem(value, now):
-        report(value)
-    if value['status'] == 'verified' or now < stamp(value['nextPollAt']):
-        return value
-    if paused(api):
-        print('Private forecast status dispatch deferred for budget conservation; completion and deadlines remain unverified.')
+    if value['status'] == 'verified':
         return value
     claim, checked = value.get('pollClaimedAt'), value.get('lastCheckedAt')
-    if claim and (not checked or stamp(checked) < stamp(claim)) and now < stamp(claim) + timedelta(minutes=10):
+    outstanding = claim and (not checked or stamp(checked) < stamp(claim))
+    active = outstanding and now < stamp(claim) + timedelta(minutes=10)
+    deadline = stamp(value['deadlineAt'])
+    overdue = problem(value, now)
+    due = now >= stamp(value['nextPollAt'])
+    # Give the existing due poll one chance to replace stale pre-deadline evidence.
+    # Never defer an unanswered expired lease or a completed negative check.
+    final = (now >= deadline and (not checked or stamp(checked) < deadline)
+             and not outstanding and due and not dry)
+    if active:
+        return value
+    if overdue and not final:
+        report(value)
+    if not due:
+        return value
+    if paused(api):
+        if final:
+            report(value)
+        print('Private forecast status dispatch deferred for budget conservation; completion and deadlines remain unverified.')
         return value
     if not dry:
         claimed = copy.deepcopy(value)
         claimed.update(pollClaimedAt=now.isoformat(), nextPollAt=(now + timedelta(minutes=20)).isoformat())
-        persist(PATH, original, claimed)
-        dispatch(value['signature'], value['week'])
+        try:
+            persist(PATH, original, claimed)
+            dispatch(value['signature'], value['week'])
+        except (OSError, RuntimeError):
+            if final:
+                report(value)
+            raise
     return value
-
-

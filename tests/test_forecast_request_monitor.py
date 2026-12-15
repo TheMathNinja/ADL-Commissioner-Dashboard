@@ -69,3 +69,32 @@ class MonitorTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class DeadlineRepair(unittest.TestCase):
+    def test_recheck_before_mail_once(self):
+        at = NOW + timedelta(minutes=147)
+        value = dict(state(), lastCheckedAt=(NOW + timedelta(minutes=82)).isoformat())
+        events = []
+        def save(path, old, new):
+            events.append('claim')
+            value.update(new)
+        with patch.object(monitor, 'read', return_value=(value, {})), patch.object(monitor, 'paused', return_value=False), patch.object(monitor, 'persist', side_effect=save), patch.object(monitor, 'dispatch', side_effect=lambda *a: events.append('poll')):
+            def review(t):
+                monitor.review(Mock(), t, False, lambda v: events.append('mail'))
+            review(at)
+            review(at + timedelta(minutes=3))
+            self.assertEqual(events, ['claim','poll'])
+            review(at + timedelta(minutes=10))
+            self.assertEqual(events, ['claim','poll','mail'])
+            value.update(status='verified')
+            review(at + timedelta(minutes=30))
+            self.assertEqual(events.count('mail'), 1)
+
+    def test_actual_failed_deadline_check_is_reported(self):
+        at = NOW + timedelta(minutes=106)
+        value = dict(state(), lastCheckedAt=at.isoformat(), status='attention',
+                     nextPollAt=(at+timedelta(hours=1)).isoformat())
+        with patch.object(monitor, 'read', return_value=(value, {})):
+            report = Mock()
+            monitor.review(Mock(), at, False, report)
+            report.assert_called_once()
