@@ -41,7 +41,7 @@ def fetch_context(season, league_id):
 
 
 def history_games(schedule, through):
-    """Accept only completed, internally consistent fantasy H2H results."""
+    """Index verified H2H results and explicit MFL byes. Conflicts stay unknown."""
     indexed = {}
     for week in rows(mapping(schedule).get('weeklySchedule')):
         if not isinstance(week, dict):
@@ -56,7 +56,15 @@ def history_games(schedule, through):
             if len(teams) != 2 or not all(isinstance(t, dict) for t in teams):
                 continue
             a, b = teams
-            ids = [str(t.get('id', '')).zfill(4) for t in teams]
+            ids = [str(t.get('id', '')) for t in teams]
+            if 'BYE' in ids:
+                team = ids[1 - ids.index('BYE')].zfill(4)
+                if team.isdigit() and team != '0000':
+                    key = (int(w), team)
+                    bye = dict(week=int(w), opponent='BYE', result='BYE')
+                    indexed[key] = bye if indexed.get(key, bye) == bye else None
+                continue
+            ids = [team.zfill(4) for team in ids]
             scores = [number(t.get('score')) for t in teams]
             if any(not i.isdigit() or i == '0000' for i in ids) or ids[0] == ids[1] or None in scores:
                 continue
@@ -75,14 +83,17 @@ def history_games(schedule, through):
 
 
 def streak(games, team, through):
-    recent = games.get((through, team))
-    if not recent or recent['result'] == 'T':
-        return None, 0
-    result = recent['result']
+    result = None
     count = 0
     for week in range(through, 0, -1):
         game = games.get((week, team))
-        if not game or game['result'] != result:
+        if not game or game['result'] == 'T':
+            break
+        if game['result'] == 'BYE':
+            continue
+        if result is None:
+            result = game['result']
+        if game['result'] != result:
             break
         count += 1
     return result, count

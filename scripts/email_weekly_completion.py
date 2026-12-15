@@ -397,7 +397,7 @@ def maybe_send_postseason_gotw(state, receipts, dry_run, force):
                                                    gotw_elo(repo, through), bracket,
                                                    rows(meta['franchises']['franchise']))
         games = history_games(fetch_context(season, lid).get('schedule'), through)
-        bonus = [r for r in csv_document(repo, 'data/bonus_games.csv') or [] if int(r['season']) == season]
+        bonus = postseason_bonus_results(repo, league, season)
         seeds[league] = {}
         for row in ranked[league]:
             row['blurb'] = postseason_blurb(row)
@@ -418,11 +418,24 @@ def maybe_send_postseason_gotw(state, receipts, dry_run, force):
     return True
 
 
+def postseason_bonus_results(repo, league, season):
+    """Use settled credits in both leagues, including the two Week 12 events."""
+    snapshot = document(repo, 'docs/bonus-games/snapshots.json') or {}
+    if snapshot.get('season') != season or snapshot.get('league') != league:
+        return []
+    return [dict(franchise_id=team['id'], event=event['event'], bonus_result=event['credit'])
+            for team in snapshot.get('weeks', {}).get('12', [])
+            for event in team.get('events', [])
+            if event.get('completed') and event.get('credit') in (0, 0.5, 1)]
+
+
 def bonus_streak(team, through, games, bonus_rows):
     rows = [r for r in bonus_rows if str(r['franchise_id']).zfill(4) == team]
     outcomes = []
     for week in range(1, through + 1):
-        outcomes.append((games.get((week, team)) or {}).get('result'))
+        result = (games.get((week, team)) or {}).get('result')
+        if result != 'BYE':
+            outcomes.append(result)
         if week not in (3, 6, 9, 12):
             continue
         events = [(f'Q{week//3}', f'pred_q{week//3}_bonus_wins')]

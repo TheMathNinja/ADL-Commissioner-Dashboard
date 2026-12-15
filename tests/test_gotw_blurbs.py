@@ -67,6 +67,39 @@ class BlurbTest(unittest.TestCase):
                       [game(5), game(6), game(6, c='0032', result='W'), game(7)]):
             self.assertEqual(b.streak(b.history_games(dict(weeklySchedule=games), 7), '0017', 7), ('L', 1))
 
+    def test_byes_preserve_streaks_before_and_after_return(self):
+        weeks = [game(1, result='L'), game(2, result='W'), game(3, result='W'),
+                 game(4, c='BYE'), game(5, a='BYE', c='0017'), game(6, result='W')]
+        bonus = [dict(franchise_id='0017', event='Q1', bonus_result='1'),
+                 dict(franchise_id='0017', event='Q2', bonus_result='1')]
+        for through, wins, label in [(4, 2, 'W3'), (5, 2, 'W3'), (6, 3, 'W5')]:
+            games = b.history_games(dict(weeklySchedule=weeks), through)
+            self.assertEqual(b.streak(games, '0017', through), ('W', wins))
+            self.assertEqual(email.bonus_streak('0017', through, games, bonus), label)
+
+    def test_explicit_bye_is_distinct_from_unknown_or_conflicting_history(self):
+        bye = dict(week='2', matchup=dict(franchise=[dict(id='0017'), dict(id='BYE')]))
+        for weeks, label in [([game(1), bye], 'L1'), ([game(1)], 'unavailable'),
+                             ([bye], 'unavailable'), ([game(1), bye, game(2)], 'unavailable')]:
+            games = b.history_games(dict(weeklySchedule=weeks), 2)
+            self.assertEqual(email.bonus_streak('0017', 2, games, []), label)
+
+    def test_postseason_byes_preserve_completed_bonus_credits(self):
+        events = [dict(event=name, credit=1, completed=True)
+                  for name in ('Q1', 'Q2', 'Q3', 'Q4', 'All-Season')]
+        snapshot = dict(league='FAFL', season=2026,
+                        weeks={'12': [dict(id='0017', events=events)]})
+        games = b.history_games(context([game(w, result='W') for w in range(1, 13)]
+                                        + [game(13, c='BYE'), game(14, c='BYE')])['schedule'], 14)
+        with patch.object(email, 'document', return_value=snapshot):
+            self.assertEqual(email.postseason_bonus_results('repo', 'ADL', 2026), [])
+            self.assertEqual(email.postseason_bonus_results('repo', 'FAFL', 2025), [])
+            bonus = email.postseason_bonus_results('repo', 'FAFL', 2026)
+            self.assertEqual(email.bonus_streak('0017', 14, games, bonus), 'W17')
+            events[-1]['completed'] = False
+            bonus = email.postseason_bonus_results('repo', 'FAFL', 2026)
+            self.assertEqual(email.bonus_streak('0017', 14, games, bonus), 'unavailable')
+
     def test_duplicates_do_not_double_count_streak(self):
         games = [game(6), game(6), game(7)]
         self.assertEqual(b.streak(b.history_games(dict(weeklySchedule=games), 7), '0017', 7), ('L', 2))

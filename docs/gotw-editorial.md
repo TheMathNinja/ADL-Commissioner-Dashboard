@@ -47,7 +47,9 @@ context and uses only remaining verified facts; it does not block email delivery
 Already-sent suggestions do not perform these extra reads.
 
 Only completed W/L/T pairs with consistent numeric scores through the forecast's
-through-week count. Gaps, ties, ambiguous doubleheaders, and missing results break
+through-week count. Skip explicit MFL byes even across consecutive weeks.
+The email streak field still includes Bonus Game outcomes in order.
+For blurb copy, gaps, ties, ambiguous doubleheaders, and missing results break
 streaks. Streaks describe H2H games, not Bonus Games or real NFL team streaks.
 Revenge refers to the latest verified meeting, never a future fixture or tie.
 Fantasy division membership comes from this league's configuration, not inferred
