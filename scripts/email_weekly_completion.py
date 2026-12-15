@@ -825,6 +825,29 @@ def correction_lines(result):
     return ['No weekly All-Play or completed Bonus Game outcomes changed.']
 
 
+def scoring_audit_lines(receipt):
+    unavailable = ['Scoring audit unavailable for this publication. MFL totals stand.']
+    try:
+        report = receipt['scoring_audit']
+        if report['version'] != 1 or not report['digest'] or report['digest'] != receipt['player_score_digest']:
+            return unavailable
+        count, total = report['checked'], report['available']
+        rows = report['differences']
+        if not (0 < count <= total and len(rows) <= count):
+            return unavailable
+        lines = [f'Scoring audit of published inputs — {count} of {total} player scores checked, '
+                 f'{len(rows)} discrepancies. MFL totals stand.']
+        if count < total:
+            lines.append(f'{total-count} scores lacked comparable event or position data.')
+        for row in rows:
+            name = ' '.join(str(row['name']).split())[:80]
+            lines.append(f"- {name} (MFL {int(row['id'])}) — official {row['official']:.1f}, "
+                         f"event calculation {row['calculated']:.1f} ({row['difference']:+.1f})")
+        return lines
+    except Exception:
+        return unavailable
+
+
 def message(process, checked):
     receipt = checked[0]['receipt']
     league = checked[0]['league']
@@ -894,6 +917,7 @@ def message(process, checked):
                   'Live site verified: ' + local_time(result['verified']),
                   'GitHub run: ' + result['url'],
                   'Dashboard: ' + result['site'], '']
+        lines += scoring_audit_lines(r) + ['']
         if process == 'corrections' and r['process'] == 'corrections':
             lines += correction_lines(result) + ['']
     return subject, '\n'.join(lines)

@@ -659,3 +659,14 @@ class ReceiptRecovery(unittest.TestCase):
             for preview in (True, False):
                 result = f.verified_recovery(f.COMMISSIONER, run, [job(run)], [later])
                 self.assertEqual(result, None if preview else later)
+
+class ScoringAuditTest(unittest.TestCase):
+    def test_advisory_only_and_revision_bound(self):
+        row=dict(name='Carter, Jalen',id='16233',official=33.6,calculated=36.6,difference=3)
+        report=dict(version=1,checked=10,available=11,differences=[row],digest='abc')
+        receipt=dict(player_score_digest='abc',scoring_audit=report)
+        body='\n'.join(m.scoring_audit_lines(receipt))
+        self.assertIn('10 of 11',body)
+        self.assertIn('official 33.6, event calculation 36.6 (+3.0)',body)
+        for bad in [None,{},dict(report,digest='other'),dict(report,differences=[{}])]:
+            self.assertIn('unavailable',m.scoring_audit_lines(dict(receipt,scoring_audit=bad))[0])
