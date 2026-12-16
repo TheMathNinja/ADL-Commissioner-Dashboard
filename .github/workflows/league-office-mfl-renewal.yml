@@ -65,6 +65,7 @@ jobs:
           import os
           import re
           import time
+          import urllib.error
           import urllib.parse
           import urllib.request
           import xml.etree.ElementTree as ET
@@ -77,6 +78,24 @@ jobs:
           jar = http.cookiejar.CookieJar()
           opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
           opener.addheaders = [('User-Agent', os.environ.get('MFL_USER_AGENT') or 'ADL-League-Office/1.0')]
+
+          def read_form(cookie):
+              # Only the commissioner form GET is safe to repeat.
+              for attempt in range(3):
+                  try:
+                      request = urllib.request.Request(lineup, headers={'Cookie': cookie})
+                      with opener.open(request, timeout=20) as response:
+                          return response.read(2_000_000).decode(errors='replace')
+                  except urllib.error.HTTPError as error:
+                      if (attempt == 2 or error.code not in (408, 502, 503, 504, 520, 521, 522, 524)
+                              or error.headers.get('Retry-After') is not None):
+                          raise
+                      error.close()
+                  except (TimeoutError, ConnectionResetError, urllib.error.URLError) as error:
+                      if attempt == 2 or not isinstance(getattr(error, 'reason', error), (TimeoutError, ConnectionResetError)):
+                          raise
+                  print('Transient MFL form read failure. Retrying the read-only check.')
+                  time.sleep((3, 9)[attempt])
 
           def fetch(url, session=None, data=None):
               headers = {'Cookie': 'MFL_USER_ID=' + session} if session else {}
@@ -113,7 +132,7 @@ jobs:
                   pass
               if not session:
                   raise RuntimeError('MFL login did not return an unattended session')
-              markup = fetch(lineup, session).decode(errors='replace')
+              markup = read_form('MFL_USER_ID=' + session)
               if not verify(markup):
                   links = [urllib.parse.urljoin(origin, html.unescape(url)) for url, label in re.findall(
                       r'<a\b[^>]*\bhref=["\']([^"\']+)["\'][^>]*>([\s\S]*?)</a>', markup, re.I)
@@ -139,9 +158,8 @@ jobs:
                   raise RuntimeError('MFL did not issue a complete commissioner cookie header')
               session = '; '.join(selected)
               jar.clear()
-              with opener.open(urllib.request.Request(lineup, headers={'Cookie': session}), timeout=20) as response:
-                  if not verify(response.read(2_000_000).decode(errors='replace')):
-                      raise RuntimeError('Renewed commissioner cookie header did not verify')
+              if not verify(read_form(session)):
+                  raise RuntimeError('Renewed commissioner cookie header did not verify')
               print('Verified the MFL commissioner lineup form without submitting it.')
               if os.environ['PUBLISH_SESSION'].lower() != 'true':
                   return
