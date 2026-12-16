@@ -19,13 +19,12 @@ jobs:
           r = requests.get(url, headers={'Authorization':'Bearer '+os.environ['READER']},allow_redirects=False,timeout=20)
           assert r.status_code == 200
           rows = r.json()['receipts']
-          print('Rows',len(rows))
-          for kind in sorted(set(str(x.get('kind')) for x in rows)):
-              if not kind.replace('-','').isalpha(): continue
-              subset = [x for x in rows if x.get('kind') == kind]
-              print(kind, len(subset), sorted(set().union(*(x.keys() for x in subset))))
-              if 'emerg' in kind.lower():
-                  for x in subset:
-                      if x.get('abbreviation')=='BUF' and 'washington' in str(x.get('player')).lower():
-                          print('BUF matching receipt',x.get('status')=='Completed',x.get('simulated') is False, str(x.get('playerId'))=='16216',str(x.get('id')).startswith('2026:'))
+          from datetime import datetime
+          completed = [x for x in rows if x.get('kind') == 'emergency-add' and
+                       x.get('status') == 'Completed' and x.get('simulated') is False]
+          for x in completed:
+              assert x['abbreviation'] and x['playerId']
+              start, end = [datetime.fromisoformat(x[k].replace('Z','+00:00')) for k in ('submittedAt','statusAt')]
+              assert start <= end and all(x[k].endswith('Z') for k in ('submittedAt','statusAt'))
+          print('Verified completed Emergency Add receipt fields:',len(completed))
           PY

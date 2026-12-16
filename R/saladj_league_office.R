@@ -41,7 +41,8 @@ read_league_office_acc <- function(season) {
   token <- Sys.getenv("ADL_OFFICE_LEDGER_READER")
   if (!nzchar(url) && !nzchar(token)) return(data.frame())
   if (!startsWith(url, "https://") || nchar(token) < 32L) stop("League Office ledger is not configured")
-  response <- httr::GET(url, httr::add_headers(Authorization = paste("Bearer", token)),
+  response <- httr::RETRY("GET", url, times = 3L, quiet = TRUE,
+    terminate_on = c(400L, 401L, 403L, 404L), httr::add_headers(Authorization = paste("Bearer", token)),
     httr::config(followlocation = 0L), httr::timeout(15))
   if (httr::status_code(response) != 200L) stop("League Office ledger request failed")
   payload <- jsonlite::fromJSON(httr::content(response, "text", encoding = "UTF-8"), simplifyVector = TRUE)

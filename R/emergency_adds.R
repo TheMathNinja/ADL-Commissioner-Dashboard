@@ -1,3 +1,5 @@
+source("R/saladj_league_office.R")
+source("R/office_emergency.R")
 # Emergency acquisition permission and commissioner contract entry are separate checks.
 emergency_add_key <- function(franchise, player_id, occurred_at) {
   paste(franchise, player_id, as.numeric(occurred_at), sep = "|")
@@ -188,7 +190,10 @@ emergency_add_context <- function(season, run_time, rosters = NULL, lookback_day
       games |> transmute(player_team = mfl_player_team(.data$home_team), kickoff_at),
       games |> transmute(player_team = mfl_player_team(.data$away_team), kickoff_at)
     ) |> filter(!is.na(.data$kickoff_at)) |> distinct()
+    office <- read_league_office_acc(season)
+    office_keys <- office_emergency_keys(adds, office, season)
     result <- assess_emergency_adds(adds, fetch_emergency_add_posts(season, franchises), pool, rosters, kickoffs, season, tx)
+    result$accepted <- union(result$accepted, office_keys)
   }
   result$transactions <- tx
   assign(key, result, .emergency_add_cache)
