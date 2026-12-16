@@ -12,3 +12,7 @@ for (bad in list(transform(r, simulated=TRUE),transform(r, status="Failed"),tran
 issued <- data.frame(violation_key=c("illegal_waiver_claim|2026|BUF|16216|2026-12-15","illegal_lineup|2026|LVR|14"))
 out <- reconcile_emergency_add_violations(issued,keys,2026,t+60)
 stopifnot(!is.na(out$rescinded_at[1]),is.na(out$rescinded_at[2]))
+for (scale in c(1,1000)) {
+  numeric_receipt <- transform(r,submittedAt=as.numeric(t)*scale,statusAt=as.numeric(t+5)*scale)
+  stopifnot(identical(keys,office_emergency_keys(a,numeric_receipt,2026)))
+}

@@ -3,7 +3,11 @@ office_emergency_keys <- function(adds, receipts, season) {
   if (!nrow(receipts) || !nrow(adds)) return(character())
   required <- c("id", "kind", "abbreviation", "playerId", "status", "simulated", "submittedAt", "statusAt")
   if (!all(required %in% names(receipts))) stop("Incomplete League Office receipt schema")
-  stamp <- function(x) as.POSIXct(strptime(as.character(x), "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC"))
+  stamp <- function(x) {
+    n <- suppressWarnings(as.numeric(as.character(x)))
+    if (is.finite(n)) return(as.POSIXct(if (n >= 1e12) n / 1000 else n, origin = "1970-01-01", tz = "UTC"))
+    as.POSIXct(strptime(as.character(x), "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC"))
+  }
   accepted <- character()
   for (i in which(receipts$kind == "emergency-add" & receipts$status == "Completed" &
                   !receipts$simulated & startsWith(receipts$id, paste0(season, ":")))) {

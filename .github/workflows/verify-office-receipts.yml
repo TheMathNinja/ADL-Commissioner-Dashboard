@@ -22,9 +22,13 @@ jobs:
           from datetime import datetime
           completed = [x for x in rows if x.get('kind') == 'emergency-add' and
                        x.get('status') == 'Completed' and x.get('simulated') is False]
+          def epoch(v):
+              if isinstance(v,(int,float)):
+                  return v/1000 if v>=1e12 else v
+              return datetime.fromisoformat(v.replace('Z','+00:00')).timestamp()
           for x in completed:
               assert x['abbreviation'] and x['playerId']
-              start, end = [datetime.fromisoformat(x[k].replace('Z','+00:00')) for k in ('submittedAt','statusAt')]
-              assert start <= end and all(x[k].endswith('Z') for k in ('submittedAt','statusAt'))
+              start, end = [epoch(x[k]) for k in ('submittedAt','statusAt')]
+              assert 1700000000 < start <= end < 1900000000
           print('Verified completed Emergency Add receipt fields:',len(completed))
           PY
