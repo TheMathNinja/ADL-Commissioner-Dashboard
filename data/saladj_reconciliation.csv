@@ -1,8 +1,9 @@
 franchise,mfl_saladj,saladj_expected,saladj_expected_known,difference,status,adjustment_count,saladj_row_count,known_penalty_rows,missing_penalty_rows,missing_penalty_players,accelerated_rows,acceleration_declaration_players
-ATL,133.12,108.97,108.97,24.15,MISMATCH,28,19,19,0,,4,Tatum Bethune; Kwity Paye; Justin Fields; Tyreek Hill
+ATL,133.12,110.23,110.23,22.89,MISMATCH,28,20,20,0,,4,Tatum Bethune; Kwity Paye; Justin Fields; Tyreek Hill
 BAL,17.61,6.98,6.98,10.63,MISMATCH,11,9,9,0,,0,
 BUF,6.97,5.08,5.08,1.89,MISMATCH,6,4,4,0,,0,
 CAR,46.4,41.08,41.08,5.32,MISMATCH,13,10,10,0,,0,
+CHI,24.43,14.59,14.59,9.84,MISMATCH,9,7,7,0,,0,
 CLE,54.57,48.63,48.63,5.94,MISMATCH,10,8,8,0,,1,Courtland Sutton
 DAL,36.44,12.81,12.81,23.63,MISMATCH,8,4,4,0,,0,
 DEN,42.62,37.98,37.98,4.64,MISMATCH,12,9,9,0,,0,
@@ -18,10 +19,9 @@ MIN,109.95,100.36,100.36,9.59,MISMATCH,14,9,9,0,,6,Tershawn Wharton; Sam Darnold
 NEP,27.6,9.95,9.95,17.65,MISMATCH,7,4,4,0,,0,
 NYG,64.28,63.37,63.37,0.91,MISMATCH,13,12,12,0,,2,Courtland Sutton; Robert Spillane
 NYJ,-5.27,-11,-11,5.73,MISMATCH,3,2,2,0,,0,
+PHI,13.76,10.38,10.38,3.38,MISMATCH,6,5,5,0,,1,
 SEA,44.92,17.41,17.41,27.51,MISMATCH,15,8,8,0,,0,
 WAS,4.45,-2.27,-2.27,6.72,MISMATCH,10,8,8,0,,0,
-CHI,24.43,,15.85,,INCOMPLETE_FORMULA,9,9,8,1,14978,0,
-PHI,13.76,,10.38,,INCOMPLETE_FORMULA,6,6,5,1,13879,1,
 ARI,5.94,5.94,5.94,0,MATCH,4,4,4,0,,0,
 GBP,16.64,16.64,16.64,0,MATCH,4,4,4,0,,1,Azeez Ojulari
 LVR,-1.6,-1.6,-1.6,0,MATCH,6,6,6,0,,0,
