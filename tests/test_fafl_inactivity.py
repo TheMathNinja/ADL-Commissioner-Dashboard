@@ -279,3 +279,32 @@ class ReceiptReadTests(unittest.TestCase):
             m.save_watch_state({'digest':'done'},'owner/repo',api,sleep=Mock(),expected={'receipt':'accepted'})
         self.assertEqual(api.call_count,4)
         self.assertTrue(all('method' not in c.kwargs for c in api.call_args_list))
+
+class AtomicDigestTests(unittest.TestCase):
+    def test_digest_claim_then_atomic_acceptance(self):
+        state={'incidents':{},'coverage':['fixture']}
+        saved=[]
+        send=Mock()
+        def run():
+            return m.deliver_action_digest(state,[],['test@example.invalid'],datetime(2026,1,1,tzinfo=timezone.utc),
+                                           send,lambda:saved.append(copy.deepcopy(state)))
+        self.assertTrue(run())
+        self.assertEqual(len(saved),2)
+        self.assertNotIn('digest_signature',saved[0])
+        key=m.ACTION_DIGEST_PREFIX+saved[1]['digest_signature']
+        self.assertEqual(saved[0]['delivery_receipts'][key]['status'],'sending')
+        self.assertEqual(saved[1]['delivery_receipts'][key]['status'],'accepted')
+        self.assertFalse(run())
+        send.assert_called_once()
+
+    def test_confirmed_revision_avoids_stale_get_and_rejects_competing_update(self):
+        api=Mock(return_value={'content':{'sha':'accepted'}})
+        sha=m.save_watch_state({'status':'accepted'},'owner/repo',api,expected={'status':'sending'},confirmed_sha='claim')
+        self.assertEqual(sha,'accepted')
+        self.assertEqual(api.call_count,1)
+        self.assertEqual(api.call_args.args[1]['sha'],'claim')
+        conflict=m.urllib.error.HTTPError('url',409,'Conflict',{},None)
+        api=Mock(side_effect=[conflict,{'sha':'other','content':m.base64.b64encode(b'{"different":1}').decode()}])
+        with self.assertRaisesRegex(RuntimeError,'changed concurrently'):
+            m.save_watch_state({'status':'accepted'},'owner/repo',api,sleep=Mock(),expected={'status':'sending'},confirmed_sha='claim')
+        self.assertEqual(api.call_count,2)

@@ -15,30 +15,35 @@ STATE_PATH='data/fafl_inactivity/state_2026.json'
 ACTION_DIGEST_PREFIX='fafl-inactivity-action:'
 ACTION_DIGEST_INTERVAL=timedelta(hours=24)
 
-def save_watch_state(updated, repo, request, sleep=time.sleep, *, expected=None):
+def save_watch_state(updated, repo, request, sleep=time.sleep, *, expected=None, confirmed_sha=None):
     url=f'https://api.github.com/repos/{repo}/contents/{STATE_PATH}'
     # A branch read can briefly lag the receipt we just saved. Never base a
     # digest on a stale SHA or silently adopt a concurrent worker's document.
-    for delay in (0,1,2,4):
-        if delay:sleep(delay)
-        old=request(url+'?ref=main')
-        baseline=json.loads(base64.b64decode(old['content'])) if old else None
-        if expected is None or (baseline if old else {})==expected:break
+    if confirmed_sha and expected is not None:
+        # GitHub enforces this file revision on PUT, even if main's GET is stale.
+        old={'sha':confirmed_sha}
+        baseline=expected
     else:
-        raise RuntimeError('Inactivity state changed concurrently; reload before sending notices')
+        for delay in (0,1,2,4):
+            if delay:sleep(delay)
+            old=request(url+'?ref=main')
+            baseline=json.loads(base64.b64decode(old['content'])) if old else None
+            if expected is None or (baseline if old else {})==expected:break
+        else:
+            raise RuntimeError('Inactivity state changed concurrently; reload before sending notices')
     for attempt in range(4):
         if attempt:
             sleep(2**attempt)
             old=request(url+'?ref=main')
             remote=json.loads(base64.b64decode(old['content'])) if old else None
-            if remote==updated:return
+            if remote==updated:return old["sha"]
             if remote!=baseline:
                 raise RuntimeError('Inactivity state changed concurrently; reload before sending notices')
         payload={'message':'Record FAFL inactivity watch state','branch':'main','content':base64.b64encode((json.dumps(updated,indent=2)+'\n').encode()).decode()}
         if old:payload['sha']=old['sha']
         try:
-            request(url,payload,method='PUT')
-            return
+            result=request(url,payload,method='PUT')
+            return ((result or {}).get('content') or {}).get('sha')
         except urllib.error.HTTPError as error:
             if error.code not in (409,429,500,502,503,504) or attempt==3:raise
 
@@ -332,10 +337,17 @@ def deliver_action_digest(updated, delivery_problems, commissioners, now, send, 
     legacy_key=ACTION_DIGEST_PREFIX+previous_format
     if key not in receipts and legacy_key in receipts:
         key=legacy_key
+    def persist_digest():
+        # Keep the pre-send claim separate. Commit acceptance and the deduplication
+        # signature in one state revision so a stale branch read cannot split them.
+        if updated['delivery_receipts'][key]['status']=='accepted':
+            updated['digest_signature']=signature
+        save()
+
     sent=deliver_once(updated,key,
-                      lambda:send('FAFL Inactivity Watch - Action Required','\n'.join(lines),key,to=','.join(commissioners)),save)
-    updated['digest_signature']=signature
-    save()
+                      lambda:send('FAFL Inactivity Watch - Action Required','\n'.join(lines),key,to=','.join(commissioners)),persist_digest)
+    if not sent:
+        persist_digest()  # Repair a legacy accepted receipt without sending again.
     return sent
 
 
@@ -380,9 +392,10 @@ def main():
                       'incidents':[dict(franchise=i['franchise'],rule=i['rule'],count=i['count'],status=i['status'],observed=i['observed'])for i in updated['incidents'].values()]}))
     if args.dry_run:return
     expected=state
+    confirmed_sha=None
     def save():
-        nonlocal expected
-        save_watch_state(updated,repo,mail.get_json,expected=expected)
+        nonlocal expected,confirmed_sha
+        confirmed_sha=save_watch_state(updated,repo,mail.get_json,expected=expected,confirmed_sha=confirmed_sha)
         expected=copy.deepcopy(updated)
     save()
     delivery_problems=deliver_owner_notices(updated,franchises,mail.send_email,save,commissioners=commissioners)
