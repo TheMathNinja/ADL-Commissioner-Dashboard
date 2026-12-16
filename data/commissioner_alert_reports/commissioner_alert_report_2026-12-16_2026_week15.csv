@@ -1,0 +1,2 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,15,2026-12-16 10:29:42 UTC,Illegal Lineup Warning,warning,AFC,BAL,Baltimore Ravens,"Starting lineups require 12 defensive starters, including minimum 2 CB",11 defensive starters (1 CB),Must start 1 additional CB,,"[""position:CB""]",
