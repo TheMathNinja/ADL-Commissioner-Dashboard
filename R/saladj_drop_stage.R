@@ -52,7 +52,7 @@ saladj_contract_grid <- function(sheet_id, conference, season) {
       !identical(vapply(c(15L, 18L, 19L), function(j) as.character(field(1, j)), ""),
                  c("ACC", "ENTD?", "RVSD?"))) stop("Unexpected Contract Admin SalAdj column layout")
   if (length(rows_data) < 2L) stop("SalAdj grid has no data rows")
-  rows <- seq.int(2L, length(rows_data))
+  rows <- saladj_present_rows(vapply(seq_along(rows_data), function(i) as.character(field(i, 1)), ""))
   list(tab = tab, rows = rows,
        value = function(row, col) field(row, col),
        has_formulas = function(row) all(vapply(8:9, function(col) startsWith(as.character(read_value(row, col, "userEnteredValue")), "="), TRUE)),
@@ -138,4 +138,10 @@ saladj_same_drop_inputs <- function(a, b) {
   keys <- c("DATE", "FRAN", "SALARY", "YEARS", "CONTRACT")
   isTRUE(all.equal(a[keys], b[keys], check.attributes = FALSE)) &&
     identical(normalize_player_token(a$PLAYER), normalize_player_token(b$PLAYER))
+}
+
+saladj_present_rows <- function(labels) {
+  divider <- which(trimws(labels) == "PRESENT-SEASON TRANSACTIONS")
+  if (length(divider) != 1L || divider >= length(labels)) stop("Invalid present-season SalAdj section")
+  seq.int(divider + 1L, length(labels))
 }

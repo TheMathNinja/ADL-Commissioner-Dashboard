@@ -1,0 +1,5 @@
+season,franchise_id,team,player_id,player,utc_epoch,dropped_at_utc,type,decision,reason,recorded_date
+2026,0005,CHI,14978,Michael Danna,1797206741,2026-12-14 00:05:41,LOAD_ROSTERS,test,Commissioner reversed test - exclude from penalties and exception reports,2026-12-16
+2026,0005,CHI,16012,Dee Alford,1797206741,2026-12-14 00:05:41,LOAD_ROSTERS,test,Commissioner reversed test - exclude from penalties and exception reports,2026-12-16
+2026,0003,PHI,13879,Kyle Allen,1797207715,2026-12-14 00:21:55,LOAD_ROSTERS,test,Commissioner reversed test - exclude from penalties and exception reports,2026-12-16
+2026,0009,ATL,14905,CJ Henderson,1796740934,2026-12-08 14:42:14,FREE_AGENT,penalty,Commissioner confirmed penalty - subsequent auction was not a waiver claim,2026-12-16

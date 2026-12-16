@@ -953,6 +953,8 @@ if (all(is.na(tx_enriched$DATE_raw))) {
 
 tx_enriched <- tx_enriched %>%
   dplyr::select(-dplyr::any_of("DATE_raw_fallback")) %>%
+  dplyr::filter(!(.data$type_desc %in% "dropped" &
+    adl_drop_decision(current_season, .data$franchise_id, .data$player_id, .data$DATE_raw, .data$type) %in% "test")) %>%
   dplyr::mutate(DATE_local = lubridate::with_tz(.data$DATE_raw, tzone = "America/Toronto")) %>%
   dplyr::filter(.data$DATE_local > cutoff_end_local) %>%
   dplyr::select(-"DATE_local") %>%
@@ -1361,6 +1363,7 @@ sd_rows <- tx_enriched %>%
     current_same_conf_elsewhere = !is.na(.data$current_claim_franchise_id) |
       .data$collapsed_current_same_conf_elsewhere,
     waiver_claim_evidence = !.data$missing_salary_snapshot &
+      !(adl_drop_decision(current_season, .data$franchise_id, .data$player_id, .data$DATE_raw, .data$type) %in% "penalty") &
       (
         !is.na(.data$current_claim_franchise_id) |
           (

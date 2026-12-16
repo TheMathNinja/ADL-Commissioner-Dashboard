@@ -81,3 +81,5 @@ invisible(saladj_http("GET", "https://www46.myfantasyleague.com/2026/export", fu
   "fixture read-back", now = now_mock, sleep = sleep_mock))
 stopifnot(tail(sleeps, 1) == 9)
 message("SalAdj endpoint sanitization, Retry-After and single-attempt MFL POST tests passed.")
+
+source("scripts/test_saladj_event_scope.R")

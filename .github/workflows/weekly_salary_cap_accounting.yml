@@ -146,6 +146,26 @@ jobs:
         if: steps.localtime.outputs.should_run == 'true'
         run: Rscript scripts/test_taxi_exemptions.R
 
+      - name: Reconcile recent drops once before a new official snapshot
+        if: steps.localtime.outputs.capture_needed == 'true' && steps.localtime.outputs.notify_needed == 'true' && inputs.authorize_official_snapshot && !inputs.overwrite_existing_week && inputs.reconstructed_cutoff_utc == '' && github.ref == 'refs/heads/main'
+        id: drops
+        continue-on-error: true
+        env:
+          ADL_LEAGUE_ID: ${{ secrets.ADL_LEAGUE_ID }}
+          MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+          MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+          MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
+          ADL_OFFICE_LEDGER_URL: ${{ vars.ADL_OFFICE_LEDGER_URL }}
+          ADL_OFFICE_LEDGER_READER: ${{ secrets.ADL_OFFICE_LEDGER_READER }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          ADL_SALADJ_SEND_EMAIL: 'false'
+          ADL_SALADJ_POSTING_MODE: apply
+          ADL_SALADJ_POSTING_REVIEW_FILE: ${{ runner.temp }}/cap-drop-review.csv
+        run: |
+          Rscript scripts/test_saladj_event_scope.R
+          Rscript scripts/run_saladjcurator.R
+          test ! -s "$ADL_SALADJ_POSTING_REVIEW_FILE"
+
       - name: Run salary cap accounting
         if: steps.localtime.outputs.capture_needed == 'true'
         env:
@@ -269,6 +289,9 @@ jobs:
           if ! python3 scripts/cap_snapshot_review.py "$CURRENT_SEASON" "$SNAPSHOT_WEEK" > "$RUNNER_TEMP/cap-review.txt"; then
             echo "::warning::Salary reconciliation unavailable; the confirmation will request review."
             echo "Salary reconciliation: unavailable. Compare the snapshot, MFL and Contract Admin before entering CORR." > "$RUNNER_TEMP/cap-review.txt"
+          fi
+          if [ "${{ steps.drops.outcome }}" = failure ]; then
+            echo "Pre-snapshot drop reconciliation incomplete. Check the Curator and MFL before applying corrections." >> "$RUNNER_TEMP/cap-review.txt"
           fi
           cat "$RUNNER_TEMP/cap-review.txt"
 

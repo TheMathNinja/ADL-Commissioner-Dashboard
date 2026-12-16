@@ -236,13 +236,17 @@ build_waiver_corrections <- function(
       dplyr::mutate(DATE_raw = as.POSIXct(.data$timestamp, tz = "UTC"))
   }
 
+  admin <- adl_admin_drops(ffscrapr::mfl_getendpoint(conn, endpoint = "transactions")[["content"]][["transactions"]][["transaction"]],
+                           current_season, window$start, window$end)
   tx_window <- tx %>%
+    dplyr::filter(.data$type == "FREE_AGENT") %>%
+    dplyr::bind_rows(admin) %>%
     dplyr::mutate(
       franchise_id = stringr::str_pad(as.character(.data$franchise_id), width = 4, side = "left", pad = "0")
     ) %>%
     add_conf_fields("franchise_id") %>%
     dplyr::filter(
-      .data$type == "FREE_AGENT",
+      .data$type %in% c("FREE_AGENT", "LOAD_ROSTERS"),
       .data$type_desc == "dropped",
       !is.na(.data$DATE_raw),
       .data$DATE_raw >= window$start,
@@ -317,6 +321,7 @@ build_waiver_corrections <- function(
       salary_snap = .data$roster_salary,
       years_snap = .data$roster_years,
       info_snap = .data$roster_contractInfo,
+      prior_player = .data$player_name,
       salary_snapshot_time = .data$snapshot_time
     )
 
@@ -350,7 +355,7 @@ build_waiver_corrections <- function(
       CONF = dplyr::coalesce(.data$CONF, ""),
       FRAN = dplyr::coalesce(.data$FRANCHISE, ""),
       FRANCHISE_ID = .data$franchise_id,
-      PLAYER = clean_cap_player_names(.data$player_name),
+      PLAYER = clean_cap_player_names(dplyr::coalesce(.data$player_name, .data$prior_player, .data$player_id)),
       PLAYER_ID = .data$player_id,
       SALARY = dplyr::if_else(.data$missing_salary_snapshot, "CHECK", as.character(.data$salary_snap)),
       YEARS = dplyr::if_else(.data$missing_salary_snapshot, "CHECK", as.character(.data$years_snap)),
