@@ -1,34 +1,6 @@
 The Commissioner Error Checker found salary-adjustment discrepancies.
 
-Error Type: Incomplete formula in NFC Sal Adj tab (Contract Admin Sheet)
-Expected Sal Adj tab entry: CHI | 14978 | Amount/formula pending
-Original transaction/drop: Dec 13, 2026 at 7:05:41 PM ET
-Required: Complete the penalty formula before reconciling this entry.
-
-Error Type: Incomplete formula in NFC Sal Adj tab (Contract Admin Sheet)
-Expected Sal Adj tab entry: PHI | 13879 | Amount/formula pending
-Original transaction/drop: Dec 13, 2026 at 7:21:55 PM ET
-Required: Complete the penalty formula before reconciling this entry.
-
-Error Type: Missing entry in MFL salary adjustments
-Expected MFL salary-adjustment entry: BUF | Jalen Thompson | Penalty/adjustment: $1.31
-Original transaction/drop: Dec 14, 2026 at 8:03:35 PM ET
-Required: Add the missing $1.31 MFL entry to BUF.
-
-Error Type: Missing entry in MFL salary adjustments
-Expected MFL salary-adjustment entry: CHI | Dee Alford | Penalty/adjustment: $1.26
-Original transaction/drop: Dec 13, 2026 at 7:05:41 PM ET
-Required: Add the missing $1.26 MFL entry to CHI.
-
-Error Type: Missing entry in MFL salary adjustments
-Expected MFL salary-adjustment entry: HOU | David Montgomery | Penalty/adjustment: $10.22
-Original transaction/drop: Dec 11, 2026 at 1:11:27 PM ET
-Required: Add the missing $10.22 MFL entry to HOU.
-
-HOU | David Montgomery | Drop 2026-12-11 18:11:27
-Required: Review automatic posting result: Verification failed: Contract Admin: penalty or controls did not pass the Curator check ( row 28, current=0, future=0)
-
-CHI | Dee Alford | Drop 2026-12-14 00:05:41
-Required: Review automatic posting result: Verification failed: Contract Admin: penalty or controls did not pass the Curator check ( row 41, current=0, future=0)
+BUF | Jalen Thompson | Drop 2026-12-15 01:03:35
+Required: Review automatic posting result: Verification failed: Contract Admin: penalty or controls did not pass the Curator check ( row 29, current=0, future=0)
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.

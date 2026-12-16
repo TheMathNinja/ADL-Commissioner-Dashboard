@@ -1,7 +1,7 @@
 franchise,mfl_saladj,saladj_expected,saladj_expected_known,difference,status,adjustment_count,saladj_row_count,known_penalty_rows,missing_penalty_rows,missing_penalty_players,accelerated_rows,acceleration_declaration_players
 ATL,133.12,108.97,108.97,24.15,MISMATCH,28,19,19,0,,4,Tatum Bethune; Kwity Paye; Justin Fields; Tyreek Hill
 BAL,17.61,6.98,6.98,10.63,MISMATCH,11,9,9,0,,0,
-BUF,6.97,3.82,3.82,3.15,MISMATCH,6,3,3,0,,0,
+BUF,6.97,5.08,5.08,1.89,MISMATCH,6,4,4,0,,0,
 CAR,46.4,41.08,41.08,5.32,MISMATCH,13,10,10,0,,0,
 CLE,54.57,48.63,48.63,5.94,MISMATCH,10,8,8,0,,1,Courtland Sutton
 DAL,36.44,12.81,12.81,23.63,MISMATCH,8,4,4,0,,0,
