@@ -296,6 +296,18 @@ FINAL_LINEUP_WAIT = timedelta(minutes=45)
 
 
 def independently_monitored(repo, run):
+    # Push-only provider probes belong to the private migration branch.
+    # Keep failures in Actions. Never replay credential probes or count
+    # another provider's success as recovery. Production CHI remains monitored.
+    if (repo == GUARDIAN and run.get('event') == 'push'
+            and run.get('head_branch') == 'chi/cloud-shadow-week15'
+            and run.get('path') in {
+                '.github/workflows/chi-provider-checks.yml',
+                '.github/workflows/chi-sources.yml',
+                '.github/workflows/chi-fs.yml',
+                '.github/workflows/chi-browser.yml',
+            }):
+        return True
     # The Apps Script health timer retries this reporter and checks healthyAt.
     # Reporting individual attempts here would duplicate that incident.
     if repo != COMMISSIONER:

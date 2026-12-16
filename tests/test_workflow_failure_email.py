@@ -1521,3 +1521,16 @@ class GamedayReports(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class ChiDiagnosticRouting(unittest.TestCase):
+    def test_migration_probes_stay_in_actions_only(self):
+        for name in ('chi-provider-checks', 'chi-sources', 'chi-fs', 'chi-browser'):
+            run = dict(event='push', head_branch='chi/cloud-shadow-week15',
+                       path=f'.github/workflows/{name}.yml', _account_report=True)
+            self.assertTrue(m.independently_monitored(m.GUARDIAN, run))
+            self.assertFalse(m.independently_monitored(m.COMMISSIONER, run))
+            for change in [dict(head_branch='main'), dict(event='schedule'),
+                           dict(event='workflow_dispatch'), dict(head_branch='another'),
+                           dict(path='.github/workflows/guardian.yml'),
+                           dict(path='.github/workflows/chi-shadow.yml')]:
+                self.assertFalse(m.independently_monitored(m.GUARDIAN, dict(run, **change)))
