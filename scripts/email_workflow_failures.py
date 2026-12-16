@@ -326,7 +326,21 @@ def runs(repo):
     branch = '' if account else '&branch=main'
     size = 100 if account else 20
 
+    class PageMismatch(RuntimeError):
+        pass
+
     def window(start, stop):
+        # Never expose partial attempts. Keep the original bounds and retry
+        # only inconsistent pagination, not denial, backoff or writer calls.
+        try:
+            rows = list(pages(start, stop, size))
+        except PageMismatch as error:
+            print(f'{repo}: {error}; rechecking the same interval with smaller pages')
+            mail.time.sleep(2)
+            rows = list(pages(start, stop, size // 2))
+        return rows
+
+    def pages(start, stop, size):
         interval = f'{start:%Y-%m-%dT%H:%M:%SZ}..{stop:%Y-%m-%dT%H:%M:%SZ}'
         seen = set()
         for page in range(1, 1000 // size + 1):
@@ -343,14 +357,14 @@ def runs(repo):
             for run in batch:
                 if total is not None:
                     if run['id'] in seen:
-                        raise RuntimeError('Duplicate Actions page entry')
+                        raise PageMismatch('Duplicate Actions page entry')
                     seen.add(run['id'])
                 yield run
             if len(batch) < size or total is not None and len(seen) == total:
                 if total is not None and len(seen) != total:
-                    raise RuntimeError('Incomplete Actions page')
+                    raise PageMismatch('Incomplete Actions page')
                 return
-        raise RuntimeError('Unverified Actions search limit')
+        raise PageMismatch('Unverified Actions search limit')
 
     yield from window(end - timedelta(days=LOOKBACK_DAYS), end)
 
@@ -2380,7 +2394,10 @@ def main():
             if watchdog_only and repo not in histories:
                 continue
             history = histories[repo] if watchdog_only else list(runs(repo))
-        except (OSError, RuntimeError, ValueError, KeyError):
+        except (OSError, RuntimeError, ValueError, KeyError) as error:
+            cause = error.__cause__ or error
+            status = cause.code if isinstance(cause, urllib.error.HTTPError) else 'unknown'
+            print(f'History unavailable for {repo}: {type(cause).__name__}, HTTP {status}')
             coverage_errors.append(repo)
             continue  # A private API outage must not stop public failure reporting.
         if repo == GUARDIAN:

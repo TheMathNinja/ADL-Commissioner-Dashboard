@@ -187,6 +187,18 @@ if __name__ == '__main__':
 
 
 class HistoryCoverage(unittest.TestCase):
+    def test_atomic_history_repair(self):
+        complete = {'total_count': 2, 'workflow_runs': [{'id': 2}, {'id': 1}]}
+        for ids in ([2], [2, 2]):
+            partial = {'total_count': 2, 'workflow_runs': [{'id': i} for i in ids]}
+            with patch.object(m.mail.time, 'sleep'), patch.object(m, 'api', side_effect=[partial, complete]) as read:
+                self.assertEqual(list(m.runs(m.GUARDIAN)), complete['workflow_runs'])
+                self.assertEqual(len({c.args[1].split('created=')[1] for c in read.call_args_list}), 1)
+        with patch.object(m, 'api', side_effect=RuntimeError('denied')) as read:
+            with self.assertRaises(RuntimeError):
+                list(m.runs(m.GUARDIAN))
+            self.assertEqual(read.call_count, 1)
+
     def test_splits_capped_search_newest_first_without_boundary_gap(self):
         results = [{'total_count': 2500, 'workflow_runs': []},
                    {'total_count': 1, 'workflow_runs': [{'id': 2}]},
