@@ -374,6 +374,7 @@ saladj_expected_by_franchise <- function(path, season = get_current_season(), ac
         is_jt,
         is_accelerated,
         is_accelerated_declared,
+        is_accelerated_csv,
         plus_raw,
         plus_amount
       ))
@@ -1163,6 +1164,8 @@ audit_contract_admin_control_fields <- function(expected_entries, sheet_entries,
       field <- controls$field[[j]]
       if (identical(isTRUE(expected[[field]]), isTRUE(actual[[field]]))) next
       label <- controls$label[[j]]
+      board_only <- label == "ACC" && isTRUE(expected$is_accelerated_declared) &&
+        identical(expected$is_accelerated_csv, FALSE)
       direction <- if (isTRUE(expected[[field]])) "missing" else "unexpected"
       finding_index <- finding_index + 1L
       findings[[finding_index]] <- tibble(
@@ -1184,7 +1187,10 @@ audit_contract_admin_control_fields <- function(expected_entries, sheet_entries,
         ),
         transaction_date = format_audit_datetime(expected$row_date),
         mfl_entered_at = format_audit_datetime(actual$entered_at),
-        action = if (isTRUE(expected[[field]])) {
+        board_only_acc = board_only,
+        action = if (board_only) {
+          board_acc_guidance(expected$franchise)
+        } else if (isTRUE(expected[[field]])) {
           paste0("Mark ", label, " with x in Contract Admin and let its penalty formula recalculate.")
         } else {
           paste0("Remove the unexpected ", label, " mark in Contract Admin and let its penalty formula recalculate.")
@@ -1335,6 +1341,12 @@ checker_row_value <- function(row, name, default = "") {
   as.character(row[[name]][[1]])
 }
 
+board_acc_guidance <- function(team) {
+  paste0("Check League Office for a newer receipt. If none exists and the window is open, ask ",
+         team, " to submit Accelerate Cap Hit in League Office. A message-board post alone does not file it. ",
+         "If the window has closed, refer it for review. Leave Contract Admin and MFL unchanged.")
+}
+
 format_checker_finding <- function(row) {
   if (identical(as.character(row$issue), "SALADJ_POSTING_REVIEW")) {
     return(paste0(row$expected_franchise, " | ", row$player, " | Drop ", row$transaction_date,
@@ -1376,6 +1388,18 @@ format_checker_finding <- function(row) {
       if (!is.na(actual) && !is.na(expected) && sprintf("%.2f", actual) == sprintf("%.2f", expected)) {
         paste0(year, " Sheet penalty: ", show_amount(actual), " (unchanged; matches expected).")
       } else paste0(year, " Sheet penalty: ", show_amount(actual), "; expected ", show_amount(expected))
+    }
+    if (missed_acc_control(row) && isTRUE(row$board_only_acc)) {
+      return(c(
+        paste0(row$expected_franchise, " | ", sub(" \\([^()]+\\)$", "", row$player),
+               " — Message-board acceleration without a matching ACC flag in the latest export"),
+        paste0("Dropped: ", row$transaction_date),
+        paste0("If accepted, the penalties would change from ", show_amount(row$actual_amount),
+               " to ", show_amount(row$expected_amount), " in ", penalty_season, " and from ",
+               show_amount(row$actual_future_amount), " to ", show_amount(row$expected_future_amount),
+               " in ", next_season, "."),
+        board_acc_guidance(row$expected_franchise), ""
+      ))
     }
     if (missed_acc_control(row)) {
       return(c(
@@ -1627,7 +1651,9 @@ build_checker_email_body <- function(error_report) {
   }))
   only_pending <- nrow(error_report) > 0L && all(error_report$issue == "PENDING_MFL_ENTRY")
   has_pending <- any(error_report$issue == "PENDING_MFL_ENTRY")
-  intro <- if (only_pending) {
+  intro <- if (any(error_report$board_only_acc %in% TRUE)) {
+    "The Commissioner Error Checker found a message-board acceleration requiring League Office verification."
+  } else if (only_pending) {
     paste0(
       "The Commissioner Error Checker found salary adjustments awaiting MFL entry ",
       "before the next official cap snapshot."
@@ -2071,6 +2097,15 @@ if (arg_flag("self-test-name-matching")) {
       actual_future_amount = c(1.65, 1.56, NA_real_)))) == 2L,
     nrow(group_control_flag_consequences(mutate(missed_acc_report,
       transaction_date = c("Dec 8", transaction_date[-1])))) == 2L
+  )
+  board_case <- mutate(missed_acc, board_only_acc = TRUE, expected_franchise = "KCC",
+                       player = "Jaquan Brisker (ACC)")
+  board_body <- build_checker_email_body(board_case)
+  stopifnot(
+    grepl("ask KCC to submit Accelerate Cap Hit in League Office", board_body, fixed = TRUE),
+    grepl("message-board post alone", board_body, fixed = TRUE),
+    !grepl("Check ACC|update the MFL entry", board_body),
+    !grepl("ask PHI", compact, fixed = TRUE)
   )
   separate_drop <- control_pair
   separate_drop$transaction_date[[2]] <- "Oct 21, 2026 at 10:46:12 AM ET"
@@ -2528,6 +2563,8 @@ if (send_email && (combined_action_email || nrow(email_report))) {
     }
     subject <- if (combined_action_email) {
       "[ADL Commissioner Alerts] Salary-adjustment action report"
+    } else if (any(new_errors$board_only_acc %in% TRUE)) {
+      "[ADL Commissioner Alerts] League Office acceleration follow-up"
     } else if (all(new_errors$issue == "PENDING_MFL_ENTRY")) {
       "[ADL Commissioner Alerts] Warning: salary adjustments pending MFL entry"
     } else if (any(new_errors$issue == "PENDING_MFL_ENTRY")) {
