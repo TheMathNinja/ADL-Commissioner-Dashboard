@@ -365,3 +365,7 @@ MISSING_ENTRY|HOU|NA|David Montgomery|10.22|NA,2026-12-15 05:24:10 EST
 "SalAdj posting|SALADJ_POSTING_REVIEW|HOU|NA|David Montgomery|NA|NA|2026-12-11 18:11:27|Review automatic posting result: Verification failed: Contract Admin: penalty or controls did not pass the Curator check ( row 28, current=0, future=0)",2026-12-15 05:24:10 EST
 "SalAdj posting|SALADJ_POSTING_REVIEW|CHI|NA|Dee Alford|NA|NA|2026-12-14 00:05:41|Review automatic posting result: Verification failed: Contract Admin: penalty or controls did not pass the Curator check ( row 41, current=0, future=0)",2026-12-15 05:24:10 EST
 "SalAdj posting|SALADJ_POSTING_REVIEW|BUF|NA|Jalen Thompson|NA|NA|2026-12-15 01:03:35|Review automatic posting result: Verification failed: Contract Admin: penalty or controls did not pass the Curator check ( row 29, current=0, future=0)",2026-12-16 05:23:46 EST
+SalAdj posting|SALADJ_POSTING_REVIEW|DAL|NA|Devin Bush|NA|NA|2026-12-16 23:55:07|Verify the waiver outcome. No MFL charge was submitted.,2026-12-16 21:27:20 EST
+SalAdj posting|SALADJ_POSTING_REVIEW|KCC|NA|Jaquan Brisker|NA|NA|2026-12-16 21:43:04|Verify the waiver outcome. No MFL charge was submitted.,2026-12-16 21:27:20 EST
+SalAdj posting|SALADJ_POSTING_REVIEW|NOS|NA|Dre Greenlaw|NA|NA|2026-12-16 21:21:59|Verify the waiver outcome. No MFL charge was submitted.,2026-12-16 21:27:20 EST
+SalAdj posting|SALADJ_POSTING_REVIEW|BUF|NA|Darnell Washington|NA|NA|2026-12-15 16:58:07|Verify the waiver outcome. No MFL charge was submitted.,2026-12-16 21:27:20 EST
