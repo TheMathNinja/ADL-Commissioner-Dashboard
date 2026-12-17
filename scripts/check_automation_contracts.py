@@ -418,6 +418,11 @@ def main() -> int:
         from sync_weekly_rollover import check as check_rollover
         errors.extend(check_rollover(adl, fafl))
         corrections=(adl/'scripts/score_corrections.py').read_text(encoding='utf-8')
+        # Both leagues publish weekly deltas only from verified worker scores.
+        for root in (adl, fafl):
+            worker = (root / "scripts/score_readiness.py").read_text(encoding="utf-8")
+            if "provisional_changed_players=changes" not in corrections or "verified_changes(" not in corrections or "receipt['correction_report']" not in worker:
+                errors.append(f"{root.name}: separate provisional score polls from verified weekly correction reports")
         if corrections != (fafl/'scripts/score_corrections.py').read_text(encoding='utf-8'):
             errors.append('ADL/FAFL Thursday correction readiness policies must match, not just their signatures')
         if commissioner and "clock >= '04:00'" not in (commissioner/'scripts/CloudPolling.gs').read_text(encoding='utf-8'):
