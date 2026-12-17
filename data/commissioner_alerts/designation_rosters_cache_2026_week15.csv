@@ -741,7 +741,7 @@ NFC,SEA,Seattle Seahawks,15681,"Elliss, Christian NEP LB","Elliss, Christian",NE
 NFC,SEA,Seattle Seahawks,17163,"Parrish, Jacob TBB CB","Parrish, Jacob",TBB,CB,Active,,0.99,2,261.29,2025 UDFA,,parrish
 NFC,SEA,Seattle Seahawks,17584,"Jacas, Gabe NEP DE","Jacas, Gabe",NEP,DE,Active,R,1.02,4,261.29,2026 4.19,,jacas
 NFC,SEA,Seattle Seahawks,17657,"Green, Taylen CLE QB","Green, Taylen",CLE,QB,Active,R,0.94,3,261.29,2026 UDFA,,green
-NFC,SEA,Seattle Seahawks,15357,"Barmore, Christian FA DT","Barmore, Christian",FA,DT,Active,,13.7,1,261.29,2025 UFA,,barmore
+NFC,SEA,Seattle Seahawks,15357,"Barmore, Christian HOU DT","Barmore, Christian",HOU,DT,Active,,13.7,1,261.29,2025 UFA,,barmore
 NFC,SEA,Seattle Seahawks,16794,"Briggs, Jowon NYJ DT","Briggs, Jowon",NYJ,DT,Active,,1.1,1,261.29,2026 UFA,,briggs
 NFC,SEA,Seattle Seahawks,17096,"Williams, Savion GBP WR","Williams, Savion",GBP,WR,Active,,1.08,3,261.29,2025 4.15,,williams
 NFC,SEA,Seattle Seahawks,15484,"Cooper, Jonathon DEN DE","Cooper, Jonathon",DEN,DE,Active,Questionable,6.94,3,261.29,2025 iEXT,,cooper
@@ -998,6 +998,8 @@ AFC,BAL,Baltimore Ravens,16622,"Pearsall, Ricky SFO WR","Pearsall, Ricky",SFO,WR
 AFC,BAL,Baltimore Ravens,16703,"Phillips, Andru NYG CB","Phillips, Andru",NYG,CB,Active,,1.1,1,262.58,2026 UFA,,phillips
 AFC,BAL,Baltimore Ravens,17077,"Restrepo, Xavier TEN WR","Restrepo, Xavier",TEN,WR,Active,,1.1,1,262.58,2026 UFA,,restrepo
 AFC,BAL,Baltimore Ravens,17379,"Mascarenas-Arnold, Easton CLE LB","Mascarenas-Arnold, Easton",CLE,LB,Active,,1.1,1,262.58,2026 UFA,,mascarenas-arnold
+AFC,BAL,Baltimore Ravens,17603,"Orange, Domonique MIN DT","Orange, Domonique",MIN,DT,Active,R,1.1,1,262.58,2026 UFA,,orange
+AFC,BAL,Baltimore Ravens,17761,"Thorson, Brett MIN PN","Thorson, Brett",MIN,PN,Active,R,1.1,1,262.58,2026 UFA,,thorson
 AFC,BAL,Baltimore Ravens,17674,"Curry, Caden IND DE","Curry, Caden",IND,DE,INJURED_RESERVE,R,1.1,1,262.58,2026 UFA,,curry
 AFC,CIN,Cincinnati Bengals,15365,"Moehrig, Trevon CAR S","Moehrig, Trevon",CAR,S,Active,,6.92,1,266.62,2024 iEXT,,moehrig
 AFC,CIN,Cincinnati Bengals,16276,"Young, Byron LAR DE","Young, Byron",LAR,DE,Active,,5.81,1,266.62,2023 3.12^,,young
