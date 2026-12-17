@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": "Completed MFL player scores, archived events and NFL schedule",
+  "home": "NYJ",
+  "away": "@NYJ",
+  "kickoff": 1800000000,
+  "cases": [
+    ["Pregame", false, -1, true],
+    ["Pregame", false, 0, false],
+    ["Pregame", true, -1, false],
+    ["Final", false, -1, false],
+    ["1Q", false, 1, false],
+    ["Bye", false, -1, false]
+  ],
+  "news": {"ADL": ["www46", "60206"], "FAFL": ["www43", "22686"]}
+}

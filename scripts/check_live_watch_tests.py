@@ -43,6 +43,10 @@ if __name__ == '__main__':
     reference = None
     for repo in args.repositories:
         synchronize(repo, contract)
+        history = Path(__file__).resolve().parents[1] / 'contracts/player_history.json'
+        if (repo / 'tests/fixtures/player_history.json').read_text() != history.read_text():
+            raise SystemExit('Player history contract drift')
+        subprocess.run(['node', 'tests/test_player_history.cjs'], cwd=repo, check=True)
         scores = Path(__file__).resolve().parents[1] / 'contracts/postseason_scores.json'
         if (repo / 'tests/fixtures/postseason_scores.json').read_text() != scores.read_text():
             raise SystemExit('Postseason scoring contract drift')
