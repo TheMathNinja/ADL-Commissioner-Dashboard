@@ -60,3 +60,17 @@ Run `Rscript scripts/test_saladj_action_report.R`,
 `Rscript scripts/check_saladj_reconciliation.R --self-test-name-matching` before
 changing either notification path. The daily workflow runs these same checks
 before live processing.
+
+## Waiver holds
+
+Each scheduled Curator run rechecks current waiver evidence. Before the
+Curator's calculated waiver deadline, an unknown outcome stays in the posting
+review file for accounting safeguards but does not become a cap-entry alert.
+A fresh unresolved check at or after that deadline uses a distinct receipt
+from the legacy early notice. A missing deadline remains reviewable.
+Confirmed MFL holds continue to follow the existing pending policy.
+
+The per-run .holds file is cleared with the review file. It keeps staged,
+unchecked waiver rows out of pending-entry email reminders, including the
+context in a combined report. Full totals remain in the audit CSV. Failed
+writes, control errors and official snapshot errors remain reportable.

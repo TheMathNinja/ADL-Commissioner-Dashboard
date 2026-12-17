@@ -71,3 +71,56 @@ saladj_contract_admin_status <- function(rows, entries, season = get_current_sea
     "missing"
   }, character(1))
 }
+
+# Compare the snapshot time, not the later email time. Only a fresh check
+# after the Curator's scheduled run can establish an overdue outcome.
+saladj_waiver_window <- function(result, deadline, checked_at) {
+  known <- is.finite(deadline) & is.finite(checked_at)
+  ifelse(!result %in% c("unknown", "pending") | !known, "review",
+         ifelse(as.numeric(checked_at) < as.numeric(deadline), "waiting", "due"))
+}
+
+saladj_posting_alerts <- function(posting) {
+  # A missing deadline or legacy file must never silently hide an exception.
+  if (!"waiver_window" %in% names(posting)) posting$waiver_window <- rep("review", nrow(posting))
+  waiting <- posting$result %in% "unknown" & posting$waiver_window %in% "waiting"
+  posting <- posting[!waiting, , drop = FALSE]
+  # Action text is part of the receipt key. A premature legacy notice must
+  # not consume the one alert for an unresolved post-deadline check.
+  posting$action <- ifelse(posting$result == "unknown",
+    ifelse(posting$waiver_window %in% "due",
+      "Waiver deadline passed. Verify the unresolved outcome. No MFL charge was submitted.",
+      "Verify the waiver outcome. No MFL charge was submitted."),
+    paste("Review automatic posting result:", posting$result))
+  posting
+}
+
+# Keep the full reconciliation CSV. For mail only, omit a pending total
+# when every nonzero unchecked entry is a uniquely matched waiver hold.
+saladj_defer_waiver_totals <- function(report, sheet, holds, season) {
+  pending <- which(report$issue == "PENDING_MFL_ENTRY")
+  if (!length(pending) || !nrow(holds)) return(report)
+  days <- as.Date(parse_saladj_date(sheet$entered_at, season), tz = "America/New_York")
+  held <- rep(FALSE, nrow(sheet))
+  for (i in seq_len(nrow(holds))) {
+    hit <- which(sheet$franchise == holds$franchise[i] &
+      as.character(days) == holds$drop_day[i] &
+      normalize_player_token(sheet$player) == normalize_player_token(holds$sheet_player[i]) &
+      abs(sheet$input_salary - as.numeric(holds$input_salary[i])) < 0.005)
+    if (length(hit) == 1L) held[hit] <- TRUE
+  }
+  keep <- rep(TRUE, nrow(report))
+  for (i in pending) {
+    rows <- which(sheet$franchise == report$expected_franchise[i] &
+                  !sheet$is_entered & sheet$penalty_amount != 0)
+    if (length(rows) && all(held[rows])) keep[i] <- FALSE
+    if (any(held[rows]) && !all(held[rows])) {
+      due <- rows[!held[rows]]
+      details <- paste(sprintf("%s ($%.2f; %s row %s)", sheet$player[due],
+        sheet$penalty_amount[due], sheet$sheet_tab[due], sheet$sheet_row[due]), collapse = "; ")
+      report$pending_entry_details[i] <- details
+      report$action[i] <- paste("Review only these pending MFL entries (waiver holds excluded):", details)
+    }
+  }
+  report[keep, , drop = FALSE]
+}

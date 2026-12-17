@@ -253,7 +253,10 @@ saladj_rows <- apply_league_office_acc(saladj_rows, read_league_office_acc(curre
 
 posting_mode <- Sys.getenv("ADL_SALADJ_POSTING_MODE", "off")
 posting_review_path <- Sys.getenv("ADL_SALADJ_POSTING_REVIEW_FILE")
-if (nzchar(posting_review_path) && file.exists(posting_review_path)) unlink(posting_review_path)
+if (nzchar(posting_review_path)) {
+  holds_path <- paste0(posting_review_path, ".holds")
+  unlink(c(posting_review_path, holds_path))
+}
 if (posting_mode %in% c("preview", "sheet", "apply") && !is.null(drop_checks)) {
   source("R/saladj_contract_admin.R")
   source("R/saladj_post_one.R")
@@ -263,6 +266,8 @@ if (posting_mode %in% c("preview", "sheet", "apply") && !is.null(drop_checks)) {
   source("R/saladj_drop_automation.R")
   posting_results <- run_saladj_drop_automation(saladj_rows, drop_checks, claim_events, current_season, mode = posting_mode)
   if (nzchar(posting_review_path) && !is.null(posting_results)) {
+    holds <- posting_results[posting_results$waiver_window == "waiting", , drop = FALSE]
+    if (nrow(holds)) readr::write_csv(holds, holds_path, na = "")
     review <- posting_results[!posting_results$result %in% c("pending", "verified", "reversed", "awaiting_mfl", "settled", "dry_run"), , drop = FALSE]
     if (nrow(review)) readr::write_csv(review, posting_review_path, na = "")
   }

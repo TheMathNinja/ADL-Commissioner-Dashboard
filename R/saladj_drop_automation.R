@@ -74,8 +74,9 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
     if (!"ACC" %in% names(drop) || is.na(drop$ACC)) drop$ACC <- ""
     if (is.na(drop[["1.XX+"]])) drop[["1.XX+"]] <- ""
     disposition <- saladj_drop_disposition(check, claims, free_agents, now)
+    name <- NA_character_
+    day <- as.Date(timestamp, tz = "America/New_York")
     status <- if (mode != 'preview') tryCatch({
-      day <- as.Date(timestamp, tz = "America/New_York")
       name <- paste0(player_first_initial(drop$PLAYER), ". ", player_last_name(drop$PLAYER))
       date_label <- sub("^0", "", sub("/0", "/", format(day, "%m/%d/%y")))
       description <- paste0(name, " - ", years, if (years == 1) " yr" else " yrs",
@@ -91,7 +92,9 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
                           post_cleared = mode == "apply")
     }, error = function(e) paste("review", conditionMessage(e), sep = ": ")) else "dry_run"
     data.frame(conference = check$CONF, franchise = drop$FRAN, player = drop$PLAYER, dropped_at_utc = format(timestamp, tz = "UTC"),
-               waiver = disposition, result = status)
+               waiver = disposition, result = status,
+               waiver_window = saladj_waiver_window(status, check$waiver_matures_at, now),
+               sheet_player = name, input_salary = salary, drop_day = as.character(day))
   })
   result <- do.call(rbind, Filter(Negate(is.null), outcomes))
   if (!is.null(result)) {

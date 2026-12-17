@@ -73,3 +73,34 @@ test_env$contract_admin_saladj_entries <- function(...) stop("Sheet read unavail
 failure <- tryCatch(test_env$send_saladj_email(rows,"test.csv","test",season=2026),error=identity)
 stopifnot(inherits(failure,"error"),conditionMessage(failure)=="Sheet read unavailable")
 message("PASS: digest excludes recorded/reversed entries; checker errors stay daily; pending reminders are Monday morning, once per week, DST-aware.")
+
+# Replay the Dec 16 evening posting review. The same four unknown results
+# become actionable only on the first fresh check at their own deadline.
+deadlines <- as.POSIXct(paste0("2026-12-", c(18,18,18,17), " 05:00:00"), tz="America/New_York")
+drops <- data.frame(franchise=c("DAL","KCC","NOS","BUF"), result="unknown",
+  sheet_player=c("D. Bush","J. Brisker","D. Greenlaw","D. Washington"),
+  input_salary=c(10.78,4.47,2.1,2.1), drop_day=c(rep("2026-12-16",3),"2026-12-15"))
+at_check <- function(t) {
+  drops$waiver_window <- saladj_waiver_window(drops$result, deadlines, t)
+  saladj_posting_alerts(drops)
+}
+stopifnot(nrow(at_check(utc("2026-12-17 02:27:00")))==0,
+          nrow(at_check(deadlines[4]-1))==0,
+          identical(at_check(deadlines[4])$franchise,"BUF"),
+          all(grepl("deadline passed",at_check(deadlines[1]+1)$action)),
+          nrow(at_check(deadlines[1]+1))==4,
+          nrow(saladj_posting_alerts(drops))==4,
+          saladj_waiver_window("unknown",as.POSIXct(NA),Sys.time())=="review",
+          saladj_waiver_window("pending",deadlines[1],deadlines[4])=="waiting")
+mixed <- data.frame(result=c("unknown","review: wrong formula","claimed_drop_posted"),
+                    waiver_window="waiting")
+stopifnot(nrow(saladj_posting_alerts(mixed))==2)
+sheet <- transform(drops, player=sheet_player, entered_at=c(rep("12/16/2026",3),"12/15/2026"),
+                   penalty_amount=1, is_entered=FALSE, sheet_row=1:4, sheet_tab="test")
+totals <- data.frame(issue=c(rep("PENDING_MFL_ENTRY",4),"WRONG_CONTROL_FLAG","OVERDUE_MFL_ENTRY"),
+                     expected_franchise=c(drops$franchise,"KCC","BUF"),pending_entry_details="",action="")
+defer <- function(s) saladj_defer_waiver_totals(totals,s,drops,2026)
+stopifnot(identical(defer(sheet)$issue,c("WRONG_CONTROL_FLAG","OVERDUE_MFL_ENTRY")))
+other <- transform(sheet[1,],player="Other",sheet_row=5)
+remaining <- defer(rbind(sheet,other))
+stopifnot(nrow(remaining)==3, grepl("Other",remaining$action[1]), !grepl("Bush",remaining$action[1]))

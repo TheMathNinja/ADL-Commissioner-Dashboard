@@ -2415,11 +2415,10 @@ error_report <- bind_rows(
 posting_review_file <- Sys.getenv("ADL_SALADJ_POSTING_REVIEW_FILE")
 if (nzchar(posting_review_file) && file.exists(posting_review_file)) {
   posting <- readr::read_csv(posting_review_file, col_types = readr::cols(.default = readr::col_character()))
-  error_report <- bind_rows(error_report, posting |>
+  error_report <- bind_rows(error_report, saladj_posting_alerts(posting) |>
     transmute(issue = "SALADJ_POSTING_REVIEW", expected_franchise = .data$franchise, player = .data$player,
       transaction_date = .data$dropped_at_utc, stage = "SalAdj posting", actual_system = "SalAdj automation",
-      action = if_else(.data$result == "unknown", "Verify the waiver outcome. No MFL charge was submitted.",
-                       paste("Review automatic posting result:", .data$result))))
+      action = as.character(.data$action)))
 }
 error_report <- error_report |>
   mutate(
@@ -2487,6 +2486,11 @@ message("Wrote SalAdj reconciliation report: ", output_csv)
 message("Wrote commissioner error report: ", error_output_csv)
 message(nrow(error_report), " item-level commissioner review item(s).")
 
+if (nzchar(posting_review_file) && file.exists(paste0(posting_review_file, ".holds"))) {
+  holds <- readr::read_csv(paste0(posting_review_file, ".holds"),
+    col_types = readr::cols(.default = readr::col_character()))
+  error_report <- saladj_defer_waiver_totals(error_report, sheet_entries, holds, season)
+}
 exceptions_only <- Sys.getenv("ADL_SALADJ_EXCEPTIONS_ONLY") == "true"
 email_report <- saladj_checker_email_findings(error_report, exceptions_only = exceptions_only)
 if (Sys.getenv("ADL_SALADJ_POSTING_REVIEW_ONLY") == "true") {
