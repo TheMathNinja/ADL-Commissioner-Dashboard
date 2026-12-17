@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "source": "MFL league report 81 and pro_schedule, completed weekly player scores and MFL positions",
+  "order": "Highest first, shared ranks for ties. Player average includes recorded zeroes and excludes missing scores. Opponent ranks use MFL displayed totals and averages.",
+  "scores": {"1": [[10], [0]], "2": [[9], null], "3": [[5], [5]], "4": [[25], null]},
+  "positions": {"1":"QB", "2":"QB", "3":"QB", "4":"RB"},
+  "ranks": {"1":["QB",1,2], "2":["QB",3,1], "3":["QB",1,2], "4":["RB",1,1]},
+  "game": ["@PHI","http://www.weather.com/weather/tenday/l/USPA1276"]
+}

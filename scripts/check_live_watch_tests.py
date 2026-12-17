@@ -47,6 +47,11 @@ if __name__ == '__main__':
         if (repo / 'tests/fixtures/player_history.json').read_text() != history.read_text():
             raise SystemExit('Player history contract drift')
         subprocess.run(['node', 'tests/test_player_history.cjs'], cwd=repo, check=True)
+        pregame = history.with_name('pregame.json')
+        if (repo / 'tests/fixtures/pregame.json').read_text() != pregame.read_text():
+            raise SystemExit('Pregame contract drift')
+        subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests',
+                        '-p', 'test_pregame.py'], cwd=repo, check=True)
         scores = Path(__file__).resolve().parents[1] / 'contracts/postseason_scores.json'
         if (repo / 'tests/fixtures/postseason_scores.json').read_text() != scores.read_text():
             raise SystemExit('Postseason scoring contract drift')
