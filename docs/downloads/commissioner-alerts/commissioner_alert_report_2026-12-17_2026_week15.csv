@@ -1,0 +1,5 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,15,2026-12-17 10:30:23 UTC,Illegal Lineup Warning,warning,AFC,BAL,Baltimore Ravens,"Starting lineups require 12 defensive starters, including minimum 2 CB",11 defensive starters (1 CB),Must start 1 additional CB,,"[""position:CB""]",
+2026,15,2026-12-17 10:30:23 UTC,Illegal Lineup Warning,warning,AFC,KCC,Kansas City Chiefs,"Starting lineups require 12 defensive starters, including minimum 2 S",11 defensive starters (1 S),Must start 1 additional S,,"[""position:S""]",
+2026,15,2026-12-17 10:30:23 UTC,Illegal Lineup Warning,warning,AFC,KCC,Kansas City Chiefs,Starting lineups require minimum 1 PK,0 PK,Must start 1 additional PK,,"[""position:PK""]",
+2026,15,2026-12-17 10:30:23 UTC,Roster Cap Violation,violation,AFC,BUF,Buffalo Bills,Maximum 45 non-suspended/non-holdout players on Active Roster + Taxi Squad,46 non-suspended/non-holdout Active + Taxi players,1 above maximum (45 Active + 1 Taxi),,,1

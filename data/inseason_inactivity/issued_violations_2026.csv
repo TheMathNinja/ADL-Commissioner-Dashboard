@@ -21,9 +21,9 @@ illegal_lineup|2026|MIN|10,2026-11-18 15:37:38 EST,2026,NFC,MIN,Minnesota Viking
 illegal_lineup|2026|WAS|11,2026-11-24 05:27:25 EST,2026,NFC,WAS,Washington Commanders,Illegal Lineup,GM must submit a legal weekly lineup,,
 illegal_lineup|2026|LVR|13,2026-12-08 05:29:45 EST,2026,AFC,LVR,Las Vegas Raiders,Illegal Lineup,GM must submit a legal weekly lineup,,
 repeated_roster_violation|2026|BUF|Roster Cap Violation|Maximum 45 non-suspended/non-holdout players on Active Roster + Taxi Squad|2026-12-10,2026-12-11 05:29:43 EST,2026,AFC,BUF,Buffalo Bills,Roster Snapshot Violation,Repeated illegal roster violation for two consecutive days at the early morning snapshot,,
-illegal_waiver_claim|2026|CHI|14978|2026-12-13,2026-12-14 05:25:13 EST,2026,NFC,CHI,Chicago Bears,Illegal Waiver Claim,Illegal waiver claim,,
-illegal_waiver_claim|2026|CHI|16012|2026-12-13,2026-12-14 05:25:13 EST,2026,NFC,CHI,Chicago Bears,Illegal Waiver Claim,Illegal waiver claim,,
-illegal_waiver_claim|2026|PHI|13879|2026-12-14,2026-12-14 05:25:13 EST,2026,NFC,PHI,Philadelphia Eagles,Illegal Waiver Claim,Illegal waiver claim,,
+illegal_waiver_claim|2026|CHI|14978|2026-12-13,2026-12-14 05:25:13 EST,2026,NFC,CHI,Chicago Bears,Illegal Waiver Claim,Illegal waiver claim,2026-12-17 05:30:23 EST,Emergency-add declaration and acquisition window verified; any contract-entry issue is tracked separately for commissioners.
+illegal_waiver_claim|2026|CHI|16012|2026-12-13,2026-12-14 05:25:13 EST,2026,NFC,CHI,Chicago Bears,Illegal Waiver Claim,Illegal waiver claim,2026-12-17 05:30:23 EST,Emergency-add declaration and acquisition window verified; any contract-entry issue is tracked separately for commissioners.
+illegal_waiver_claim|2026|PHI|13879|2026-12-14,2026-12-14 05:25:13 EST,2026,NFC,PHI,Philadelphia Eagles,Illegal Waiver Claim,Illegal waiver claim,2026-12-17 05:30:23 EST,Emergency-add declaration and acquisition window verified; any contract-entry issue is tracked separately for commissioners.
 illegal_waiver_claim|2026|BUF|16216|2026-12-15,2026-12-15 05:30:25 EST,2026,AFC,BUF,Buffalo Bills,Illegal Waiver Claim,Illegal waiver claim,2026-12-16 13:47:39 EST,Rescinded - verified completed live League Office Emergency Add for Darnell Washington (16216).
 illegal_lineup|2026|LVR|14,2026-12-15 05:30:25 EST,2026,AFC,LVR,Las Vegas Raiders,Illegal Lineup,GM must submit a legal weekly lineup,,
 illegal_lineup|2026|LAR|14,2026-12-15 05:30:25 EST,2026,NFC,LAR,Los Angeles Rams,Illegal Lineup,GM must submit a legal weekly lineup,,
