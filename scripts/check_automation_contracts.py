@@ -276,6 +276,25 @@ def main() -> int:
         errors.append('Every league repository must install the shared MFL NFL team contract')
 
     if set(roots) == required:
+        # The two leagues pool starts and must use identical weekly Model A fits.
+        fits = []
+        for league in ('ADL','FAFL'):
+            root = roots[league + '-GM-Dashboard']
+            try:
+                data = json.loads((root / 'data/live_win_probability.json').read_text())
+                weeks = data[league]['pregameCalibration']['modelAWeeks']
+                for w in range(1, 16):
+                    fit = weeks[str(202600 + w)]
+                    if len(fit['dl']) != 2 or fit['dl'][1] < 0 or len(fit['positions']) != 11:
+                        errors.append(f'{league} invalid Model A fit for week {w}')
+                    for pair in fit['positions'].values():
+                        if len(pair) != 2 or any(len(b) != 6 or min(b[1:]) < 0 for b in pair):
+                            errors.append(f'{league} invalid Model A weights for week {w}')
+                fits.append(weeks)
+            except (KeyError, ValueError, OSError, TypeError) as exc:
+                errors.append(f'{league} missing or invalid Model A contract: {exc}')
+        if len(fits) == 2 and fits[0] != fits[1]:
+            errors.append('Model A weekly calibration must match across ADL and FAFL')
         # ADL 2026 parity must use the same roster constraints as the GM weekly source.
         optimizers = [roots[repo] / "scripts/adl_optimal.py" for repo in
                       ("ADL-Commissioner-Dashboard", "ADL-GM-Dashboard")]
