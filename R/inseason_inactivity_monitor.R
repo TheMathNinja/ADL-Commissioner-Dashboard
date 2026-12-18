@@ -1,3 +1,4 @@
+source("R/adl_reversal.R")
 library(dplyr)
 library(readr)
 library(tibble)
@@ -157,7 +158,8 @@ evaluate_illegal_waiver_claims <- function(season = get_current_season(), force_
     NULL
   })
 
-  normalized <- normalize_inseason_transactions(tx, franchises)
+  normalized <- normalize_inseason_transactions(tx, franchises) |>
+    filter(!adl_void_swap_leg(.env$season, .data$franchise_id, .data$player_id, .data$occurred_at, .data$type))
   if (!nrow(normalized)) return(empty_inseason_inactivity_rows())
 
   window_start <- lubridate::with_tz(run_time, "UTC") - lubridate::hours(24)

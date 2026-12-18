@@ -1,3 +1,4 @@
+source("R/adl_reversal.R")
 # Preserve punctuation: ^ is PPE, + is a fifth-year option, * is a toll.
 normalize_adl_contract <- function(x) {
   x <- as.character(x)
@@ -53,6 +54,8 @@ adl_admin_drops <- function(raw, season, start, end) {
     ids <- trimws(strsplit(parts[2], ",", fixed = TRUE)[[1]])
     fr <- sprintf("%04d", as.integer(x$franchise))
     ids <- ids[grepl("^[0-9]+$", ids)]
+    if (!length(ids)) return(NULL)
+    ids <- ids[!adl_void_swap_leg(season, fr, ids, stamp, x$type)]
     if (!length(ids)) return(NULL)
     ids <- ids[!adl_drop_decision(season, fr, ids, stamp, x$type) %in% "test"]
     if (!length(ids)) return(NULL)

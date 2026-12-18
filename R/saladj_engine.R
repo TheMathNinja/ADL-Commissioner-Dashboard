@@ -953,6 +953,7 @@ if (all(is.na(tx_enriched$DATE_raw))) {
 
 tx_enriched <- tx_enriched %>%
   dplyr::select(-dplyr::any_of("DATE_raw_fallback")) %>%
+  dplyr::filter(!adl_void_swap_leg(.env$current_season, .data$franchise_id, .data$player_id, .data$DATE_raw, .data$type)) %>%
   dplyr::filter(!(.data$type_desc %in% "dropped" &
     adl_drop_decision(current_season, .data$franchise_id, .data$player_id, .data$DATE_raw, .data$type) %in% "test")) %>%
   dplyr::mutate(DATE_local = lubridate::with_tz(.data$DATE_raw, tzone = "America/Toronto")) %>%

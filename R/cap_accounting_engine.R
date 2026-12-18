@@ -241,6 +241,7 @@ build_waiver_corrections <- function(
   tx_window <- tx %>%
     dplyr::filter(.data$type == "FREE_AGENT") %>%
     dplyr::bind_rows(admin) %>%
+    dplyr::filter(!adl_void_swap_leg(.env$current_season, .data$franchise_id, .data$player_id, .data$DATE_raw, .data$type)) %>%
     dplyr::mutate(
       franchise_id = stringr::str_pad(as.character(.data$franchise_id), width = 4, side = "left", pad = "0")
     ) %>%
