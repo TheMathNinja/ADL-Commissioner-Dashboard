@@ -56,6 +56,17 @@ parse_bad <- function(text) {
   file<-file.path(work,"bad.html"); writeLines(text,file)
   stopifnot(inherits(try(saladj_parse_individual_locks(file,league,2026,"60206"),silent=TRUE),"try-error"))
 }
+original <- html
+html <- sub("Added To System", "Manual Lock", original, fixed=TRUE)
+manual <- saladj_collect_current_waivers(list(league_id="60206"),2026L,work,fetch)
+manual$checked_at <- as.numeric(now)
+stopifnot(manual$ok)
+z <- expect(rbind(drop("15937", time="2026-09-14 15:00:16"),
+                  drop("15937","0021","AFC"),drop("99999"),drop()),
+            c("pending","not_listed","not_listed","pending"),manual)
+stopifnot(all(z$waiver_pending == c(TRUE,FALSE,FALSE,TRUE)))
+html <- original
+parse_bad(sub("Added To System","Unknown origin",html,fixed=TRUE))
 parse_bad(sub("Page Generated","",html,fixed=TRUE))
 parse_bad(sub("/2026/home/60206","/2025/home/60206",html,fixed=TRUE))
 parse_bad(sub("franchise_0011","franchise_0021",html,fixed=TRUE))

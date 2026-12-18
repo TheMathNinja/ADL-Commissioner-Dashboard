@@ -23,6 +23,14 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
   # Only recent exact MFL events belong in this automatic path.
   checks <- checks[!is.na(checked) & checked <= now &
     checked >= now - 7 * 86400 & !duplicated(checks$row_key), , drop = FALSE]
+  scope <- Sys.getenv("ADL_SALADJ_DROP_SCOPE")
+  if (nzchar(scope)) {
+    wanted <- trimws(strsplit(scope, ",", fixed = TRUE)[[1]])
+    keys <- paste(checks$franchise_id, checks$player_id, as.numeric(checks$DATE_raw), sep = ":")
+    if (!length(wanted) || anyDuplicated(wanted) || !all(wanted %in% keys) ||
+        sum(keys %in% wanted) != length(wanted)) stop("Unmatched or ambiguous drop scope")
+    checks <- checks[keys %in% wanted, , drop = FALSE]
+  }
   if (!nrow(checks)) return(invisible(NULL))
   conn <- connect_adl_mfl(season)
   sheet_id <- Sys.getenv("CONTRACT_ADMIN_SHEET_ID", unset = "1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw")

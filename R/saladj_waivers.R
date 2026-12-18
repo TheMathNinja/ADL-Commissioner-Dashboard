@@ -81,6 +81,8 @@ saladj_parse_individual_locks <- function(path, league, season, league_id) {
       fid <- sub(".*franchise_([0-9]+).*", "\\1", class)
       if (!fid %in% fran$id || fran$CONF[match(fid, fran$id)] != current) stop("Dropping franchise/conference mismatch")
       kind <- "drop"
+    } else if (values[4] == "Manual Lock") {
+      kind <- "manual"
     } else if (values[4] != "Added To System") stop("Unrecognized lock origin")
     records[[length(records) + 1L]] <- data.frame(
       player_id = sub(pattern, "\\1", href), CONF = current, franchise_id = fid,
@@ -159,6 +161,13 @@ saladj_apply_current_waivers <- function(drops, snapshot, now, season) {
     exact <- if (length(match_rows)) match_rows[which(locks$lock_kind[match_rows] == "drop" &
       !is.na(locks$franchise_id[match_rows]) & locks$franchise_id[match_rows] == drops$franchise_id[i] & locks$drop_time_key[match_rows] == keys[i])] else integer()
     if (!isTRUE(recent[i]) && !length(exact)) next
+    # Manual repairs restart the clock. Their timestamp is not a later drop.
+    if (isTRUE(recent[i]) && any(locks$lock_kind[match_rows] == "manual")) {
+      drops$waiver_check_status[i] <- "pending"
+      drops$waiver_check_reason[i] <- "Manual MFL lock on this conference copy"
+      drops$waiver_pending[i] <- TRUE
+      next
+    }
     # Existing transaction/contract proof survives a temporary failed live
     # request. An exact lock conflicting with that proof still needs review.
     if (drops$waiver_pending_estimated[i] %in% FALSE &&

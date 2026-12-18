@@ -25,6 +25,10 @@ on:
         type: string
   workflow_dispatch:
     inputs:
+      drop_scope:
+        description: "Optional comma-separated franchise:player:UTC-epoch drop keys for targeted posting"
+        required: false
+        type: string
       apply_saladj_posting:
         description: "Post verified ADL drop adjustments during this manual run."
         required: false
@@ -163,6 +167,7 @@ jobs:
       - name: Verify salary-adjustment notification rules before live processing
         if: steps.localtime.outputs.should_run == 'true'
         run: |
+          Rscript scripts/test_saladj_waivers.R
           Rscript tests/test_saladj_roster_retry.R
           Rscript scripts/test_saladj_transaction_exceptions.R
           Rscript scripts/test_saladj_notification_policy.R
@@ -186,6 +191,7 @@ jobs:
           ADL_OFFICE_LEDGER_URL: ${{ vars.ADL_OFFICE_LEDGER_URL }}
           ADL_OFFICE_LEDGER_READER: ${{ secrets.ADL_OFFICE_LEDGER_READER }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          ADL_SALADJ_DROP_SCOPE: ${{ inputs.drop_scope }}
           ADL_SALADJ_POSTING_MODE: ${{ github.event_name == 'schedule' && 'sheet' || (inputs.orchestrator_run_id || inputs.apply_saladj_posting) && 'apply' || 'off' }}
         run: Rscript scripts/run_saladjcurator.R
 
