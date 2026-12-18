@@ -1,0 +1,20 @@
+name: Hourly league investigation
+on:
+  schedule:
+    - cron: '34 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: hourly-league-investigation
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main' && vars.PRIVATE_DISCRETIONARY_ACTIONS != 'paused'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 scripts/hourly_investigation.py
+        env:
+          PRIVATE_REPORT_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
