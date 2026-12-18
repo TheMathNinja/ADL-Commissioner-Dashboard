@@ -1,0 +1,6 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,15,2026-12-18 10:29:33 UTC,Illegal Lineup Warning,warning,AFC,CIN,Cincinnati Bengals,No inactive players allowed in starting lineup,"Bush, Devin CHI LB is inactive (I)",MFL shows a GM submission after the inactive designation and before kickoff.,,"[""player:14170""]",
+2026,15,2026-12-18 10:29:33 UTC,Illegal Lineup Warning,warning,AFC,CLE,Cleveland Browns,No inactive players allowed in starting lineup,"Lloyd, Devin CAR LB is inactive (O)",,,"[""player:15822""]",
+2026,15,2026-12-18 10:29:33 UTC,Illegal Lineup Warning,warning,AFC,JAC,Jacksonville Jaguars,No inactive players allowed in starting lineup,"Goedert, Dallas PHI TE is inactive (O)",,,"[""player:13674""]",
+2026,15,2026-12-18 10:29:33 UTC,Illegal Lineup Warning,warning,AFC,MIA,Miami Dolphins,No inactive players allowed in starting lineup,"Lawrence, Demarcus SEA DE is inactive (O)",,,"[""player:11769""]",
+2026,15,2026-12-18 10:29:33 UTC,Illegal Lineup Warning,warning,AFC,NYJ,New York Jets,No inactive players allowed in starting lineup,"Harris, Tre LAC WR is inactive (O)",,,"[""player:17072""]",
