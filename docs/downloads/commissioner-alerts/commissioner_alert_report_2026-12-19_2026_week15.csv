@@ -1,0 +1,4 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,15,2026-12-19 10:29:05 UTC,Illegal Lineup Warning,warning,AFC,CIN,Cincinnati Bengals,No inactive players allowed in starting lineup,"Bush, Devin CHI LB is inactive (I)",MFL shows a GM submission after the inactive designation and before kickoff.,,"[""player:14170""]",
+2026,15,2026-12-19 10:29:05 UTC,Illegal Lineup Warning,warning,AFC,CLE,Cleveland Browns,Starting lineups require 12 defensive starters,"11 defensive starters (2 DT, 2 DE, 3 LB, 2 CB, 2 S)",Must start 1 additional DT/DE/CB/S,,"[""group:DEF""]",
+2026,15,2026-12-19 10:29:05 UTC,Illegal Lineup Warning,warning,AFC,MIA,Miami Dolphins,No inactive players allowed in starting lineup,"Lawrence, Demarcus SEA DE is inactive (O)",,,"[""player:11769""]",

@@ -1,7 +1,7 @@
 season,week,conference,franchise,franchise_name,submission_status,submitted_at,source_url,source_note,source_excerpt
 2026,14,AFC,BAL,Baltimore Ravens,submitted,2026-12-13 04:13:19 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Baltimore Ravens Week 14 lineup
 Starters	Opponent	Proj Pts	
-Lawrence, Trevor JAC QB (Q)	vs Steelers Mon 8:15 p.m. ET	23.8
+Lawrence, Trevor JAC QB (O)	vs Steelers Mon 8:15 p.m. ET	23.8
 Hampton, Omarion LAC RB	at Raiders Sun 4:05 p.m. ET	8.2
 Walker III, Kenneth KCC RB	at Bengals Sun 1:00 p.m. ET	12.5
 Burks, Treylon WAS WR	vs Texans Sun 1:00 p.m. ET	5.0
@@ -11,25 +11,25 @@ Kelce, Travis KCC TE	at Bengals Sun 1:00 p.m. ET	7.7
 McPherson, Evan CIN PK	vs Chiefs Sun 1:00 p.m. ET	"
 2026,14,AFC,BUF,Buffalo Bills,submitted,2026-12-14 08:04:36 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Buffalo Bills Week 14 lineup
 Starters	Opponent	Proj Pts	
-Burrow, Joe CIN QB (Q)	vs Chiefs Sun 1:00 p.m. ET	29.1
+Burrow, Joe CIN QB	vs Chiefs Sun 1:00 p.m. ET	29.1
 Jeanty, Ashton LVR RB	vs Chargers Sun 4:05 p.m. ET	9.6
 Egbuka, Emeka TBB WR	at Ravens Sun 1:00 p.m. ET	6.6
 Harrison Jr., Marvin HOU WR	at Commanders Sun 1:00 p.m. ET	4.4
 Vele, Devaughn NOS WR	at Panthers Sun 1:00 p.m. ET	4.6
-Bowers, Brock LVR TE (Q)	vs Chargers Sun 4:05 p.m. ET	10.1
+Bowers, Brock LVR TE	vs Chargers Sun 4:05 p.m. ET	10.1
 Washington, Darnell PIT TE	at Jaguars Mon 8:15 p.m. ET	3.8
-Reichard, Will MIN PK	at Patriots Thu 8:15 p."
+Reichard, Will MIN PK	at Patriots Thu 8:15 p.m. ET	-0"
 2026,14,AFC,CIN,Cincinnati Bengals,submitted,2026-12-13 12:37:22 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Cincinnati Bengals Week 14 lineup
 Starters	Opponent	Proj Pts	
 Williams, Caleb CHI QB	at Dolphins Sun 1:00 p.m. ET	29.0
-Jacobs, Josh GBP RB (Q)	vs Bills Sun 8:20 p.m. ET	6.0
+Jacobs, Josh GBP RB	vs Bills Sun 8:20 p.m. ET	6.0
 Douglas, Caleb MIA WR (R)	vs Bears Sun 1:00 p.m. ET	7.4
 Evans, Mike SFO WR	vs Rams Sun 4:25 p.m. ET	8.4
 Meyers, Jakobi JAC WR	vs Steelers Mon 8:15 p.m. ET	7.8
 Moore, D.J. BUF WR	at Packers Sun 8:20 p.m. ET	8.2
 Johnson, Juwan NOS TE	at Panthers Sun 1:00 p.m. ET	4.4
 Slye, Joey TEN PK	at Lions Sun 1:00 p.m. ET	0.5
-Doman, Tommy B"
+Doman, Tommy BUF P"
 2026,14,AFC,CLE,Cleveland Browns,submitted,2026-12-13 11:42:12 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Cleveland Browns Week 14 lineup
 Starters	Opponent	Proj Pts	
 Mayfield, Baker TBB QB	at Ravens Sun 1:00 p.m. ET	24.7
@@ -92,8 +92,8 @@ Chase, Ja'Marr CIN WR	vs Chiefs Sun 1:00 p.m. ET	11.7
 Concepcion, KC CLE WR (R)	vs Falcons Sun 1:00 p.m. ET	5.8
 Jefferson, Justin MIN WR	at Patriots Thu 8:15 p.m. ET	9.4
 Odunze, Rome CHI WR	at Dolphins Sun 1:00 p.m. ET	10.5
-Fannin, Harold CLE TE (Q)	vs Falcons Sun 1:00 p.m. ET	6.6
-Zvada, Dominic NYG PK (R)	at Seahawks Sun 4:25 p.m. "
+Fannin, Harold CLE TE	vs Falcons Sun 1:00 p.m. ET	6.6
+Zvada, Dominic NYG PK (R)	at Seahawks Sun 4:25 p.m. ET	-"
 2026,14,AFC,LAC,Los Angeles Chargers,submitted,2026-12-12 10:36:34 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Los Angeles Chargers Week 14 lineup
 Starters	Opponent	Proj Pts	
 Cousins, Kirk MIN QB	at Patriots Thu 8:15 p.m. ET	24.2
@@ -107,7 +107,7 @@ Fairbairn, Ka'imi HOU PK	at Commanders Sun 1:00 p.m. E"
 2026,14,AFC,LVR,Las Vegas Raiders,submitted,2026-12-07 11:45:35 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Las Vegas Raiders Week 14 lineup
 Starters	Opponent	Proj Pts	
 Goff, Jared DET QB	vs Titans Sun 1:00 p.m. ET	39.6
-Irving, Bucky TBB RB (Q)	at Ravens Sun 1:00 p.m. ET	13.1
+Irving, Bucky TBB RB (O)	at Ravens Sun 1:00 p.m. ET	13.1
 Robinson, Bijan ATL RB	at Browns Sun 1:00 p.m. ET	16.2
 Downs, Josh KCC WR	at Bengals Sun 1:00 p.m. ET	6.6
 London, Drake ATL WR	at Browns Sun 1:00 p.m. ET	10.0
@@ -120,11 +120,12 @@ Starters	Opponent	Proj Pts
 Stafford, Matthew LAR QB	at 49ers Sun 4:25 p.m. ET	30.9
 Hall, Breece NYJ RB	vs Broncos Sun 1:00 p.m. ET	9.0
 Hubbard, Chuba CAR RB	vs Saints Sun 1:00 p.m. ET	13.3
-Flowers, Zay BAL WR (Q)	vs Buccaneers Sun 1:00 p.m. ET	11.7
+Flowers, Zay BAL WR	vs Buccaneers Sun 1:00 p.m. ET	11.7
 Kupp, Cooper SEA WR	vs Giants Sun 4:25 p.m. ET	4.4
 St. Brown, Amon-Ra DET WR	vs Titans Sun 1:00 p.m. ET	14.8
 Schultz, Dalton HOU TE	at Commanders Sun 1:00 p.m. ET	5.1
-McLaughlin, Chase TBB PK	at Ravens Sun 1:00 p.m. ET	1"
+McLaughlin, Chase TBB PK	at Ravens Sun 1:00 p.m. ET	1.2
+C"
 2026,14,AFC,NEP,New England Patriots,submitted,2026-12-10 07:32:14 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"New England Patriots Week 14 lineup
 Starters	Opponent	Proj Pts	
 Love, Jordan GBP QB	vs Bills Sun 8:20 p.m. ET	26.5
@@ -165,11 +166,11 @@ Johnson, Emmett KCC RB (R)	at Bengals Sun 1:00 p.m. ET	8.2
 Collins, Nico HOU WR	at Commanders Sun 1:00 p.m. ET	8.9
 Mumpfield, Konata LAR WR	at 49ers Sun 4:25 p.m. ET	8.3
 Watson, Christian GBP WR	vs Bills Sun 8:20 p.m. ET	11.3
-Klein, Marlin HOU TE (R) (Q)	at Commanders Sun 1:00 p.m. ET	2.5
+Klein, Marlin HOU TE (R) (O)	at Commanders Sun 1:00 p.m. ET	2.5
 Bates, Jake DET PK	vs Titans Sun 1:00 p.m. ET	0"
 2026,14,NFC,ARI,Arizona Cardinals,submitted,2026-12-13 12:46:47 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Arizona Cardinals Week 14 lineup
 Starters	Opponent	Proj Pts	
-Lawrence, Trevor JAC QB (Q)	vs Steelers Mon 8:15 p.m. ET	23.8
+Lawrence, Trevor JAC QB (O)	vs Steelers Mon 8:15 p.m. ET	23.8
 McCaffrey, Christian SFO RB	vs Rams Sun 4:25 p.m. ET	13.3
 Coleman, Keon BUF WR	at Packers Sun 8:20 p.m. ET	3.1
 Tate, Carnell TEN WR (R)	at Lions Sun 1:00 p.m. ET	11.4
@@ -195,9 +196,9 @@ Black, Kaelon SFO RB (R)	vs Rams Sun 4:25 p.m. ET	2.8
 Golden, Matthew GBP WR	vs Bills Sun 8:20 p.m. ET	8.6
 Mitchell, Adonai NYJ WR	vs Broncos Sun 1:00 p.m. ET	3.1
 Smith-Njigba, Jaxon SEA WR	vs Giants Sun 4:25 p.m. ET	17.4
-Fannin, Harold CLE TE (Q)	vs Falcons Sun 1:00 p.m. ET	6.6
+Fannin, Harold CLE TE	vs Falcons Sun 1:00 p.m. ET	6.6
 Likely, Isaiah NYG TE	at Seahawks Sun 4:25 p.m. ET	6.3
-Boswell, Chris PIT PK (Q)	at Jaguars Mon 8:15 p.m. E"
+Boswell, Chris PIT PK (Q)	at Jaguars Mon 8:15 p.m. ET	0."
 2026,14,NFC,CHI,Chicago Bears,submitted,2026-12-13 12:52:40 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Chicago Bears Week 14 lineup
 Starters	Opponent	Proj Pts	
 Mahomes, Patrick KCC QB	at Bengals Sun 1:00 p.m. ET	35.1
@@ -212,7 +213,7 @@ Co"
 2026,14,NFC,DAL,Dallas Cowboys,submitted,2026-12-13 10:42:03 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Dallas Cowboys Week 14 lineup
 Starters	Opponent	Proj Pts	
 Sanders, Shedeur CLE QB	vs Falcons Sun 1:00 p.m. ET	27.7
-Irving, Bucky TBB RB (Q)	at Ravens Sun 1:00 p.m. ET	13.1
+Irving, Bucky TBB RB (O)	at Ravens Sun 1:00 p.m. ET	13.1
 Perine, Samaje CIN RB (Q)	vs Chiefs Sun 1:00 p.m. ET	6.5
 McConkey, Ladd LAC WR	at Raiders Sun 4:05 p.m. ET	8.6
 Metcalf, DK PIT WR	at Jaguars Mon 8:15 p.m. ET	5.2
@@ -238,8 +239,9 @@ Walker III, Kenneth KCC RB	at Bengals Sun 1:00 p.m. ET	12.5
 Harrison Jr., Marvin HOU WR	at Commanders Sun 1:00 p.m. ET	4.4
 Tyson, Jordyn NOS WR (R)	at Panthers Sun 1:00 p.m. ET	4.9
 Waddle, Jaylen DEN WR	at Jets Sun 1:00 p.m. ET	6.8
-Pitts, Kyle ATL TE (Q)	at Browns Sun 1:00 p.m. ET	4.9
-Bates, Jake DET PK	vs Titans Sun 1:00 p.m. ET	"
+Pitts, Kyle ATL TE	at Browns Sun 1:00 p.m. ET	4.9
+Bates, Jake DET PK	vs Titans Sun 1:00 p.m. ET	0.6
+"
 2026,14,NFC,LAR,Los Angeles Rams,submitted,2026-12-13 12:43:55 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Los Angeles Rams Week 14 lineup
 Starters	Opponent	Proj Pts	
 Purdy, Brock SFO QB	vs Rams Sun 4:25 p.m. ET	32.0
@@ -255,29 +257,29 @@ Fox, Jac"
 Starters	Opponent	Proj Pts	
 Richardson, Anthony IND QB	at Eagles Sun 1:00 p.m. ET	18.3
 Kiner, Corey NEP RB	vs Vikings Thu 8:15 p.m. ET	2.9
-Dell, Tank HOU WR (Q)	at Commanders Sun 1:00 p.m. ET	2.0
+Dell, Tank HOU WR	at Commanders Sun 1:00 p.m. ET	2.0
 Downs, Josh KCC WR	at Bengals Sun 1:00 p.m. ET	6.6
-Nailor, Jalen LVR WR (Q)	vs Chargers Sun 4:05 p.m. ET	1.6
+Nailor, Jalen LVR WR	vs Chargers Sun 4:05 p.m. ET	1.6
 Henry, Hunter NEP TE	vs Vikings Thu 8:15 p.m. ET	6.6
 Raridon, Eli NEP TE (R)	vs Vikings Thu 8:15 p.m. ET	5.1
 Slye, Joey TEN PK	at Lions Sun 1:00 p.m. ET	0.5
-Cooke"
+Cooke, Logan "
 2026,14,NFC,NOS,New Orleans Saints,submitted,2026-12-13 12:47:34 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"New Orleans Saints Week 14 lineup
 Starters	Opponent	Proj Pts	
 Cousins, Kirk MIN QB	at Patriots Thu 8:15 p.m. ET	24.2
 Charbonnet, Zach SEA RB (Q)	vs Giants Sun 4:25 p.m. ET	8.9
-Jacobs, Josh GBP RB (Q)	vs Bills Sun 8:20 p.m. ET	6.0
+Jacobs, Josh GBP RB	vs Bills Sun 8:20 p.m. ET	6.0
 Higgins, Tee CIN WR	vs Chiefs Sun 1:00 p.m. ET	10.3
 London, Drake ATL WR	at Browns Sun 1:00 p.m. ET	10.0
 Odunze, Rome CHI WR	at Dolphins Sun 1:00 p.m. ET	10.5
 LaPorta, Sam DET TE	vs Titans Sun 1:00 p.m. ET	6.9
 Little, Cam JAC PK	vs Steelers Mon 8:15 p.m. ET	1.0
-Way, Tre"
+Way, Tress W"
 2026,14,NFC,NYG,New York Giants,submitted,2026-12-13 12:35:13 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"New York Giants Week 14 lineup
 Starters	Opponent	Proj Pts	
 Herbert, Justin LAC QB	at Raiders Sun 4:05 p.m. ET	20.2
 Brown, Chase CIN RB	vs Chiefs Sun 1:00 p.m. ET	6.1
-Pacheco, Isiah DET RB (Q)	vs Titans Sun 1:00 p.m. ET	0.7
+Pacheco, Isiah DET RB (O)	vs Titans Sun 1:00 p.m. ET	0.7
 Iosivas, Andrei CIN WR	vs Chiefs Sun 1:00 p.m. ET	3.4
 Thomas, Zavion CHI WR (R)	at Dolphins Sun 1:00 p.m. ET	2.0
 Young, Colbie CIN WR (R)	vs Chiefs Sun 1:00 p.m. ET	1.1
@@ -292,9 +294,9 @@ Warren, Jaylen PIT RB	at Jaguars Mon 8:15 p.m. ET	9.7
 Collins, Nico HOU WR	at Commanders Sun 1:00 p.m. ET	8.9
 Egbuka, Emeka TBB WR	at Ravens Sun 1:00 p.m. ET	6.6
 Williams, Jameson DET WR	vs Titans Sun 1:00 p.m. ET	12.0
-Bowers, Brock LVR TE (Q)	vs Chargers Sun 4:05 p.m. ET	10.1
+Bowers, Brock LVR TE	vs Chargers Sun 4:05 p.m. ET	10.1
 McLaughlin, Chase TBB PK	at Ravens Sun 1:00 p.m. ET	1.2
-"
+Mann"
 2026,14,NFC,SEA,Seattle Seahawks,submitted,2026-12-10 08:24:41 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Seattle Seahawks Week 14 lineup
 Starters	Opponent	Proj Pts	
 Stroud, C.J. HOU QB	at Commanders Sun 1:00 p.m. ET	31.6
@@ -307,14 +309,15 @@ Kraft, Tucker GBP TE (I)	vs Bills Sun 8:20 p.m. ET	4.5
 Reichard, Will MIN PK	at Patriots Thu 8:15 p.m. ET	"
 2026,14,NFC,SFO,San Francisco 49ers,submitted,2026-12-13 12:44:00 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"San Francisco 49ers Week 14 lineup
 Starters	Opponent	Proj Pts	
-Burrow, Joe CIN QB (Q)	vs Chiefs Sun 1:00 p.m. ET	29.1
+Burrow, Joe CIN QB	vs Chiefs Sun 1:00 p.m. ET	29.1
 Corum, Blake LAR RB	at 49ers Sun 4:25 p.m. ET	12.1
 Monangai, Kyle CHI RB	at Dolphins Sun 1:00 p.m. ET	9.6
 Diggs, Stefon WAS WR	vs Texans Sun 1:00 p.m. ET	8.0
 Lemon, Makai PHI WR (R)	vs Colts Sun 1:00 p.m. ET	4.3
 St. Brown, Amon-Ra DET WR	vs Titans Sun 1:00 p.m. ET	14.8
 Kelce, Travis KCC TE	at Bengals Sun 1:00 p.m. ET	7.7
-Zvada, Dominic NYG PK (R)	at Seahawks Sun 4:25 p.m. ET	-1.3"
+Zvada, Dominic NYG PK (R)	at Seahawks Sun 4:25 p.m. ET	-1.3
+Sto"
 2026,14,NFC,TBB,Tampa Bay Buccaneers,submitted,2026-12-10 06:48:26 EST,https://www46.myfantasyleague.com/2026/options?L=60206&O=06&W=14,MFL shows a submitted lineup stamp.,"Tampa Bay Buccaneers Week 14 lineup
 Starters	Opponent	Proj Pts	
 DeVito, Tommy NEP QB (Q)	vs Vikings Thu 8:15 p.m. ET	19.9
@@ -331,8 +334,8 @@ Starters	Opponent	Proj Pts
 Love, Jordan GBP QB	vs Bills Sun 8:20 p.m. ET	26.5
 Croskey-Merritt, Jacory WAS RB	vs Texans Sun 1:00 p.m. ET	6.2
 Chase, Ja'Marr CIN WR	vs Chiefs Sun 1:00 p.m. ET	11.7
-Flowers, Zay BAL WR (Q)	vs Buccaneers Sun 1:00 p.m. ET	11.7
+Flowers, Zay BAL WR	vs Buccaneers Sun 1:00 p.m. ET	11.7
 Jefferson, Justin MIN WR	at Patriots Thu 8:15 p.m. ET	9.4
 Wilson, Garrett NYJ WR	vs Broncos Sun 1:00 p.m. ET	8.0
 Kittle, George SFO TE	vs Rams Sun 4:25 p.m. ET	9.0
-Shrader, Spencer IND PK	at Eagles Sun 1:00 p"
+Shrader, Spencer IND PK	at Eagles Sun 1:00 p.m. "
