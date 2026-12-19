@@ -16,7 +16,6 @@ LAR,-2.08,-12.2,-12.2,10.12,MISMATCH,4,2,2,0,,0,
 MIA,22.74,22.02,22.02,0.72,MISMATCH,9,8,8,0,,1,Paulson Adebo
 MIN,109.95,100.36,100.36,9.59,MISMATCH,14,9,9,0,,6,Tershawn Wharton; Sam Darnold; Daniel Jones; Antoine Winfield; Jordan Davis; DeShon Elliott
 NEP,27.6,9.95,9.95,17.65,MISMATCH,7,4,4,0,,0,
-NOS,18.46,19.72,19.72,-1.26,MISMATCH,9,10,10,0,,2,JT Tuimoloau; Javon Kinlaw
 NYG,64.28,63.37,63.37,0.91,MISMATCH,13,12,12,0,,2,Courtland Sutton; Robert Spillane
 NYJ,-5.27,-11,-11,5.73,MISMATCH,3,2,2,0,,0,
 PHI,13.76,10.38,10.38,3.38,MISMATCH,6,5,5,0,,1,
@@ -26,6 +25,7 @@ ARI,5.94,5.94,5.94,0,MATCH,4,4,4,0,,0,
 GBP,16.64,16.64,16.64,0,MATCH,4,4,4,0,,1,Azeez Ojulari
 HOU,12.79,12.79,12.79,0,MATCH,2,2,2,0,,0,
 LVR,-1.6,-1.6,-1.6,0,MATCH,6,6,6,0,,0,
+NOS,19.72,19.72,19.72,0,MATCH,10,10,10,0,,2,JT Tuimoloau; Javon Kinlaw
 PIT,2.52,2.52,2.52,0,MATCH,2,2,2,0,,0,
 SFO,-3.5,-3.5,-3.5,0,MATCH,2,2,2,0,,0,
 TEN,4.46,4.46,4.46,0,MATCH,2,2,2,0,,0,
