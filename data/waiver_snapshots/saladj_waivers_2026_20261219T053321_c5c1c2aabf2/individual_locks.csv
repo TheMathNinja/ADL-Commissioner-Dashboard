@@ -1,0 +1,6 @@
+"player_id","CONF","franchise_id","drop_time_key","lock_kind","date_locked_text","release_condition","dropped_by"
+"15345","NFC","0002","2026-12-18 09:07:48","drop","Fri Dec 18 9:07:48 a.m. ET 2026","Waivers After Sat Dec 19 9:07:48 a.m. ET 2026","New York Giants"
+"14247","NFC",NA,"2026-12-17 21:53:27","manual","Thu Dec 17 9:53:27 p.m. ET 2026","Waivers After Fri Dec 18 9:53:27 p.m. ET 2026","Manual Lock"
+"13595","AFC","0017","2026-12-17 19:21:18","drop","Thu Dec 17 7:21:18 p.m. ET 2026","Waivers After Fri Dec 18 7:21:18 p.m. ET 2026","Buffalo Bills"
+"17653","AFC","0030","2026-12-17 19:33:38","drop","Thu Dec 17 7:33:38 p.m. ET 2026","Waivers After Fri Dec 18 7:33:38 p.m. ET 2026","Kansas City Chiefs"
+"15875","AFC","0023","2026-12-18 14:49:49","drop","Fri Dec 18 2:49:49 p.m. ET 2026","Waivers After Sat Dec 19 2:49:49 p.m. ET 2026","Cleveland Browns"
