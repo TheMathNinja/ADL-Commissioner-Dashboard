@@ -6,7 +6,7 @@ from value_dispatch import eligible
 
 class Budget(unittest.TestCase):
     def test_limits(self):
-        now=datetime.now(timezone.utc)
+        now=datetime(2026,12,19,18,tzinfo=timezone.utc)
         bill=dict(plan='free',billedActionsUSD=0,nonstandardComputeUSD=0,checkedAt=now.isoformat(),
                   status='verified',month=now.strftime('%Y-%m'),includedMinutes=2000,
                   usedLinuxEquivalentMinutes=300,remainingLinuxEquivalentMinutes=1700)
@@ -15,6 +15,10 @@ class Budget(unittest.TestCase):
                     runtimeStatus='available',projectedMonthEnd=550)
         blank=dict(total_count=0,workflow_runs=[])
         self.assertTrue(eligible(record,blank,now))
+        mixed=dict(record,planProjection=dict(unmeasuredScheduledWorkflows=[
+            'sync_chi_team_tools.yml','initial-lineup.yml']))
+        self.assertTrue(eligible(mixed,blank,now.replace(day=19)))
+        self.assertFalse(eligible(dict(mixed,projectedMonthEnd=900),blank,now.replace(day=19)))
         for delta in [dict(projectedMonthEnd=1100),dict(discretionaryPaused=True),
                       dict(planProjection=dict(unmeasuredScheduledWorkflows=['unknown'])),
                       dict(billing=dict(bill,checkedAt=(now-timedelta(hours=15)).isoformat()))]:

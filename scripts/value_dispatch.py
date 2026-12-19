@@ -18,9 +18,18 @@ def eligible(record, runs, now):
     # Two daily initial-lineup windows, five-minute timeout each, plus rounding.
     # Reserve the full month when the current software lacks live observations.
     reserve=0
-    if missing==['initial-lineup.yml']:
-        reserve=12*31
-    elif missing or record['forecastVerified'] is not True:
+    if not isinstance(missing,list) or len(missing)!=len(set(missing)):
+        return False
+    if set(missing)-{'initial-lineup.yml','sync_chi_team_tools.yml'}:
+        return False
+    if 'initial-lineup.yml' in missing:
+        reserve+=12*31
+    if 'sync_chi_team_tools.yml' in missing:
+        # One 06:00 Eastern run per day, 12-minute timeout plus rounding.
+        # Include both boundary dates even when UTC and Eastern differ.
+        import calendar
+        reserve+=13*(calendar.monthrange(now.year,now.month)[1]-now.day+2)
+    if not missing and record['forecastVerified'] is not True:
         return False
     if (record['projectedMonthEnd']+reserve+125>min(1500,bill['includedMinutes']-500)
         or bill['remainingLinuxEquivalentMinutes']<625+reserve):
