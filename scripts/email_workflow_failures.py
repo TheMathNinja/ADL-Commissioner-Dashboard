@@ -400,6 +400,22 @@ def jobs(repo, run):
         page += 1
 
 
+def pickup_value_failure(run, audit):
+    """Only describe an isolated FAFL valuation failure from this exact attempt."""
+    if (not isinstance(audit, dict) or run.get('path') != '.github/workflows/guardian.yml'
+            or audit.get('id') != f"{run['id']}-{run.get('run_attempt', 1)}-monitor"
+            or audit.get('dryRun') is not False or audit.get('runMode') != 'monitor'
+            or audit.get('error') or not audit.get('completedAt')):
+        return False
+    roster = audit.get('rosterManagement')
+    results = audit.get('results')
+    return (isinstance(roster, dict) and roster.get('status') == 'error'
+            and str(roster.get('message')).startswith('FAFL pickup values unavailable (HTTP ')
+            and isinstance(results, list) and len(results) == 2
+            and all(isinstance(r, dict) and r.get('status') in ('ok','idle','changed') for r in results)
+            and {r.get('key') for r in results} == {'ADL','FAFL'})
+
+
 def delivered_guardian_roster_warning(repo, run, job_list):
     """Reclassify only a roster-only check with exact-run, delivered evidence."""
     if (repo != GUARDIAN or PurePosixPath(run.get('path', '')).name != 'guardian.yml'
@@ -2517,11 +2533,13 @@ def main():
                 if shared_coverage and repo == GUARDIAN and owned_startup_failure(run, job_list, shared_coverage):
                     # Keep re-evaluating; the durable coverage incident owns delivery.
                     continue
+                pickup_only = False
                 if shared_coverage and repo == GUARDIAN and PurePosixPath(run.get('path', '')).name in ('guardian.yml', 'initial-lineup.yml'):
                     mode = 'monitor' if PurePosixPath(run['path']).name == 'guardian.yml' else 'initial'
                     try:
                         value = api(repo, f'contents/data/audits/{run["id"]}-{run.get("run_attempt", 1)}-{mode}.json?ref=main')
                         audit = json.loads(base64.b64decode(value['content']))
+                        pickup_only = pickup_value_failure(run, audit)
                         if owned_check_failure(run, job_list, audit, shared_coverage):
                             # No permanent acknowledgement: keep evaluating until the
                             # shared owner has delivered or the gap has recovered.
@@ -2769,7 +2787,12 @@ def main():
                 try:publication=correction_publication(repo,run)
                 except (OSError,RuntimeError,ValueError,KeyError,TypeError):publication=None
                 later_cycle = later_daily_cycle(repo, run, history)
-                subject, body = message(repo, run, impact, failed, later, publication, later_cycle)
+                detail = impact
+                if pickup_only and failed == ['guardian: Run npm run check']:
+                    detail = ('FAFL delayed pickup could not verify matching acquisition values. '
+                              'The ADL and FAFL lineup checks completed without errors. '
+                              'Review the private CHI Tools values before making a pickup.')
+                subject, body = message(repo, run, detail, failed, later, publication, later_cycle)
                 body += '\n\nRecovery check: ' + {
                     'retry_unverified': 'a matching retry completed, but the failed work is still unverified.',
                     'retry_deadline': 'a matching retry did not verify recovery before the notification deadline.',

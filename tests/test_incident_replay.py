@@ -12,6 +12,19 @@ import fafl_rebuild_repair as repair
 
 
 class IncidentReplay(unittest.TestCase):
+    def test_only_exact_roster_failure_can_narrow_lineup_alert(self):
+        run = dict(id=50424271043, path='.github/workflows/guardian.yml')
+        audit = dict(id='50424271043-1-monitor', dryRun=False, runMode='monitor',
+                     completedAt='2026-12-19T01:18:30Z',
+                     rosterManagement=dict(status='error', message='FAFL pickup values unavailable (HTTP 409)'),
+                     results=[dict(key=k,status='idle') for k in ['ADL','FAFL']])
+        self.assertTrue(m.pickup_value_failure(run,audit))
+        self.assertFalse(m.pickup_value_failure(dict(run,run_attempt=2),audit))
+        self.assertFalse(m.pickup_value_failure(run,dict(audit,rosterManagement=dict(status='error',message='write failed'))))
+        audit['results'][0]['status']='error'
+        self.assertFalse(m.pickup_value_failure(run,audit))
+
+
     def test_monday_watch_retries_only_proven_skipped_collection_once(self):
         now = m.gameday_time('2026-12-15T01:22:51Z')
         snapshot = dict(league='ADL', teams=[dict(starters=[dict(kickoff=1797297300)])])
