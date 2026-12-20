@@ -1,0 +1,5 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,15,2026-12-20 10:28:36 UTC,Illegal Lineup Warning,warning,AFC,BAL,Baltimore Ravens,No inactive players allowed in starting lineup,"Rousseau, Gregory BUF DE is inactive (O)",,,"[""player:15346""]",
+2026,15,2026-12-20 10:28:36 UTC,Illegal Lineup Warning,warning,AFC,DEN,Denver Broncos,No inactive players allowed in starting lineup,"Booker, Austin CHI DE is inactive (O)",,,"[""player:16734""]",
+2026,15,2026-12-20 10:28:36 UTC,Illegal Lineup Warning,warning,NFC,ARI,Arizona Cardinals,No inactive players allowed in starting lineup,"Lawrence, Trevor JAC QB is inactive (O)",,,"[""position:QB""]",
+2026,15,2026-12-20 10:28:36 UTC,Illegal Lineup Warning,warning,NFC,SEA,Seattle Seahawks,No inactive players allowed in starting lineup,"Cooper, Jonathon DEN DE is inactive (O)",,,"[""player:15484""]",
