@@ -439,12 +439,14 @@
       "count": 1,
       "observed": "Last league access: Dec 13, 2026 at 08:15 PM EST",
       "detected_at": "2026-12-21T02:09:48.584090+00:00",
-      "status": "pending_notice",
+      "status": "watch",
       "activity_at": "2026-12-14T01:15:08+00:00",
       "notice": {
-        "status": "sending",
-        "attempted_at": "2026-12-21T02:09:53.869863+00:00"
-      }
+        "status": "accepted",
+        "attempted_at": "2026-12-21T02:09:53.869863+00:00",
+        "issued_at": "2026-12-21T02:09:53.869863+00:00"
+      },
+      "deadline": "2026-12-26T02:09:53.869863+00:00"
     }
   },
   "counts": {
