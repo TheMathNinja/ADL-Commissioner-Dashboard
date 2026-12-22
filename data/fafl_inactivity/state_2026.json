@@ -475,7 +475,11 @@
       "observed": "No owner-submitted Week 15 lineup; MFL may have inherited a lineup",
       "detected_at": "2026-12-22T04:09:45.853124+00:00",
       "status": "review",
-      "activity_at": null
+      "activity_at": null,
+      "notice": {
+        "status": "sending",
+        "attempted_at": "2026-12-22T04:10:19.090175+00:00"
+      }
     },
     "0025:b38a7bd22c6bcbf43065:lineup:15": {
       "franchise_id": "0025",
