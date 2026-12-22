@@ -1774,6 +1774,28 @@ def verified_recovery(repo, run, job_list, history):
     """Suppress historical alerts only when the same production work passed."""
     if run.get('conclusion') not in BAD:
         return None
+    if (repo == COMMISSIONER and run.get('path') == '.github/workflows/league-office-mfl-renewal.yml'
+            and run.get('head_branch') == 'main' and run.get('display_title') == 'Renew hosted ADL session'):
+        step = 'Verify and publish commissioner session'
+        if not any(j.get('name') == 'verify' and any(s.get('name') == step and s.get('conclusion') == 'failure'
+                   for s in j.get('steps', [])) for j in job_list):
+            return None
+        for later in sorted(history, key=lambda item: item.get('updated_at', ''), reverse=True):
+            if (later.get('path') != run['path'] or later.get('head_branch') != 'main'
+                    or later.get('display_title') != run['display_title']
+                    or later.get('status') != 'completed' or later.get('conclusion') != 'success'
+                    or later.get('updated_at', '') <= run['updated_at']):
+                continue
+            try:
+                evidence = jobs(repo, later)
+            except (OSError, RuntimeError, ValueError, KeyError):
+                continue
+            if any(j.get('name') == 'verify' and j.get('conclusion') == 'success'
+                   and any(s.get('name') == step and s.get('conclusion') == 'success'
+                           and (s.get('started_at') or '') > run['updated_at']
+                           for s in j.get('steps', [])) for j in evidence):
+                return later
+        return None
     if repo == COMMISSIONER and run.get('path') == WEEKLY_MAIL_PATH:
         # The same workflow runs previews and forced, targeted deliveries.
         # A successful job alone cannot close a production delivery incident.

@@ -1,0 +1,82 @@
+import ast
+from pathlib import Path
+import re
+import sys
+import textwrap
+import unittest
+from unittest.mock import Mock, patch, call
+
+sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
+import email_workflow_failures as m
+
+
+class Renewal(unittest.TestCase):
+    def setUp(self):
+        path = Path(__file__).parents[1] / '.github/workflows/league-office-mfl-renewal.yml'
+        source = textwrap.dedent(path.read_text().split("<<'PY'\n")[1].split('\n          PY')[0])
+        tree = ast.parse(source)
+        tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+        self.env = dict(re=re, time=Mock(), jar=Mock())
+        exec(compile(tree, str(path), 'exec'), self.env)
+
+    def test_header(self):
+        build = self.env['commissioner_header']
+        self.assertEqual(build('MFL_IS_COMMISH=1; MFL_IS_COMMISH=1; other=X', 'abc'),
+                         'MFL_IS_COMMISH=1; MFL_USER_ID=abc')
+        for header in ('MFL_USER_ID=a', 'MFL_IS_COMMISH=1; MFL_IS_COMMISH=0', 'MFL_IS_COMMISH='):
+            with self.assertRaises(RuntimeError):
+                build(header, 'abc')
+        with self.assertRaises(RuntimeError):
+            build('MFL_IS_COMMISH=1', 'a;b')
+
+    def test_retry(self):
+        error = RuntimeError('MFL did not issue a complete commissioner cookie header')
+        self.env['run'] = Mock(side_effect=[error, error, True])
+        self.assertTrue(self.env['renew']())
+        self.assertEqual(self.env['time'].sleep.call_args_list, [call(10), call(45)])
+        self.assertEqual(self.env['jar'].clear.call_count, 2)
+        self.env['run'] = Mock(side_effect=RuntimeError('League Office did not acknowledge a renewed session'))
+        with self.assertRaises(RuntimeError):
+            self.env['renew']()
+        self.assertEqual(self.env['run'].call_count, 1)
+
+    def test_receipt(self):
+        old = dict(id=1, path='.github/workflows/league-office-mfl-renewal.yml', head_branch='main',
+                   display_title='Renew hosted ADL session', conclusion='failure', updated_at='01')
+        new = dict(old, id=2, conclusion='success', status='completed', updated_at='03')
+        def job(status, start='02'):
+            return [dict(name='verify', conclusion='success', steps=[dict(
+                name='Verify and publish commissioner session', conclusion=status, started_at=start)])]
+        def check(run):
+            return m.verified_recovery(m.COMMISSIONER, old, job('failure'), [run])
+        with patch.object(m, 'jobs', return_value=job('success')):
+            self.assertEqual(check(new), new)
+            self.assertIsNone(check(dict(new, display_title='Verify ADL access only')))
+        for evidence in [job('skipped'), job('success', '00'), []]:
+            with patch.object(m, 'jobs', return_value=evidence):
+                self.assertIsNone(check(new))
+
+    def test_backstop(self):
+        import subprocess
+        import tempfile
+        import yaml
+        path = Path(__file__).parents[1] / '.github/workflows/league-office-mfl-renewal.yml'
+        script = yaml.safe_load(path.read_text())['jobs']['verify']['steps'][0]['run']
+        mock = """
+GITHUB_REPOSITORY=test
+gh() {
+  case "$2" in
+    *status=failure*) if [[ "$1" == api && "$scheduled" == yes ]]; then echo "1 $(date -u -d '4 minutes ago' +%FT%TZ)"; fi ;;
+    */1/jobs) echo "$marker" ;;
+    *status=success*) echo 2 ;;
+    */2/jobs) date -u -d "$age minutes ago" +%FT%TZ ;;
+    *) exit 7 ;;
+  esac
+}
+"""
+        for scheduled, marker, age, fresh in [('yes','ok',30,False), ('yes','ok',1,True),
+                                              ('yes','',30,True), ('no','ok',30,True)]:
+            with tempfile.NamedTemporaryFile() as result:
+                subprocess.run(['bash', '-ec', mock + script], check=True, env=dict(
+                    GITHUB_OUTPUT=result.name, scheduled=scheduled, marker=marker, age=str(age)))
+                self.assertEqual(result.read().strip() == b'fresh=true', fresh)

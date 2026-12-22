@@ -46,6 +46,16 @@ jobs:
           set -euo pipefail
           cutoff=$(date -u -d '110 minutes ago' +%FT%TZ)
           api="repos/$GITHUB_REPOSITORY/actions"
+          # Only a scheduled pre-publication cookie failure can override freshness.
+          # A failed backstop becomes the latest failure and cannot trigger itself.
+          failed=$(gh api "$api/workflows/league-office-mfl-renewal.yml/runs?branch=main&status=failure&per_page=1" --jq '.workflow_runs[] | select(.event == "schedule") | [.id,.updated_at] | @tsv')
+          if [[ -n "$failed" ]]; then
+            read -r id ended <<< "$failed"
+            if [[ "$ended" > "$(date -u -d '15 minutes ago' +%FT%TZ)" ]]; then
+              marker=$(gh api "$api/runs/$id/jobs" --jq '.jobs[].steps[] | select(.name == "Allow one clean cookie recovery" and .conclusion == "success") | .name')
+              if [[ -n "$marker" ]]; then cutoff="$ended"; fi
+            fi
+          fi
           runs=$(gh api "$api/workflows/league-office-mfl-renewal.yml/runs?branch=main&status=success&per_page=20"             --jq '.workflow_runs[] | select(.display_title == "Renew hosted ADL session") | .id')
           for run in $runs; do
             published=$(gh api "$api/runs/$run/jobs" --jq '.jobs[].steps[] | select(.name == "Verify and publish commissioner session" and .conclusion == "success") | .completed_at')
@@ -55,6 +65,7 @@ jobs:
             fi
           done
       - name: ${{ env.PUBLISH_SESSION == 'true' && 'Verify and publish commissioner session' || 'Verify commissioner form only' }}
+        id: renewal
         if: steps.recent.outputs.fresh != 'true'
         shell: bash
         run: |
@@ -114,6 +125,27 @@ jobs:
               return bool(commissioner and not re.search(r'become commissioner|commissioner lockout', visible, re.I)
                           and re.search(r'name\s*=\s*["\']?(?:QB|RB|WR|TE|PK|PN|DT|DE|LB|CB|S)0005\b', markup, re.I))
 
+          def commissioner_header(header, session):
+              # An API login can return the identity in XML only. Never infer
+              # commissioner privilege. Verify the exact result with an empty jar.
+              allowed = {'MFL_USER_ID', 'MFL_PW_SEQ', 'MFL_IS_COMMISH'}
+              selected = {}
+              for part in header.split(';'):
+                  name, _, value = part.strip().partition('=')
+                  if name not in allowed:
+                      continue
+                  if not value or selected.get(name, value) != value:
+                      print('Missing value or conflicting cookie: ' + name)
+                      raise RuntimeError('MFL did not issue a complete commissioner cookie header')
+                  selected[name] = value
+              if 'MFL_USER_ID' not in selected and re.fullmatch(r'[A-Za-z0-9._~%+=/-]+', session or ''):
+                  selected['MFL_USER_ID'] = session
+              if not {'MFL_USER_ID', 'MFL_IS_COMMISH'}.issubset(selected):
+                  print('Missing required cookie names: ' + ','.join(sorted(
+                      {'MFL_USER_ID', 'MFL_IS_COMMISH'} - selected.keys())))
+                  raise RuntimeError('MFL did not issue a complete commissioner cookie header')
+              return '; '.join(name + '=' + value for name, value in selected.items())
+
           def run():
               username = os.environ['MFL_USERNAME']
               password = os.environ['MFL_PASSWORD']
@@ -150,13 +182,7 @@ jobs:
               replay = urllib.request.Request(lineup)
               jar.add_cookie_header(replay)
               header = replay.get_header('Cookie', '')
-              cookies = [part.strip() for part in header.split(';') if part.strip()]
-              allowed = {'MFL_USER_ID', 'MFL_PW_SEQ', 'MFL_IS_COMMISH'}
-              selected = [part for part in cookies if part.split('=', 1)[0] in allowed]
-              names = [part.split('=', 1)[0] for part in selected]
-              if len(names) != len(set(names)) or not {'MFL_USER_ID', 'MFL_IS_COMMISH'}.issubset(names):
-                  raise RuntimeError('MFL did not issue a complete commissioner cookie header')
-              session = '; '.join(selected)
+              session = commissioner_header(header, session)
               jar.clear()
               if not verify(read_form(session)):
                   raise RuntimeError('Renewed commissioner cookie header did not verify')
@@ -175,16 +201,20 @@ jobs:
                   raise RuntimeError('League Office did not acknowledge a renewed session')
               print('League Office acknowledged a renewed MFL session.')
 
+          def renew():
+              # Only a pre-publication cookie failure permits another login.
+              for delay in (10, 45, None):
+                  try:
+                      return run()
+                  except RuntimeError as error:
+                      if delay is None or str(error) != 'MFL did not issue a complete commissioner cookie header':
+                          raise
+                      print('Incomplete commissioner cookies. Retrying with a clean session.')
+                      jar.clear()
+                      time.sleep(delay)
+
           try:
-              try:
-                  run()
-              except RuntimeError as error:
-                  if str(error) != 'MFL did not issue a complete commissioner cookie header':
-                      raise
-                  print('Incomplete commissioner cookies. Retrying once with a clean session.')
-                  jar.clear()
-                  time.sleep(10)
-                  run()
+              renew()
           except urllib.error.HTTPError as error:
               content_type = error.headers.get('Content-Type', '')
               detail = ''
@@ -198,7 +228,14 @@ jobs:
                       pass
               raise SystemExit(f'Renewal endpoint returned HTTP {error.code} [{content_type}]{detail}') from None
           except RuntimeError as error:
+              if str(error) == 'MFL did not issue a complete commissioner cookie header':
+                  with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                      print('cookie_failure=true', file=output)
               raise SystemExit(str(error)) from None
           except Exception as error:
               raise SystemExit('Renewal failed: ' + type(error).__name__) from None
           PY
+
+      - name: Allow one clean cookie recovery
+        if: failure() && github.event_name == 'schedule' && steps.renewal.outputs.cookie_failure == 'true'
+        run: echo 'No session was published. The next backstop may retry.'
