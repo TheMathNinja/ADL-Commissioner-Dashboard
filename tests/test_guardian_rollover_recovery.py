@@ -50,3 +50,22 @@ class Rollover(unittest.TestCase):
         self.assertEqual(m.forecast_owns_values(req,state,run,code),'reported')
         self.assertFalse(m.forecast_owns_values(req,state,run,'unclassified'))
         self.assertFalse(m.forecast_owns_values(dict(req,week=13),state,run,code))
+
+    def test_rollover_deadline_and_consumption_receipt(self):
+        from datetime import datetime, timedelta, timezone
+        now=datetime.now(timezone.utc)
+        code=m.fingerprint(['Error: Guardian Week 16: previous projection week still published after retry.'])
+        run=dict(created_at='2026-12-22T05:41:29Z',updated_at=(now-timedelta(minutes=20)).isoformat())
+        req=dict(week=15,episode='a',status='pending',payload=dict(season=2026),
+                 deadlineAt=(now+timedelta(minutes=5)).isoformat())
+        def owner():
+            return m.forecast_owns_values(req,dict(sent={}),run,code)
+        self.assertEqual(owner(),'pending')
+        req.update(deadlineAt=run['updated_at'])
+        self.assertFalse(owner())
+        req.update(status='verified',verifiedAt=now.isoformat(),reason='verified_forecast_and_values')
+        self.assertFalse(owner())
+        req.update(guardianValuesWeek=16)
+        self.assertEqual(owner(),'verified')
+        req.update(verifiedAt=run['updated_at'])
+        self.assertFalse(owner())

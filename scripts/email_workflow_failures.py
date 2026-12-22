@@ -789,11 +789,18 @@ STALE_VALUES = {fingerprint([f'Error: FAFL Week {week}: no acquisition values ma
 
 
 def forecast_owns_values(request, state, run, code):
-    if not request or request.get('status') not in ('pending','attention'):
+    if not request or request.get('status') not in ('pending','attention','verified'):
         return False
     week = request['week'] + 1
     expected = fingerprint([f'Error: FAFL Week {week}: no acquisition values matching the requested weekly projections after retry. Check private forecast publication; do not use stale values.'])
-    if code != expected or request.get('payload',{}).get('season') != int(run['created_at'][:4]):
+    rollover = fingerprint([f'Error: Guardian Week {week}: previous projection week still published after retry.'])
+    if code not in (expected, rollover) or request.get('payload',{}).get('season') != int(run['created_at'][:4]):
+        return False
+    if request['status'] == 'verified':
+        if (request.get('guardianValuesWeek') == week and request.get('reason') == 'verified_forecast_and_values'
+                and request.get('verifiedAt') and run.get('updated_at')
+                and gameday_time(run['updated_at']) < gameday_time(request['verifiedAt']) <= datetime.now(timezone.utc)):
+            return 'verified'
         return False
     if 'chi-forecast:' + request['episode'] in state['sent']:
         return 'reported'
@@ -2833,10 +2840,12 @@ def main():
                         if audit_parent:
                             deferred_children.add((audit_parent[0],audit_parent[1]))
                         continue
-                    failed = []  # Exact forecast owner already notified. Preserve child linkage.
+                    failed = []  # Verified recovery or already notified. Preserve child linkage.
+                    if owner == 'verified':
+                        state['checked'][key] = 'verified both league cards and Guardian acquisition values'
                 scope,failed = unreported_steps(state,repo,run,history,failed,codes)
                 if not failed:
-                    state['checked'][key] = 'duplicate notification for ' + incident
+                    state['checked'].setdefault(key, 'duplicate notification for ' + incident)
                     # Retain exact child/parent attribution even when the child
                     # retry was covered by an earlier incident email.
                     if child or audit_parent:
