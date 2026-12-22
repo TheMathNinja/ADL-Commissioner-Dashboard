@@ -460,8 +460,9 @@
       "status": "review",
       "activity_at": null,
       "notice": {
-        "status": "sending",
-        "attempted_at": "2026-12-22T04:10:15.086583+00:00"
+        "status": "accepted",
+        "attempted_at": "2026-12-22T04:10:15.086583+00:00",
+        "issued_at": "2026-12-22T04:10:15.086583+00:00"
       }
     },
     "0024:bcc3d4ff500357cc7c1e:lineup:15": {
