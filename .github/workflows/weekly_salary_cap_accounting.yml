@@ -73,6 +73,7 @@ jobs:
         run: |
           python3 scripts/check_cap_workflow_safety.py
           python3 -m unittest discover -s tests -p test_cap_snapshot_overwrite.py -v
+          python3 -m unittest discover -s tests -p test_cap_snapshot_review.py -v
 
       - name: Verify snapshot request
         id: localtime

@@ -3,7 +3,8 @@ import csv
 import io
 import os
 import sys
-from decimal import Decimal
+from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -17,16 +18,69 @@ def column(n):
     return (column((n - 1) // 26) if n > 26 else "") + chr(65 + (n - 1) % 26)
 
 
-def accepted_legette_difference(year, team, archived, mfl_adj, sheet_adj, corr):
-    """Keep the agreed 2026 split out of the CORR worklist."""
-    if (year, team, mfl_adj, sheet_adj, corr) != (
-        "2026", "HOU", Decimal("2.57"), Decimal("2.70"), Decimal(0)
-    ):
+# Same policy boundary as historical_fg_split_matches in check_saladj_reconciliation.R.
+# Curator timestamps are local Eastern time. Never grandfather a new drop.
+EQUAL_SPLIT_START = datetime(2026, 11, 26, 11, 30, 33)
+
+
+def verified_split(year, team, ledger, entries, contracts, difference):
+    """Explain the entire gap with unique historical drops and matching remaining charges."""
+    rows = [r for r in entries if r[2] == team and r[7].strip()]
+    balances = [money(r[7]) for r in rows]
+    remaining = [money(r["amount"]) for r in ledger]
+    if sum(balances) - sum(remaining) != difference:
         return False
-    matches = [row for row in archived
-               if "legette" in row.get("description", "").casefold()]
-    return (len(matches) == 1 and money(matches[0]["amount"]) == Decimal("2.57")
-            and "dropped 9/7/26 " in matches[0]["description"].casefold())
+    used = set()
+    for item in contracts:
+        if item["FRAN"] != team or item["FG"].lower() != "x":
+            continue
+        when = datetime.strptime(item["DATE"], "%m/%d/%Y %H:%M:%S")
+        if (when.year != int(year) or when >= EQUAL_SPLIT_START or when.month < 7
+                or any(item.get(k) for k in ("B/R", "TR/IB", "(S)", "JT", "ACC", "1.XX+", "RVSD?"))):
+            continue
+        salary, years = money(item["SALARY"]), int(item["YEARS"])
+        if years < 2 or salary <= 0:
+            continue
+        first, last = item["PLAYER"].split(maxsplit=1)
+        label = f"{first[0]}. {last}".casefold()
+        day = f"{when.month}/{when.day}/{when.year}"
+        short = f"{when.month}/{when.day}/{when.year % 100:02d}"
+        matches = [i for i, r in enumerate(rows)
+                   if r[1] == day and r[3].casefold() == label]
+        drops = [r for r in ledger if r["description"].casefold().startswith(label + " - ")
+                 and r["description"].casefold().split(" - ", 2)[1].endswith(f" dropped {short}")]
+        if len(matches) != 1 or len(drops) != 1:
+            continue
+        i, drop = matches[0], drops[0]
+        row = rows[i]
+        if i in used:
+            return False
+        if (row[17].lower() != "x" or row[11].lower() != "x"
+                or any(row[j] for j in (0, 9, 10, 12, 13, 14, 15, 18))
+                or money(row[4]) != salary or int(row[5]) != years
+                or row[6].strip() != item["CONTRACT"].strip()
+                or money(drop["amount"]) != salary):
+            continue
+        # Guaranteed salaries escalate by 10% annually. Odd cents stay in year one.
+        total = sum(salary * Decimal("1.10") ** n for n in range(years))
+        cents = int((total * 100).to_integral_value(rounding=ROUND_HALF_UP))
+        if (balances[i] * 100, money(row[8]) * 100) != ((cents + 1) // 2, cents // 2):
+            continue
+        used.add(i)
+        balances[i] = salary
+    return bool(used) and sorted(balances) == sorted(remaining)
+
+
+def accepted_split(year, team, ledger, tab, difference):
+    try:
+        with Path(f"data/SalAdjCurator_{year}.csv").open(encoding="utf-8-sig") as f:
+            contracts = list(csv.DictReader(f))
+        # GViz blanks text headers on numeric columns in mixed-range reads.
+        if sheet(tab, "H1:I1")[0] != [year + " PEN", str(int(year)+1) + " PEN"]:
+            return False
+        return verified_split(year, team, ledger, sheet(tab, "A2:S"), contracts, difference)
+    except (OSError, ValueError, ArithmeticError, KeyError, IndexError, TypeError, csv.Error):
+        return False
 
 
 def sheet(tab, cells):
@@ -56,11 +110,13 @@ def review(year, week):
         mfl[teams[i-1]] += money(row["amount"])
         archived[teams[i-1]].append(row)
     admin = {}
+    tabs = {}
     for conf in ("NFC", "AFC"):
         tab = conf + " Sal Adj"
         rows = sheet(tab, "U2:V17")
         if sheet(tab, "U1:V1") != [["FRAN", year + " ADJ"]] or len(rows) != 16:
             raise ValueError(conf + " adjustment totals unavailable")
+        tabs.update((team, tab) for team, value in rows)
         admin.update((team, money(value)) for team, value in rows)
     start = 2 + 12 * (week - 1) + 8
     block = sheet("Cap Rollover", f"{column(start)}3:{column(start+2)}34")
@@ -75,7 +131,7 @@ def review(year, week):
         if rs != salary or ra != adj or mfl[team] != adj:
             issues.append(f"{team}: snapshot roster/ADJ ${salary:.2f}/${adj:.2f}; rollover ${rs:.2f}/${ra:.2f}; archived MFL ADJ ${mfl[team]:.2f}; Sal Adj tab ${admin[team]:.2f}. Verify source or repair writeback before changing CORR.")
         elif admin[team] != adj:
-            if accepted_legette_difference(year, team, archived[team], adj, admin[team], corr):
+            if not corr and accepted_split(year, team, archived[team], tabs[team], admin[team] - adj):
                 continue
             delta = admin[team] - adj
             issues.append(f"{team}: snapshot/MFL ADJ ${adj:.2f}; Sal Adj tab ${admin[team]:.2f}. Week {week} adjustment difference: {delta:+.2f}; existing CORR: {corr:+.2f}. " +
