@@ -80,3 +80,31 @@ gh() {
                 subprocess.run(['bash', '-ec', mock + script], check=True, env=dict(
                     GITHUB_OUTPUT=result.name, scheduled=scheduled, marker=marker, age=str(age)))
                 self.assertEqual(result.read().strip() == b'fresh=true', fresh)
+
+    def test_cancelled_backstop_requires_verified_freshness_or_publication(self):
+        old = dict(id=50976237753, workflow_id=452538174, head_branch='main',
+                   path='.github/workflows/league-office-mfl-renewal.yml', event='workflow_run',
+                   display_title='Renew hosted ADL session', conclusion='cancelled',
+                   updated_at='2026-12-22T04:55:16Z')
+        later = dict(old, id=50976610969, status='completed', conclusion='success',
+                     updated_at='2026-12-22T04:58:12Z')
+        recent = dict(name='Check recent publication', conclusion='success', started_at='2026-12-22T04:58:00Z')
+        publish = dict(name='Verify and publish commissioner session', conclusion='skipped')
+        def check(run=old, original=None, candidate=later):
+            return m.verified_recovery(m.COMMISSIONER, run, original or [], [candidate])
+        steps = [recent, publish]
+        with patch.object(m, 'jobs', return_value=[dict(name='verify', conclusion='success', steps=steps)]):
+            self.assertEqual(check(), later)
+            self.assertIsNone(check(dict(old, event='schedule')))
+            self.assertIsNone(check(dict(old, event='workflow_dispatch')))
+            self.assertIsNone(check(original=[dict(name='verify')]))
+            self.assertIsNone(check(candidate=dict(later, event='workflow_dispatch')))
+            self.assertIsNone(check(dict(old, conclusion='failure'), [dict(name='verify',
+                steps=[dict(publish, conclusion='failure')])]))
+            recent['started_at'] = old['updated_at']
+            self.assertIsNone(check())
+            steps.pop(0)
+            self.assertIsNone(check())
+        state = {'recovery_notices_since': '2026-12-20T00:00:00Z'}
+        m.remember_recovery(state, m.COMMISSIONER, old, later, ['cancelled'])
+        self.assertEqual(len(state), 1)

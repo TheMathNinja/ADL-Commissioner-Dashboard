@@ -1173,9 +1173,16 @@ REVIEWED_ROOT_CAUSE_FIXES = {
 }
 
 
+def unstarted_office_backstop(repo, run, job_list):
+    return (repo == COMMISSIONER and not job_list and run.get('conclusion') == 'cancelled'
+            and run.get('event') == 'workflow_run' and run.get('head_branch') == 'main'
+            and run.get('path') == '.github/workflows/league-office-mfl-renewal.yml'
+            and run.get('display_title') == 'Renew hosted ADL session')
+
+
 def remember_recovery(state, repo, run, recovery, failed_steps, job_list=()):
     """Group retry attempts under the exact verified replacement; never backfill mail."""
-    if gm_dashboard_unstarted(repo, run, job_list):
+    if unstarted_office_backstop(repo, run, job_list) or gm_dashboard_unstarted(repo, run, job_list):
         return  # A replaced pre-start cancellation never merits a recovery email.
     since = state.get('recovery_notices_since')
     if not since or not isinstance(recovery.get('id'), int) or not failed_steps:
@@ -1777,7 +1784,8 @@ def verified_recovery(repo, run, job_list, history):
     if (repo == COMMISSIONER and run.get('path') == '.github/workflows/league-office-mfl-renewal.yml'
             and run.get('head_branch') == 'main' and run.get('display_title') == 'Renew hosted ADL session'):
         step = 'Verify and publish commissioner session'
-        if not any(j.get('name') == 'verify' and any(s.get('name') == step and s.get('conclusion') == 'failure'
+        redundant = unstarted_office_backstop(repo, run, job_list)
+        if not redundant and not any(j.get('name') == 'verify' and any(s.get('name') == step and s.get('conclusion') == 'failure'
                    for s in j.get('steps', [])) for j in job_list):
             return None
         for later in sorted(history, key=lambda item: item.get('updated_at', ''), reverse=True):
@@ -1794,6 +1802,18 @@ def verified_recovery(repo, run, job_list, history):
                    and any(s.get('name') == step and s.get('conclusion') == 'success'
                            and (s.get('started_at') or '') > run['updated_at']
                            for s in j.get('steps', [])) for j in evidence):
+                return later
+            # The backstop skips publication only after checking a real receipt
+            # against the 110-minute cutoff. Never use this for a failed writer.
+            if (redundant and later.get('event') == 'workflow_run'
+                    and later.get('workflow_id') == run.get('workflow_id')
+                    and any(j.get('name') == 'verify' and j.get('conclusion') == 'success'
+                            and any(s.get('name') == 'Check recent publication'
+                                    and s.get('conclusion') == 'success'
+                                    and (s.get('started_at') or '') > run['updated_at']
+                                    for s in j.get('steps', []))
+                            and any(s.get('name') == step and s.get('conclusion') == 'skipped'
+                                    for s in j.get('steps', [])) for j in evidence)):
                 return later
         return None
     if repo == COMMISSIONER and run.get('path') == WEEKLY_MAIL_PATH:

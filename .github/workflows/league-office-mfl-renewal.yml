@@ -17,7 +17,8 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: adl-office-mfl-renewal
+  # Access probes cannot replace pending publishers. Keep all writers serialized.
+  group: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish && 'adl-office-mfl-probe' || 'adl-office-mfl-renewal' }}
   cancel-in-progress: false
 jobs:
   verify:
