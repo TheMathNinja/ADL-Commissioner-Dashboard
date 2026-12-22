@@ -68,3 +68,9 @@ adding new hooks; never make up facts to fit a clever phrase.
 During each league's four suggestions, mildly downweight already-used story types
 when another similarly strong hook exists. If revenge remains the best story,
 vary its wording while keeping the same verified winner, loser, and prior week.
+
+## Banner review before publication
+
+- Put the visiting team on the left and the home team on the right. Match the crowd, seats and stadium trim on each side to that team's colors. Check for colors left over from the previous matchup.
+- Face both helmets toward midfield. Compare each decal with a verified helmet photo for that side, especially directional logos. On a right-hand Bills helmet the buffalo charges left toward the facemask and the stripe trails right.
+- Inspect each exported banner at full size and newsletter width. Check the league, week, matchup, exact approved caption, legibility and crop. Review both league banners together for consistent sizing and alignment.
