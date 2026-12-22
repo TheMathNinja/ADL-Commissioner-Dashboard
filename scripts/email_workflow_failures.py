@@ -804,8 +804,16 @@ def forecast_owns_values(request, state, run, code):
         return False
     if 'chi-forecast:' + request['episode'] in state['sent']:
         return 'reported'
-    if request['status'] == 'pending' and datetime.now(timezone.utc) < gameday_time(request['deadlineAt']):
-        return 'pending'
+    if request['status'] == 'pending':
+        now = datetime.now(timezone.utc)
+        deadline = gameday_time(request['deadlineAt'])
+        if now < deadline:
+            return 'pending'
+        claim, checked = request.get('pollClaimedAt'), request.get('lastCheckedAt')
+        # Only the monitor's outstanding final read can extend this window.
+        if (claim and (not checked or gameday_time(checked) < deadline)
+                and deadline <= gameday_time(claim) <= now < gameday_time(claim) + timedelta(minutes=10)):
+            return 'pending'
     return False
 
 

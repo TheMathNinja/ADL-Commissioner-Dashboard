@@ -92,6 +92,7 @@ def review(api, now, dry, report):
         try:
             persist(PATH, original, claimed)
             dispatch(value['signature'], value['week'])
+            return claimed  # Share the outstanding lease with the audit reporter immediately.
         except (OSError, RuntimeError):
             if final:
                 report(value)

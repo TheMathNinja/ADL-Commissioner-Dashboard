@@ -69,3 +69,22 @@ class Rollover(unittest.TestCase):
         self.assertEqual(owner(),'verified')
         req.update(verifiedAt=run['updated_at'])
         self.assertFalse(owner())
+
+    def test_reporter_shares_final_poll_until_completion_or_expiry(self):
+        import forecast_request_monitor as monitor
+        from datetime import datetime, timedelta, timezone
+        now=datetime.now(timezone.utc)
+        earlier=lambda minutes:(now-timedelta(minutes=minutes)).isoformat()
+        run=dict(created_at=earlier(42),updated_at=earlier(40))
+        code=m.fingerprint(['Error: Guardian Week 16: previous projection week still published after retry.'])
+        req=dict(schemaVersion=1,signature='a'*64,week=15,episode='b'*64,status='pending',
+                 payload=dict(season=now.year),requestedAt=earlier(109),lastCheckedAt=earlier(20),
+                 nextPollAt=earlier(4),deadlineAt=earlier(4))
+        def owner(r):
+            return m.forecast_owns_values(r,dict(sent={}),run,code)
+        with patch.object(monitor,'read',return_value=(req,{})), patch.object(monitor,'paused',return_value=False), patch.object(monitor,'persist'), patch.object(monitor,'dispatch'):
+            claimed=monitor.review(None,now,False,self.fail)
+        self.assertEqual(owner(claimed),'pending')
+        self.assertFalse(owner(req))
+        self.assertFalse(owner(dict(claimed,lastCheckedAt=now.isoformat())))
+        self.assertFalse(owner(dict(claimed,deadlineAt=earlier(15),pollClaimedAt=earlier(11))))
