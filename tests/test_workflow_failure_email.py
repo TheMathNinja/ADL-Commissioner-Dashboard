@@ -961,6 +961,8 @@ class FailureReports(unittest.TestCase):
 
         def read_api(repository, path):
             self.assertEqual(repository, repo)
+            if path == f'actions/workflows/{self.run["workflow_id"]}/runs?status=success&per_page=20':
+                return {'workflow_runs': []}
             if path == f'actions/runs/{unread["id"]}/attempts/1/jobs?per_page=100&page=1':
                 raise RuntimeError(f'GitHub API remained unavailable for {repository}/{path}')
             self.assertEqual(path, f'actions/runs/{self.run["id"]}/attempts/1/jobs?per_page=100&page=1')

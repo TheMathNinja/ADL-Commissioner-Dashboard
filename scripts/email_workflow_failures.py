@@ -1237,9 +1237,16 @@ def reviewed_root_cause_fix(notice):
     return None
 
 
-def deliver_recovery_notices(state, dry_run, coverage_errors):
+def deliver_recovery_notices(state, dry_run, coverage_errors, *, audit_only=False):
     for key, notice in state.get('recovery_notices', {}).items():
         if notice.get('notified_at'):
+            continue
+        if audit_only and notice.get('repository') in (*REPOS, GUARDIAN):
+            if not dry_run:
+                notice['suppressed_reason'] = 'Verified recovery retained for audit only'
+                reviewed = reviewed_root_cause_fix(notice)
+                if reviewed:
+                    notice['verified_fix_url'] = reviewed[1]
             continue
         if (notice.get('title', '').casefold() == 'pages build and deployment'
                 and not notice.get('pages_actionable_failure')):
@@ -1777,6 +1784,43 @@ def saladj_preflight_recovered(repo, run, later, original, completed):
         return False
 
 
+def final_recovery_check(repo, run, original):
+    """Recheck completed work after diagnosis. Never initiate another repair here."""
+    workflow = run.get('workflow_id')
+    if repo not in (*REPOS, GUARDIAN) or not isinstance(workflow, int) or not run.get('head_branch'):
+        return None
+    try:
+        recent = api(repo, f'actions/workflows/{workflow}/runs?status=success&per_page=20')['workflow_runs']
+        candidates = []
+        for item in recent:
+            if (item.get('workflow_id') != workflow or item.get('path') != run.get('path')
+                    or item.get('head_branch') != run['head_branch']
+                    or item.get('status') != 'completed' or item.get('conclusion') != 'success'
+                    or not item.get('html_url') or not item.get('id')):
+                continue
+            if item['id'] == run['id'] and item.get('run_attempt', 1) <= run.get('run_attempt', 1):
+                continue
+            if item.get('updated_at', '') <= run['updated_at'] and not cancelled_pages_run(run):
+                continue
+            if run.get('_private_report'):
+                item = dict(item, _private_report=True)
+            if run.get('_audit_report'):
+                item = dict(item, _audit_report=True)
+            if run.get('_account_report'):
+                item = dict(item, _account_report=True)
+            candidates.append(item)
+        if not candidates:
+            return None
+        for later in candidates:
+            if recovered_inactivity_startup(repo, run, original, later):
+                return later
+        # Reuse the same step, mode, artifact and deployment proofs as the
+        # initial scan. Green metadata by itself never closes an incident.
+        return verified_recovery(repo, run, original, candidates)
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def verified_recovery(repo, run, job_list, history):
     """Suppress historical alerts only when the same production work passed."""
     if run.get('conclusion') not in BAD:
@@ -1829,11 +1873,16 @@ def verified_recovery(repo, run, job_list, history):
             later = dict(later, _account_report=True)
         retry = (later.get('id') == run.get('id') and
                  later.get('run_attempt', 1) > run.get('run_attempt', 1))
+        # A replacement Pages deployment can finish while GitHub is still
+        # finalizing cancellation of the superseded build.
+        overlap = (cancelled_pages_run(run) and native_pages_run(later)
+                   and later.get('created_at', '') > run.get('created_at', '')
+                   and later.get('id') != run.get('id'))
         if (later.get('status') != 'completed' or later.get('conclusion') != 'success'
                 or not production(later)
                 or later.get('path') != run.get('path')
                 or recovery_scope(repo, later) != recovery_scope(repo, run)
-                or later.get('updated_at', '') <= run.get('updated_at', '')):
+                or (not overlap and later.get('updated_at', '') <= run.get('updated_at', ''))):
             continue
         try:
             completed = jobs(repo, later)
@@ -2806,6 +2855,11 @@ def main():
                         continue  # Not delivered or acknowledged; keep the safety net visible.
                 repair = (assessor_wait or mail_wait or fafl_wait or gm_wait or (live_repair[0] if live_repair else
                           repair_disposition(repo, run, history, datetime.now(timezone.utc))))
+                if not (rebuild or assessor_wait or fafl_wait or mail_wait or watchdog_evidence):
+                    confirmed = final_recovery_check(repo, run, job_list)
+                    if confirmed:
+                        state['checked'][key] = 'verified before delivery: ' + confirmed['html_url']
+                        continue
                 if rebuild and args.deadlines and failed == rebuild_steps:
                     try:
                         retry = fafl_repair.consider_rebuild(state, repo, run, failed, diagnoses, datetime.now(timezone.utc),
@@ -2899,7 +2953,7 @@ def main():
                 if not args.dry_run:
                     save(state)
                     print('SMTP accepted failure report: ' + key)
-    deliver_recovery_notices(state, args.dry_run, coverage_errors)
+    deliver_recovery_notices(state, args.dry_run, coverage_errors, audit_only=True)
     if args.deadlines:
         check_deadlines(state,args.dry_run,datetime.now(timezone.utc),histories,coverage_errors)
     if coverage_errors:
