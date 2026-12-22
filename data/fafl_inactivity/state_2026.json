@@ -447,6 +447,54 @@
         "issued_at": "2026-12-21T02:09:53.869863+00:00"
       },
       "deadline": "2026-12-26T02:09:53.869863+00:00"
+    },
+    "0007:d0aeaade439070ef87e8:lineup:15": {
+      "franchise_id": "0007",
+      "franchise": "Green Bay Packers",
+      "owner_key": "d0aeaade439070ef87e8",
+      "rule": "lineup",
+      "episode": 15,
+      "count": 3,
+      "observed": "No owner-submitted Week 15 lineup; MFL may have inherited a lineup",
+      "detected_at": "2026-12-22T04:09:45.853124+00:00",
+      "status": "review",
+      "activity_at": null
+    },
+    "0024:bcc3d4ff500357cc7c1e:lineup:15": {
+      "franchise_id": "0024",
+      "franchise": "Pittsburgh Steelers",
+      "owner_key": "bcc3d4ff500357cc7c1e",
+      "rule": "lineup",
+      "episode": 15,
+      "count": 5,
+      "observed": "No owner-submitted Week 15 lineup; MFL may have inherited a lineup",
+      "detected_at": "2026-12-22T04:09:45.853124+00:00",
+      "status": "review",
+      "activity_at": null
+    },
+    "0025:b38a7bd22c6bcbf43065:lineup:15": {
+      "franchise_id": "0025",
+      "franchise": "Houston Texans",
+      "owner_key": "b38a7bd22c6bcbf43065",
+      "rule": "lineup",
+      "episode": 15,
+      "count": 1,
+      "observed": "No owner-submitted Week 15 lineup; MFL may have inherited a lineup",
+      "detected_at": "2026-12-22T04:09:45.853124+00:00",
+      "status": "pending_notice",
+      "activity_at": null
+    },
+    "0030:0f7e0214c96c7c7ba49e:lineup:15": {
+      "franchise_id": "0030",
+      "franchise": "Kansas City Chiefs",
+      "owner_key": "0f7e0214c96c7c7ba49e",
+      "rule": "lineup",
+      "episode": 15,
+      "count": 1,
+      "observed": "No owner-submitted Week 15 lineup; MFL may have inherited a lineup",
+      "detected_at": "2026-12-22T04:09:45.853124+00:00",
+      "status": "pending_notice",
+      "activity_at": null
     }
   },
   "counts": {
@@ -455,12 +503,14 @@
     "0001:053b575baef80c94c14e:login": 1,
     "0012:6578b1f3d0572c373a34:login": 3,
     "0007:d0aeaade439070ef87e8:login": 4,
-    "0007:d0aeaade439070ef87e8:lineup": 2,
-    "0024:bcc3d4ff500357cc7c1e:lineup": 4,
+    "0007:d0aeaade439070ef87e8:lineup": 3,
+    "0024:bcc3d4ff500357cc7c1e:lineup": 5,
     "0014:2eae302f396e760dc873:login": 1,
     "0014:2eae302f396e760dc873:lineup": 1,
     "0023:78ba5363d54139e2017e:login": 1,
-    "0025:b38a7bd22c6bcbf43065:login": 1
+    "0025:b38a7bd22c6bcbf43065:login": 1,
+    "0025:b38a7bd22c6bcbf43065:lineup": 1,
+    "0030:0f7e0214c96c7c7ba49e:lineup": 1
   },
   "audited_weeks": [
     8,
@@ -469,7 +519,8 @@
     11,
     12,
     13,
-    14
+    14,
+    15
   ],
   "activated_at": "2026-10-30T00:50:21.923557+00:00",
   "owners": {
@@ -603,7 +654,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-22T03:09:44.529849+00:00",
+  "last_checked_at": "2026-12-22T04:09:45.853124+00:00",
   "digest_signature": "4cd85caf9e7680a190afc1280cda67904818e2a67afdcaf8e67c7f4da567f1fb",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
