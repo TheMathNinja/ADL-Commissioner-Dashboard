@@ -15,12 +15,17 @@ saladj_drop_disposition <- function(check, claims, free_agents, now) {
 }
 
 saladj_process_drop <- function(disposition, stage_sheet, reverse_sheet, read_sheet,
-                                read_mfl, post_mfl, mark_entered, post_cleared = TRUE) {
+                                read_mfl, post_mfl, mark_entered, post_cleared = TRUE, undo = NULL) {
   stage_sheet()
   if (identical(disposition, "claimed")) {
     actual <- read_mfl()
     if (!isTRUE(actual$verified)) return("claim_unverified")
-    if (length(actual$cents)) return("claimed_drop_posted")
+    if (length(actual$cents)) {
+      if (!post_cleared || is.null(undo)) return("claimed_drop_posted")
+      undo(actual)
+      after <- read_mfl()
+      if (!isTRUE(after$verified) || length(after$cents)) return("claim_unverified")
+    }
     return(if (isTRUE(reverse_sheet())) "reversed" else "reversal_unverified")
   }
   if (!identical(disposition, "cleared")) return(disposition)
@@ -127,7 +132,7 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
            expected_cents = round(as.numeric(current$current) * 100))
     },
     reverse = function() {
-      if (isTRUE(is_marked(read()$flags[["ENTD?"]]))) stop("Claimed drop already marked entered")
+      # ENTD? records historical posting. RVSD? excludes it from both totals.
       mark("RVSD?")
     },
     entered = function(...) mark("ENTD?")

@@ -83,3 +83,4 @@ stopifnot(tail(sleeps, 1) == 9)
 message("SalAdj endpoint sanitization, Retry-After and single-attempt MFL POST tests passed.")
 
 source("scripts/test_saladj_event_scope.R")
+source("scripts/test_waiver_awards.R")

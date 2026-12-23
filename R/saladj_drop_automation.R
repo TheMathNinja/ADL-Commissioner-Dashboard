@@ -21,8 +21,10 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
   source("R/nfl_teams.R")
   checked <- as.POSIXct(checks$DATE_raw, tz = "UTC")
   # Only recent exact MFL events belong in this automatic path.
+  claimed <- as.POSIXct(claims$claimed_at_utc, tz = "UTC")
+  recently_awarded <- claims$drop_row_key[which(claimed <= now & claimed >= now - 7 * 86400)]
   checks <- checks[!is.na(checked) & checked <= now &
-    checked >= now - 7 * 86400 & !duplicated(checks$row_key), , drop = FALSE]
+    (checked >= now - 7 * 86400 | checks$row_key %in% recently_awarded) & !duplicated(checks$row_key), , drop = FALSE]
   scope <- Sys.getenv("ADL_SALADJ_DROP_SCOPE")
   if (nzchar(scope)) {
     wanted <- trimws(strsplit(scope, ",", fixed = TRUE)[[1]])
@@ -97,7 +99,11 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
         sheet$stage()
         if (sheet$settled()) "settled" else "unknown"
       } else saladj_process_drop(disposition, sheet$stage, sheet$reverse, sheet$read, mfl$read, mfl$post, sheet$entered,
-                          post_cleared = mode == "apply")
+                          post_cleared = mode == "apply", undo = function(actual) {
+        a <- claims[claims$drop_row_key == check$row_key, , drop = FALSE]
+        stopifnot(nrow(a) == 1L, isTRUE(a$verified_source), sheet$read()$verified)
+        undo_award_penalty(conn, season, a, actual, description, sheet$read()$expected_cents)
+      })
     }, error = function(e) paste("review", conditionMessage(e), sep = ": ")) else "dry_run"
     data.frame(conference = check$CONF, franchise = drop$FRAN, player = drop$PLAYER, dropped_at_utc = format(timestamp, tz = "UTC"),
                waiver = disposition, result = status,

@@ -52,12 +52,15 @@ saladj_mfl_form <- function(report, report_url, fetch, franchise_id, amount, des
   if (anyDuplicated(names[keep])) stop("Duplicate MFL form controls")
   body <- as.list(stats::setNames(values[keep], names[keep]))
   action <- validate_url(xml2::url_absolute(rvest::html_attr(form, "action"), item$url))
-  form_league <- body$L
+  form_league <- body[["L"]]
+  if (is.null(form_league)) form_league <- body[["LEAGUE_ID"]]
   if (is.null(form_league)) form_league <- httr::parse_url(action)$query$L
   if (!identical(form_league, league_id)) stop("Could not verify the MFL salary-adjustment league")
   body[[adjust]] <- formatC(amount, digits = 2, format = "f", decimal.mark = ".")
   body[[explain]] <- description
-  list(url = action, body = body)
+  deletion <- names[types == "checkbox" & grepl("^D_[0-9]+$", names)]
+  can_delete <- sum(names == "DSUBMIT" & values == "Delete Salary Adjustments", na.rm = TRUE) == 1L
+  list(url = action, body = body, delete_ids = deletion, can_delete = can_delete)
 }
 
 saladj_mfl_json <- function(conn, season, type) {
@@ -126,7 +129,7 @@ saladj_mfl_drop_io <- function(conn, season, franchise, player, day, description
       isTRUE(saladj_sheet_day(date) == day) && description_matches_expected(text, player, FALSE)
     }, data)
     amounts <- vapply(entries, function(row) parse_amount(row$amount), 0)
-    list(verified = all(is.finite(amounts)), cents = round(amounts * 100),
+    list(entries = entries, verified = all(is.finite(amounts)), cents = round(amounts * 100),
          verification_issue = "matching adjustment has an unreadable amount")
   }
   post <- function(sheet) {

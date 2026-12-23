@@ -257,14 +257,21 @@ if (nzchar(posting_review_path)) {
   holds_path <- paste0(posting_review_path, ".holds")
   unlink(c(posting_review_path, holds_path))
 }
-if (posting_mode %in% c("preview", "sheet", "apply") && !is.null(drop_checks)) {
+if (posting_mode %in% c("preview", "sheet", "apply") && (!is.null(drop_checks) || NROW(claim_events) > 0L)) {
   source("R/saladj_contract_admin.R")
   source("R/saladj_post_one.R")
   source("R/saladj_sheet_write.R")
   source("R/saladj_mfl_write.R")
   source("R/saladj_drop_stage.R")
   source("R/saladj_drop_automation.R")
-  posting_results <- run_saladj_drop_automation(saladj_rows, drop_checks, claim_events, current_season, mode = posting_mode)
+  # Run independently of the penalty threshold. Low-salary claims also reset.
+  award_failures <- character()
+  if (posting_mode == "apply" && !nzchar(Sys.getenv("ADL_SALADJ_DROP_SCOPE")) && NROW(claim_events) > 0L) {
+    award_failures <- tryCatch(repair_award_contracts(connect_adl_mfl(current_season),
+      current_season, claim_events), error = function(e) conditionMessage(e))
+  }
+  posting_results <- if (!is.null(drop_checks)) run_saladj_drop_automation(saladj_rows, drop_checks, claim_events, current_season, mode = posting_mode)
+  if (length(award_failures)) stop("Waiver contracts require review: ", paste(award_failures, collapse = "; "))
   if (nzchar(posting_review_path) && !is.null(posting_results)) {
     holds <- posting_results[posting_results$waiver_window == "waiting", , drop = FALSE]
     if (nrow(holds)) readr::write_csv(holds, holds_path, na = "")

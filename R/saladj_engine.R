@@ -1,6 +1,7 @@
 source("R/commissioner_mfl_retry.R", local = TRUE)
 source("R/saladj_transaction_exceptions.R")
 source("R/saladj_contracts.R")
+source("R/waiver_awards.R")
 # saladj_engine.R
 # ---------------
 # Builds the copy-pasteable ADL salary adjustment transaction table.
@@ -1151,30 +1152,7 @@ current_same_conf_claim_matches <- drop_events %>%
     current_claim_abbrev = .data$current_claim_abbrev
   )
 
-waiver_claim_arrivals <- drop_events %>%
-  dplyr::mutate(waiver_matures_at = waiver_maturity_time(.data$drop_time, waiver_short_window_start)) %>%
-  dplyr::left_join(
-    arrival_events,
-    by = c("player_id", "CONF"),
-    relationship = "many-to-many"
-  ) %>%
-  dplyr::filter(
-    !is.na(.data$arrival_time),
-    .data$arrival_franchise_id != .data$drop_franchise_id,
-    .data$arrival_time >= .data$drop_time,
-    .data$arrival_time <= .data$waiver_matures_at,
-    toupper(as.character(.data$arrival_type)) %in% c("WAIVER", "BBID_WAIVER") |
-      grepl("waiver", paste(.data$arrival_type, .data$arrival_type_desc), ignore.case = TRUE)
-  ) %>%
-  dplyr::group_by(.data$drop_row_key) %>%
-  dplyr::arrange(.data$arrival_time, .by_group = TRUE) %>%
-  dplyr::slice(1) %>%
-  dplyr::ungroup() %>%
-  dplyr::transmute(
-    row_key = .data$drop_row_key,
-    waiver_claimed_by_franchise_id = .data$arrival_franchise_id,
-    waiver_claimed_at = .data$arrival_time
-  )
+waiver_claim_arrivals <- match_waiver_awards(drop_events, arrival_events)
 
 manual_drop_salary_overrides <- build_manual_drop_salary_overrides(current_season)
 
@@ -1219,7 +1197,9 @@ tx_enriched <- tx_enriched %>%
   )
 
 claim_events <- tx_enriched %>%
-  dplyr::filter(!is.na(.data$waiver_claimed_at), !is.na(.data$DATE_raw)) %>%
+  dplyr::filter(!is.na(.data$waiver_claimed_at), !is.na(.data$DATE_raw),
+                !(adl_drop_decision(.env$current_season, .data$franchise_id, .data$player_id,
+                                    .data$DATE_raw, .data$type) %in% "penalty")) %>%
   dplyr::transmute(
     drop_row_key = .data$row_key,
     player_id = as.character(.data$player_id),
@@ -1230,7 +1210,12 @@ claim_events <- tx_enriched %>%
     claimed_at_utc = format(.data$waiver_claimed_at, "%Y-%m-%d %H:%M:%S", tz = "UTC"),
     claiming_franchise_id = as.character(.data$waiver_claimed_by_franchise_id),
     salary = .data$salary_snap,
-    contract = .data$info_snap
+    contract = .data$info_snap,
+    years = .data$years_snap,
+    verified_source = .data$salary_snapshot_match_type == "same_franchise" &
+      .data$salary_snapshot_franchise_id == .data$franchise_id &
+      .data$salary_snapshot_time <= .data$DATE_raw &
+      .data$salary_snapshot_time >= .data$DATE_raw - 7 * 86400
   ) %>%
   dplyr::distinct(.data$drop_row_key, .keep_all = TRUE)
 readr::write_csv(claim_events, file.path(output_dir, paste0("saladj_waiver_claims_", current_season, ".csv")), na = "")
@@ -1499,6 +1484,7 @@ if (nrow(new_qualified) == 0) {
   saveRDS(final_out_csv, out_rds)
   saveRDS(final_out_csv, qualified_rds)
   message("No qualifying rows after filtering. Outputs refreshed.")
+  attr(final_out_csv, "saladj_claim_events") <- claim_events
   return(final_out_csv)
 }
 
