@@ -1,12 +1,17 @@
 The Commissioner Error Checker found salary-adjustment discrepancies.
 
-DAL | Devin Bush | Drop 2026-12-16 23:55:07
-Required: Waiver deadline passed. Verify the unresolved outcome. No MFL charge was submitted.
+Error Type: MFL entries missing by official cap snapshot from NFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: WAS | $6.27
+MFL roster-page total: WAS | $4.45
+Pending Contract Admin rows: J. Eboigbe ($1.82; NFC Sal Adj row 183)
+Explanation: The $1.82 difference is fully explained by rows whose ENTD? field is not marked.
+Required: An official cap snapshot was taken after one or more unentered adjustments became due: J. Eboigbe ($1.82; NFC Sal Adj row 183). Enter or verify the missing MFL entries, mark ENTD? only after verification, and review the affected snapshot. Do not change the summary total to force agreement.
 
-KCC | Jaquan Brisker | Drop 2026-12-16 21:43:04
-Required: Waiver deadline passed. Verify the unresolved outcome. No MFL charge was submitted.
-
-NOS | Dre Greenlaw | Drop 2026-12-16 21:21:59
-Required: Waiver deadline passed. Verify the unresolved outcome. No MFL charge was submitted.
+Error Type: MFL entries missing by official cap snapshot from AFC Sal Adj tab (Contract Admin Sheet)
+Contract Admin displayed total: DEN | $45.62
+MFL roster-page total: DEN | $42.62
+Pending Contract Admin rows: C. Rodriguez ($3.00; AFC Sal Adj row 140)
+Explanation: The $3.00 difference is fully explained by rows whose ENTD? field is not marked.
+Required: An official cap snapshot was taken after one or more unentered adjustments became due: C. Rodriguez ($3.00; AFC Sal Adj row 140). Enter or verify the missing MFL entries, mark ENTD? only after verification, and review the affected snapshot. Do not change the summary total to force agreement.
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.
