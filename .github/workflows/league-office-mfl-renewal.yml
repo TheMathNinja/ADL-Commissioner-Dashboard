@@ -47,12 +47,12 @@ jobs:
           set -euo pipefail
           cutoff=$(date -u -d '110 minutes ago' +%FT%TZ)
           api="repos/$GITHUB_REPOSITORY/actions"
-          # Only a scheduled pre-publication cookie failure can override freshness.
+          # Only a marked scheduled pre-publication failure can override freshness.
           # A failed backstop becomes the latest failure and cannot trigger itself.
           failed=$(gh api "$api/workflows/league-office-mfl-renewal.yml/runs?branch=main&status=failure&per_page=1" --jq '.workflow_runs[] | select(.event == "schedule") | [.id,.updated_at] | @tsv')
           if [[ -n "$failed" ]]; then
             read -r id ended <<< "$failed"
-            if [[ "$ended" > "$(date -u -d '15 minutes ago' +%FT%TZ)" ]]; then
+            if [[ "$ended" > "$(date -u -d '30 minutes ago' +%FT%TZ)" ]]; then
               marker=$(gh api "$api/runs/$id/jobs" --jq '.jobs[].steps[] | select(.name == "Allow one clean cookie recovery" and .conclusion == "success") | .name')
               if [[ -n "$marker" ]]; then cutoff="$ended"; fi
             fi
@@ -91,6 +91,25 @@ jobs:
           opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
           opener.addheaders = [('User-Agent', os.environ.get('MFL_USER_AGENT') or 'ADL-League-Office/1.0')]
 
+          def temporary_transport(error):
+              import errno
+              import socket
+              import http.client
+              if isinstance(error, urllib.error.HTTPError):
+                  return False
+              cause = getattr(error, 'reason', error)
+              if isinstance(cause, socket.gaierror):
+                  return cause.errno == socket.EAI_AGAIN
+              return (isinstance(cause, (TimeoutError, ConnectionError, http.client.IncompleteRead))
+                      or isinstance(cause, OSError) and cause.errno in
+                      (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ETIMEDOUT))
+
+          def retry_later(stage):
+              # Called only before the League Office publication boundary.
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                  print('cookie_failure=true', file=output)
+              raise SystemExit('Temporary MFL transport failure during ' + stage) from None
+
           def read_form(cookie):
               # Only the commissioner form GET is safe to repeat.
               for attempt in range(3):
@@ -99,13 +118,17 @@ jobs:
                       with opener.open(request, timeout=20) as response:
                           return response.read(2_000_000).decode(errors='replace')
                   except urllib.error.HTTPError as error:
-                      if (attempt == 2 or error.code not in (408, 502, 503, 504, 520, 521, 522, 524)
+                      if (error.code not in (408, 502, 503, 504, 520, 521, 522, 524)
                               or error.headers.get('Retry-After') is not None):
                           raise
                       error.close()
-                  except (TimeoutError, ConnectionResetError, urllib.error.URLError) as error:
-                      if attempt == 2 or not isinstance(getattr(error, 'reason', error), (TimeoutError, ConnectionResetError)):
+                      if attempt == 2:
+                          retry_later('commissioner form read')
+                  except Exception as error:
+                      if not temporary_transport(error):
                           raise
+                      if attempt == 2:
+                          retry_later('commissioner form read')
                   print('Transient MFL form read failure. Retrying the read-only check.')
                   time.sleep((3, 9)[attempt])
 
@@ -177,7 +200,16 @@ jobs:
                   query = urllib.parse.parse_qs(target.query)
                   if target.scheme != 'https' or target.netloc != 'www46.myfantasyleague.com' or target.path != '/2026/logout' or query.get('L') != [league] or 'BECOME' not in query:
                       raise RuntimeError('Unexpected commissioner mode link')
-                  fetch(links[0], session)
+                  try:
+                      fetch(links[0], session)
+                  except Exception as error:
+                      if not temporary_transport(error):
+                          raise
+                      # The mode change may have completed. Check the form,
+                      # never repeat the mode-changing link.
+                      session = latest_cookie() or session
+                      if not verify(read_form('MFL_USER_ID=' + session)):
+                          retry_later('commissioner mode confirmation')
                   session = latest_cookie() or session
               # Verify the exact host-scoped cookie header handed to the Worker.
               replay = urllib.request.Request(lineup)

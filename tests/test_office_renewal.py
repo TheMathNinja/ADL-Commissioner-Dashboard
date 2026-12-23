@@ -108,3 +108,37 @@ gh() {
         state = {'recovery_notices_since': '2026-12-20T00:00:00Z'}
         m.remember_recovery(state, m.COMMISSIONER, old, later, ['cancelled'])
         self.assertEqual(len(state), 1)
+
+    def test_read_transport_recovery(self):
+        import socket, urllib.error, urllib.request, ssl
+        opener=Mock()
+        self.env.update(urllib=urllib, opener=opener, lineup='https://example.org/form', retry_later=Mock(side_effect=SystemExit))
+        transient=urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN,'temporary'))
+        from io import BytesIO
+        opener.open.side_effect=[transient,ConnectionRefusedError(),BytesIO(b'form')]
+        self.assertEqual(self.env['read_form']('test'),'form')
+        self.assertEqual(opener.open.call_count,3)
+        opener.open.side_effect=transient
+        with self.assertRaises(SystemExit):
+            self.env['read_form']('test')
+        self.env['retry_later'].assert_called_once()
+        for error in [urllib.error.HTTPError('url',403,'denied',{},None),
+                      urllib.error.HTTPError('url',503,'busy',{'Retry-After':'600'},None),
+                      urllib.error.URLError(ssl.SSLCertVerificationError())]:
+            opener.reset_mock()
+            opener.open.side_effect=error
+            with self.assertRaises(urllib.error.URLError):
+                self.env['read_form']('test')
+            opener.open.assert_called_once()
+
+    def test_wait_only_for_marked_scheduled_failure(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime.now(timezone.utc)
+        run=dict(event='schedule',head_branch='main',conclusion='failure',
+                 path='.github/workflows/league-office-mfl-renewal.yml',display_title='Renew hosted ADL session',
+                 updated_at=now.isoformat())
+        jobs=[dict(name='verify',steps=[dict(name='Allow one clean cookie recovery',conclusion='success')])]
+        self.assertTrue(m.office_recovery_pending(m.COMMISSIONER,run,jobs,now+timedelta(minutes=19)))
+        self.assertFalse(m.office_recovery_pending(m.COMMISSIONER,run,jobs,now+timedelta(minutes=30)))
+        self.assertFalse(m.office_recovery_pending(m.COMMISSIONER,run,[],now))
+        self.assertFalse(m.office_recovery_pending(m.COMMISSIONER,dict(run,event='workflow_run'),jobs,now))

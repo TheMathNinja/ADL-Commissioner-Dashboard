@@ -1188,6 +1188,19 @@ REVIEWED_ROOT_CAUSE_FIXES = {
 }
 
 
+def office_recovery_pending(repo, run, job_list, now):
+    # The backstop starts after this reporter finishes. Leave the incident
+    # open for the next receipt check, never infer success from dispatch.
+    return (repo == COMMISSIONER and run.get('event') == 'schedule'
+            and run.get('head_branch') == 'main' and run.get('conclusion') == 'failure'
+            and run.get('path') == '.github/workflows/league-office-mfl-renewal.yml'
+            and run.get('display_title') == 'Renew hosted ADL session'
+            and any(j.get('name') == 'verify' and any(
+                s.get('name') == 'Allow one clean cookie recovery' and s.get('conclusion') == 'success'
+                for s in j.get('steps', [])) for j in job_list)
+            and timedelta(0) <= now - gameday_time(run['updated_at']) < timedelta(minutes=30))
+
+
 def unstarted_office_backstop(repo, run, job_list):
     return (repo == COMMISSIONER and not job_list and run.get('conclusion') == 'cancelled'
             and run.get('event') == 'workflow_run' and run.get('head_branch') == 'main'
@@ -2696,6 +2709,8 @@ def main():
                 if recovery:
                     remember_recovery(state, repo, run, recovery, failures(run, job_list), job_list)
                     state['checked'][key] = 'resolved before notification; verified recovery: ' + recovery['html_url']
+                    continue
+                if office_recovery_pending(repo, run, job_list, datetime.now(timezone.utc)):
                     continue
                 if (unstarted_commissioner_dashboard_push(repo, run, job_list)
                         and datetime.now(timezone.utc) - gameday_time(run['updated_at']) < timedelta(minutes=30)
