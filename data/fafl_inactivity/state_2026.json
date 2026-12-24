@@ -492,14 +492,15 @@
       "count": 1,
       "observed": "No owner-submitted Week 15 lineup; MFL may have inherited a lineup",
       "detected_at": "2026-12-22T04:09:45.853124+00:00",
-      "status": "watch",
+      "status": "resolved",
       "activity_at": null,
       "notice": {
         "status": "accepted",
         "attempted_at": "2026-12-22T04:10:22.240676+00:00",
         "issued_at": "2026-12-22T04:10:22.240676+00:00"
       },
-      "deadline": "2026-12-27T04:10:22.240676+00:00"
+      "deadline": "2026-12-27T04:10:22.240676+00:00",
+      "resolved_at": "2026-12-24T00:53:22+00:00"
     },
     "0030:0f7e0214c96c7c7ba49e:lineup:15": {
       "franchise_id": "0030",
@@ -715,7 +716,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-24T00:09:38.267117+00:00",
+  "last_checked_at": "2026-12-24T01:09:42.506742+00:00",
   "digest_signature": "6d7719c92c11a85b9831a98b285e88102622d7d54cc8a8361c28a5a8ad511345",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
