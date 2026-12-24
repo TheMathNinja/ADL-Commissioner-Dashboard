@@ -35,7 +35,7 @@ def candidates(now, read):
             path = run['path']
             if (path.split('/')[-1] in (WORKER, SCAN) or run['event'] in ('pull_request','pull_request_target')
                     or run['head_repository']['full_name'] != repo
-                    or now-datetime.fromisoformat(run['updated_at']) < timedelta(minutes=25)):
+                    or now-datetime.fromisoformat(run['updated_at']) < timedelta(0)):
                 continue
             rid, attempt = run['id'], run['run_attempt']
             jobs = read(repo, f'actions/runs/{rid}/attempts/{attempt}/jobs?per_page=100')
@@ -73,6 +73,32 @@ def snapshot(league):
     return (index['league']==league and value['generatedAt']==index['generatedAt']
             and len(teams)==32 and all(t.get('projectedScore') is not None and
             t.get('score') is not None for t in teams))
+
+
+def backstop(state, now, runs, save, dispatch):
+    """Serialized production reporter owns one extra request per UTC hour."""
+    slot = now.replace(minute=0, second=0, microsecond=0)
+    if state.get('hourlyBackstop') == slot.isoformat():
+        return
+    for row in runs:
+        if row['status'] != 'completed':
+            return
+        if (row['conclusion'] == 'success' and
+                datetime.fromisoformat(row['created_at']) >= slot):
+            return
+    state['hourlyBackstop'] = slot.isoformat()
+    save(state)
+    dispatch()
+
+
+def request_scan():
+    # Never post private evidence or choose the ref from a failed run.
+    req = Request(f'https://api.github.com/repos/{REPOS[2]}/actions/workflows/{SCAN}/dispatches',
+                  headers={'Authorization':'Bearer '+os.environ['PRIVATE_REPORT_TOKEN'],
+                           'Content-Type':'application/json'},
+                  data=b'{"ref":"main"}')
+    with urlopen(req,timeout=10):
+        print('Requested hourly investigation; awaiting completion.')
 
 
 def main():

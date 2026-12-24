@@ -2287,15 +2287,17 @@ def check_gameday_direct(state, dry_run, receipts, coverage_errors, *, now=None)
         record.pop('healthy_since', None)
         record.pop('last_good', None)
         final_refresh = error.startswith('NFL scoreboard confirms a final for ')
-        if (final_refresh or error == 'The live snapshot is stale.') and not dry_run:
+        incomplete = error in ('Projected points or matchup win probabilities are missing.',
+                               'Final Bonus Game probabilities are missing.')
+        if (final_refresh or incomplete or error == 'The live snapshot is stale.') and not dry_run:
             try:
                 request_idle_watch(league, state, record, evidence, now, final=final_refresh)
             except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 print(f'::warning::{league} Watch restart could not be verified; retaining existing alert path.')
         requested = record.get('watch_final_refresh_requested')
-        if not final_refresh and error == 'The live snapshot is stale.':
-            requested = record.get('watch_skipped_collection_retry')
-        if requested and (final_refresh or error == 'The live snapshot is stale.') and now - gameday_time(requested) < GAMEDAY_AFTER_REPAIR:
+        if not final_refresh and (incomplete or error == 'The live snapshot is stale.'):
+            requested = record.get('watch_skipped_collection_retry') or record.get('watch_restart_requested')
+        if requested and (final_refresh or incomplete or error == 'The live snapshot is stale.') and now - gameday_time(requested) < GAMEDAY_AFTER_REPAIR:
             continue  # Do not alert before the requested snapshot can be checked.
         receipt = receipts.get(league)
         if receipt and (week is None or receipt['week'] == week):
@@ -2517,6 +2519,16 @@ def main():
             forecast_request = review_forecast(api, datetime.now(timezone.utc), args.dry_run, report_forecast)
         except (OSError, RuntimeError, ValueError, KeyError, TypeError):
             coverage_errors.append('Private forecast request monitoring unavailable')
+    if (not args.dry_run and args.skip_guardian_delivery and
+            os.environ.get('GITHUB_REPOSITORY') == COMMISSIONER and
+            os.environ.get('GITHUB_REF') == 'refs/heads/main' and
+            os.environ.get('PRIVATE_REPORT_TOKEN')):
+        try:
+            from hourly_investigation import backstop, request_scan, SCAN
+            scans = api(COMMISSIONER, f'actions/workflows/{SCAN}/runs?branch=main&per_page=10')
+            backstop(state, datetime.now(timezone.utc), scans['workflow_runs'], save, request_scan)
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError):
+            print('::warning::Hourly backstop unavailable; keep normal reporting active.')
     repositories = REPOS + ([GUARDIAN] if private_since else [])
     account_coverage = os.environ.get('ACCOUNT_FAILURE_COVERAGE') == 'true'
     if account_coverage:

@@ -38,3 +38,33 @@ class Policy(unittest.TestCase):
             self.assertTrue(h.snapshot('FAFL'))
             data['teams'][0]['projectedScore']=None
             self.assertFalse(h.snapshot('FAFL'))
+
+class HourlyBackstop(unittest.TestCase):
+    def test_claim_precedes_dispatch_and_survives_uncertainty(self):
+        state={}; calls=[]
+        now=datetime(2026,12,24,11,8,tzinfo=timezone.utc)
+        def dispatch():
+            calls.append('post')
+            raise TimeoutError()
+        def save(s):
+            self.assertTrue(s['hourlyBackstop'])
+            calls.append('save')
+        with self.assertRaises(TimeoutError):
+            h.backstop(state,now,[],save,dispatch)
+        h.backstop(state,now,[],save,dispatch)
+        self.assertEqual(calls,['save','post'])
+
+    def test_current_success_or_outstanding_work_prevents_dispatch(self):
+        now=datetime.now(timezone.utc)
+        for status in ('queued','in_progress','waiting','completed'):
+            row=dict(status=status,conclusion='success',created_at=now.isoformat())
+            h.backstop({},now,[row],self.fail,self.fail)
+
+    def test_new_failures_eligible_before_email(self):
+        now=datetime.now(timezone.utc)
+        def read(repo,path):
+            if '/jobs' in path:
+                return dict(jobs=[dict(id=5,name='audit',conclusion='failure',steps=[])])
+            return dict(workflow_runs=[dict(path='test.yml',head_repository=dict(full_name=repo),
+                updated_at=now.isoformat(),event='schedule',id=4,run_attempt=1)])
+        self.assertEqual(len(h.candidates(now,read)),4)
