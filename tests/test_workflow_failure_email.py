@@ -1556,8 +1556,39 @@ class RoutineInvestigation(unittest.TestCase):
             run = dict(head_branch='main', event='schedule', conclusion='failure',
                        updated_at='2026-12-24T12:00:00Z', path='.github/workflows/'+path)
             pending = m.routine_investigation_pending
-            now = m.gameday_time(run['updated_at']) + m.timedelta(minutes=74)
+            now = m.gameday_time(run['updated_at']) + m.timedelta(minutes=104 if repo == m.GUARDIAN else 74)
             self.assertTrue(pending(repo, run, [step], now))
             self.assertFalse(pending(repo, run, [step], now+m.timedelta(minutes=1)))
             self.assertFalse(pending(repo, run, [step, 'other'], now))
             self.assertFalse(pending(repo, dict(run, path='.github/workflows/guardian.yml'), [step], now))
+
+    def test_acquisition_dispatch_and_proof(self):
+        run = dict(path='.github/workflows/cloud-values.yml', event='workflow_dispatch',
+                   head_branch='main', conclusion='failure', updated_at='2026-12-24T20:15:56Z')
+        name = 'Reprice and verify both leagues'
+        failed = ['sync: '+name]
+        now = m.gameday_time(run['updated_at'])
+        for event in ['schedule', 'workflow_dispatch']:
+            for step in [failed, ['sync: Check both league receipts']]:
+                for minutes in [17, 104, 105]:
+                    self.assertEqual(m.routine_investigation_pending(m.GUARDIAN, dict(run,event=event),
+                                     step, now+m.timedelta(minutes=minutes)), minutes < 105)
+        later = dict(run, status='completed', conclusion='success', updated_at='2026-12-24T21:27:00Z')
+        step = dict(name=name, started_at='2026-12-24T21:04:00Z',
+                    completed_at=later['updated_at'], conclusion='success')
+        job = dict(name='sync', id=1, conclusion='success', steps=[step])
+        proof = dict(forecast=15, jobWeek=15, report=16, job='completed', reportRestored=False,
+                     ADL=1762, FAFL=1762, valuesMatchForecast=True, valuesMatchReport=True,
+                     bothCardsVerified=True, guardianVerified=True)
+        with patch.object(m,'jobs',return_value=[job]), patch('weekly_refresh_reliability.fetch_job_log') as read:
+            def recover(flag='false', **changes):
+                read.return_value = ('2026-12-24T21:04:01Z   REHEARSAL: '+flag+
+                    '\n2026-12-24T21:26:33Z Private receipts '+repr(dict(proof,**changes)))
+                return m.verified_recovery(m.GUARDIAN,run,[dict(name='sync',steps=[
+                    dict(name=name, conclusion='failure')])],[later])
+            self.assertEqual(recover(),later)
+            self.assertIsNone(recover('true'))
+            for key in ['ADL','FAFL','guardianVerified','bothCardsVerified','valuesMatchForecast','valuesMatchReport']:
+                self.assertIsNone(recover(**{key:0}))
+            step['conclusion']='skipped'
+            self.assertIsNone(recover())

@@ -1223,6 +1223,8 @@ def unstarted_office_backstop(repo, run, job_list):
 
 def remember_recovery(state, repo, run, recovery, failed_steps, job_list=()):
     """Group retry attempts under the exact verified replacement; never backfill mail."""
+    if repo == GUARDIAN and run.get('path') == '.github/workflows/cloud-values.yml':
+        return  # Verified acquisition recovery is silent.
     if unstarted_office_backstop(repo, run, job_list) or gm_dashboard_unstarted(repo, run, job_list):
         return  # A replaced pre-start cancellation never merits a recovery email.
     since = state.get('recovery_notices_since')
@@ -1862,8 +1864,59 @@ def final_recovery_check(repo, run, original):
         return None
 
 
+def acquisition_failure(repo, run, failed):
+    return (repo == GUARDIAN and run.get('path') == '.github/workflows/cloud-values.yml'
+            and run.get('head_branch') == 'main' and run.get('conclusion') == 'failure'
+            and run.get('event') in ('schedule', 'workflow_dispatch')
+            and failed in (['sync: Check both league receipts'],
+                           ['sync: Reprice and verify both leagues']))
+
+
+def acquisition_recovery(run, history):
+    # A successful probe can mean deferred work. Require the final production
+    # verifier after a real build, never a rehearsal or the initial probe.
+    import ast
+    from weekly_refresh_reliability import fetch_job_log
+    candidates = [r for r in history if r.get('path') == run['path']
+                  and r.get('head_branch') == 'main' and r.get('status') == 'completed'
+                  and r.get('event') in ('schedule', 'workflow_dispatch')
+                  and r.get('conclusion') == 'success' and r.get('updated_at','') > run['updated_at']]
+    for later in sorted(candidates, key=lambda r: r['updated_at'], reverse=True)[:3]:
+        try:
+            sync, = [j for j in jobs(GUARDIAN, later)
+                     if j['name'] == 'sync' and j['conclusion'] == 'success']
+            step, = [s for s in sync['steps'] if s['name'] == 'Reprice and verify both leagues'
+                     and s['conclusion'] == 'success' and s['started_at'] > run['updated_at']]
+            log = fetch_job_log(GUARDIAN, sync['id'])
+            flags = re.findall(r'(?m)^\S+ +REHEARSAL: *([^\r\n]*)', log)
+            if not flags or any(f.strip() != 'false' and not (
+                    later['event'] == 'schedule' and not f.strip()) for f in flags):
+                continue
+            lines = [line for line in log.splitlines() if ' Private receipts ' in line]
+            stamp, raw = lines[-1].split(' Private receipts ', 1)
+            if not (step['started_at'][:19] <= stamp[:19] <= step['completed_at'][:19]
+                    and len(raw) <= 2048):
+                continue
+            proof = ast.literal_eval(raw)
+            if (isinstance(proof, dict) and proof.get('job') == 'completed'
+                    and proof.get('reportRestored') is False
+                    and proof['report'] == proof['forecast'] + 1
+                    and proof['jobWeek'] == proof['forecast']
+                    and all(type(proof[k]) is int and proof[k] > 0 for k in ('ADL','FAFL'))
+                    and all(proof[k] is True for k in ('valuesMatchForecast','valuesMatchReport',
+                                                      'bothCardsVerified','guardianVerified'))):
+                return later
+        except (KeyError, IndexError, OSError, RuntimeError, TypeError, ValueError, SyntaxError):
+            return None
+    return None
+
+
 def verified_recovery(repo, run, job_list, history):
     """Suppress historical alerts only when the same production work passed."""
+    if repo == GUARDIAN and run.get('path') == '.github/workflows/cloud-values.yml':
+        if acquisition_failure(repo, run, failures(run, job_list)):
+            return acquisition_recovery(run, history)
+        return None
     if run.get('conclusion') not in BAD:
         return None
     if (repo == COMMISSIONER and run.get('path') == '.github/workflows/league-office-mfl-renewal.yml'
@@ -3073,6 +3126,9 @@ def main():
 
 
 def routine_investigation_pending(repo, run, failed, now):
+    if acquisition_failure(repo, run, failed):
+        # One hourly pass, a 30-minute build, and 15 minutes for scheduling.
+        return now < gameday_time(run['updated_at']) + timedelta(minutes=105)
     # Give the hourly investigator one pass after automatic repairs. Never
     # extend the window on each scan or defer live / safety checks.
     if (run.get('head_branch') != 'main' or run.get('event') != 'schedule'
@@ -3081,8 +3137,6 @@ def routine_investigation_pending(repo, run, failed, now):
     allowed = {
         ('TheMathNinja/ADL-GM-Dashboard', '.github/workflows/check_ext_rosters.yml'):
             ['compare: Run python3 scripts/check_ext_rosters.py'],
-        (GUARDIAN, '.github/workflows/cloud-values.yml'):
-            ['sync: Check both league receipts'],
     }
     return (bool(failed) and allowed.get((repo, run.get('path'))) == failed
             and now < gameday_time(run['updated_at']) + timedelta(minutes=75))
