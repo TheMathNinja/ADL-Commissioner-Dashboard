@@ -1,3 +1,4 @@
+if (!exists("paced_mfl_get", mode = "function")) source("R/saladj_http.R")
 final_lineup_time <- function(value) {
   if (inherits(value, "POSIXt")) return(as.POSIXct(value))
   value <- as.character(value)
@@ -106,7 +107,7 @@ parse_final_lineup_history <- function(html, franchise, week) {
 fetch_final_lineup_history <- function(season, week, franchise) {
   if (!grepl("^\\d{4}$", franchise)) stop("Invalid MFL franchise identity.")
   url <- paste0(lineup_submission_report_url(season, "210", week), "&FRANCHISE=", franchise)
-  response <- httr::GET(url, httr::timeout(8),
+  response <- paced_mfl_get(url, httr::timeout(8),
     httr::user_agent(get_env_or_default("MFL_USER_AGENT", "ADLCommissionerDashboard")))
   httr::stop_for_status(response)
   parse_final_lineup_history(httr::content(response, "text", encoding = "UTF-8"), franchise, week)

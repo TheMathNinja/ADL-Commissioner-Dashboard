@@ -1,3 +1,4 @@
+if (!exists("paced_mfl_get", mode = "function")) source("R/saladj_http.R")
 library(dplyr)
 library(readr)
 library(tibble)
@@ -179,7 +180,7 @@ fetch_live_roster_injuries <- function(conn, season = get_current_season(), week
   direct_payload <- NULL
   for (base_url in c("https://api.myfantasyleague.com", "http://football.myfantasyleague.com")) {
     direct_payload <- tryCatch({
-      response <- httr::GET(
+      response <- paced_mfl_get(
         url = paste0(base_url, "/", season, "/export"),
         query = query,
         httr::user_agent(get_env_or_default("MFL_USER_AGENT", "ADLCommissionerDashboard")),
@@ -274,7 +275,7 @@ fetch_mfl_roster_report_statuses <- function(conn, season = get_current_season()
 
   for (url in mfl_roster_report_urls(conn, season)) {
     statuses <- tryCatch({
-      response <- httr::GET(
+      response <- paced_mfl_get(
         url,
         httr::user_agent(get_env_or_default("MFL_USER_AGENT", "ADLCommissionerDashboard")),
         httr::timeout(as.numeric(get_env_or_default("ADL_MFL_VISIBLE_ROSTER_TIMEOUT_SECONDS", "8")))

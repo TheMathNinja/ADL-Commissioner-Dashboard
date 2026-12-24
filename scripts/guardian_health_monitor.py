@@ -3,6 +3,10 @@
 This module does not fetch Guardian source, roster snapshots or projections.
 All fetched state and calculated details remain in memory or the private repo.
 """
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import base64
 import copy
 import json
@@ -84,7 +88,7 @@ def public_json(url):
     request = Request(url, headers={'User-Agent': 'League-health-monitor'})
     for attempt, timeout in enumerate((8, 10, 12)):
         try:
-            with urlopen(request, timeout=timeout) as response:
+            with guarded_open(urlopen, request, timeout=timeout) as response:
                 return json.load(response)
         except (OSError, IncompleteRead, json.JSONDecodeError) as error:
             if attempt == 2 or not transient_read(error):
@@ -247,7 +251,7 @@ def persist(path, original, value):
     request = Request(f'https://api.github.com/repos/{REPO}/contents/{path}', method='PUT',
                       headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
                                'Accept': 'application/vnd.github+json'}, data=json.dumps(body).encode())
-    with urlopen(request, timeout=30) as response:
+    with guarded_open(urlopen, request, timeout=30) as response:
         json.load(response)
 
 

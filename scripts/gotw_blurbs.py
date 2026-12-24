@@ -1,4 +1,8 @@
 """Short, evidence-led GoTW copy. Editorial policy: docs/gotw-editorial.md."""
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import json
 import math
 import urllib.parse
@@ -30,7 +34,7 @@ def fetch_context(season, league_id):
             {'TYPE': kind, 'L': league_id, 'JSON': '1'})
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'Analytics-Fantasy-Labs-GoTW'})
-            with urllib.request.urlopen(req, timeout=10) as response:
+            with guarded_open(urllib.request.urlopen, req, timeout=10) as response:
                 payload = json.load(response)
             if not isinstance(mapping(payload).get(kind), dict):
                 raise ValueError(f'MFL {kind} missing')

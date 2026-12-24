@@ -1,4 +1,8 @@
 """Explicit refresh of public results; raw player exports remain ignored/local."""
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import csv, datetime, io, json, time, urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -9,7 +13,7 @@ def fetch(url,path,refresh=False):
     for attempt in range(3):
         time.sleep(1.5)
         try:
-            data=urllib.request.urlopen(url,timeout=45).read()
+            data=guarded_open(urllib.request.urlopen, url,timeout=45).read()
             if path.suffix=='.json' and 'error' in json.loads(data):raise ValueError(str(json.loads(data)))
             path.write_bytes(data);return data
         except Exception:

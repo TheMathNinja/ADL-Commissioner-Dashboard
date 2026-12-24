@@ -1,4 +1,8 @@
 """Lightweight FAFL inactivity checks; no roster or ownership writes."""
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import argparse,base64,copy,hashlib,http.client,json,os,re,ssl,time,urllib.error,urllib.parse,urllib.request,xml.etree.ElementTree as ET
 from datetime import datetime,timedelta,timezone
 from email.utils import getaddresses
@@ -257,7 +261,7 @@ class MFL:
         timeouts=(12,16,20) if data is None else ((20,20,20) if retry_safe else (20,))
         for attempt,timeout in enumerate(timeouts):
             try:
-                with urllib.request.urlopen(request,timeout=timeout)as response:return response.read().decode('utf-8')
+                with guarded_open(urllib.request.urlopen, request,timeout=timeout)as response:return response.read().decode('utf-8')
             except (OSError,urllib.error.URLError,http.client.HTTPException)as error:
                 code=getattr(error,'code',None)
                 transient=code in (429,500,502,503,504) if code is not None else not isinstance(getattr(error,'reason',error),ssl.SSLCertVerificationError)

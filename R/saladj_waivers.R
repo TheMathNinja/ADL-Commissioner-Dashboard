@@ -97,7 +97,9 @@ saladj_parse_individual_locks <- function(path, league, season, league_id) {
 }
 
 saladj_waiver_fetch <- function(url, path) {
-  response <- httr::GET(url, httr::user_agent("ADLCommissionerDashboard/SalAdjWaivers"), httr::timeout(30))
+  if (!exists("saladj_http", mode = "function")) source("R/saladj_http.R")
+  response <- saladj_http("GET", url, function() httr::GET(url,
+    httr::user_agent("ADLCommissionerDashboard/SalAdjWaivers"), httr::timeout(30)), "waiver evidence")
   httr::stop_for_status(response)
   writeBin(httr::content(response, as = "raw"), path)
   list(url = url, status = httr::status_code(response), captured_at = as.numeric(Sys.time()), md5 = unname(tools::md5sum(path)))

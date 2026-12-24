@@ -1,4 +1,8 @@
 """Build the annual ADL draft-capital deposit email after the Week 11 cutoff."""
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import argparse
 from collections import Counter
 from datetime import datetime, time, timedelta
@@ -32,7 +36,7 @@ PRICES = {1: 4, 2: 2, 3: 1}  # Half-point units avoid rounding at the cutoff.
 
 def read(url):
     request = Request(url, headers={'User-Agent': 'ADL-deposit-report/1.0'})
-    with urlopen(request, timeout=25) as response:
+    with guarded_open(urlopen, request, timeout=25) as response:
         return response.read().decode('utf-8-sig')
 
 

@@ -3,6 +3,10 @@
 Reads public MFL feeds and opaque private health metadata, not Guardian source,
 personal projections, private snapshots or formulas. A dispatch is never coverage.
 """
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import guardian_budget as budget
 import argparse
 import hashlib
@@ -30,7 +34,7 @@ def get_json(url, private=False):
         headers['Authorization'] = 'Bearer ' + os.environ['PRIVATE_REPORT_TOKEN']
     for attempt in range(2):
         try:
-            with urlopen(Request(url, headers=headers), timeout=8) as response:
+            with guarded_open(urlopen, Request(url, headers=headers), timeout=8) as response:
                 return json.load(response)
         except (URLError, TimeoutError, json.JSONDecodeError) as error:
             transient = not isinstance(error, HTTPError) or error.code in (408, 429, 500, 502, 503, 504)
@@ -183,7 +187,7 @@ def dispatch(identifier, workflow='guardian.yml', force_standard=False):
                       headers={'Authorization': 'Bearer ' + os.environ['PRIVATE_REPORT_TOKEN'], 'Content-Type': 'application/json'},
                       data=json.dumps(body).encode())
     # The durable lease owns ambiguous acceptance; do not resend this POST.
-    with urlopen(request, timeout=15) as response:
+    with guarded_open(urlopen, request, timeout=15) as response:
         response.read()
 
 

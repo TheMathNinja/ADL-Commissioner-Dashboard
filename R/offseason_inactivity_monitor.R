@@ -1,3 +1,4 @@
+if (!exists("paced_mfl_get", mode = "function")) source("R/saladj_http.R")
 library(dplyr)
 library(readr)
 library(tibble)
@@ -260,7 +261,7 @@ fetch_mfl_poll_page_html <- function(conn, season = get_current_season(), option
   league_id <- get_env_or_default("ADL_LEAGUE_ID", "60206")
   if (!nzchar(league_id)) league_id <- "60206"
   url <- sprintf("https://www46.myfantasyleague.com/%s/options?L=%s&O=%s", season, league_id, option)
-  response <- httr::GET(
+  response <- paced_mfl_get(
     url,
     httr::user_agent(get_env_or_default("MFL_USER_AGENT", "ADLCommissionerDashboard")),
     conn$auth_cookie,

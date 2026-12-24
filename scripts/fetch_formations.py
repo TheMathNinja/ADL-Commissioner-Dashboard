@@ -1,3 +1,7 @@
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import concurrent.futures, csv, datetime, gzip, io, json, time, urllib.request
 from pathlib import Path
 
@@ -10,7 +14,7 @@ def fetch(url, path):
     time.sleep(1.5)
     for attempt in range(3):
         try:
-            data = urllib.request.urlopen(url, timeout=60).read()
+            data = guarded_open(urllib.request.urlopen, url, timeout=60).read()
             if path.suffix == '.json' and 'error' in json.loads(data):
                 raise ValueError(str(json.loads(data)))
             path.write_bytes(data)

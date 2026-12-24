@@ -1,4 +1,8 @@
 """Email the owner only after both leagues' GitHub runs and live sites are ready."""
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import argparse
 import base64
 import csv
@@ -549,7 +553,7 @@ def published_gotw(league, season):
     req = urllib.request.Request(url, headers={'User-Agent': 'Analytics-Fantasy-Labs-GoTW-history'})
     for attempt in range(2):
         try:
-            with urllib.request.urlopen(req, timeout=15) as response:
+            with guarded_open(urllib.request.urlopen, req, timeout=15) as response:
                 html = response.read().decode('utf-8', errors='replace')
             break
         except (OSError, urllib.error.URLError):

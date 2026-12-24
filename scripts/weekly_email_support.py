@@ -1,6 +1,10 @@
 """Small, Commissioner-owned helpers for weekly publication verification."""
 from __future__ import annotations
 
+if __package__:
+    from .mfl_budget import guarded_open
+else:
+    from mfl_budget import guarded_open
 import hashlib
 import json
 from decimal import Decimal
@@ -32,7 +36,7 @@ def mfl(kind, season, league, week):
         url,
         headers={"User-Agent": "Analytics-Fantasy-Labs-completion-report", "Accept": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=45) as response:
+    with guarded_open(urllib.request.urlopen, request, timeout=45) as response:
         payload = json.load(response)
     if kind not in payload:
         raise ValueError(f"MFL {kind} unavailable")

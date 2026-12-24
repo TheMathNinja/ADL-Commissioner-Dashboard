@@ -1,3 +1,4 @@
+if (!exists("paced_mfl_get", mode = "function")) source("R/saladj_http.R")
 source("R/adl_reversal.R")
 library(dplyr)
 library(readr)
@@ -453,7 +454,7 @@ fetch_lineup_submission_report_html <- function(season = get_current_season(), w
   for (option in options) {
     url <- lineup_submission_report_url(season = season, option = option, week = week)
     response <- tryCatch(
-      httr::GET(
+      paced_mfl_get(
         url,
         httr::user_agent(get_env_or_default("MFL_USER_AGENT", "ADLCommissionerDashboard")),
         conn$auth_cookie,

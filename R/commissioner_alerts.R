@@ -1,3 +1,4 @@
+if (!exists("paced_mfl_get", mode = "function")) source("R/saladj_http.R")
 library(dplyr)
 library(readr)
 library(tibble)
@@ -1220,7 +1221,7 @@ fetch_mfl_injury_payload <- function(season = get_current_season(), week = NULL)
   )
   for (route in routes) {
     response <- tryCatch(
-      httr::GET(
+      paced_mfl_get(
         url = paste0(route$url, "/", season, "/export"),
         query = route$query,
         httr::user_agent(get_env_or_default("MFL_USER_AGENT", "ADLCommissionerDashboard")),
