@@ -184,6 +184,10 @@ googlesheets4::range_write(
   reformat = FALSE
 )
 
+source("R/cap_vacancy_format.R")
+vacancy_col <- 2L + (snapshot_week - 1L) * 12L + match(paste0(week_prefix, "Vac$"), names(values)) - 1L
+ensure_vacancy_currency(sheet_id, sheet_name, vacancy_col, nrow(values))
+
 actual <- googlesheets4::read_sheet(
   ss = sheet_id, range = paste0(sheet_name, "!", target_range), col_names = FALSE,
   col_types = paste(ifelse(names(values) %in% numeric_columns, "d", "c"), collapse = "")
