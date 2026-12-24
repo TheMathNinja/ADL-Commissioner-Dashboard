@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "global_lock": false,
+  "receipts": [
+    {
+      "url": "https://api.myfantasyleague.com/2026/export?TYPE=league&L=60206&JSON=1",
+      "status": 200,
+      "captured_at": 1798107730.9126,
+      "md5": "efd757c95da3fe5fb4e8f970ae78c592"
+    },
+    {
+      "url": "https://www46.myfantasyleague.com/2026/locked_players?L=60206",
+      "status": 200,
+      "captured_at": 1798107731.0062,
+      "md5": "782da8cd109240ec940a762df2c16b22"
+    }
+  ],
+  "policy": "20260916-mfl-drop-event-check-v1",
+  "season": 2026,
+  "league_id": "60206",
+  "checked_at": 1798107731.0987,
+  "directory": "data/waiver_snapshots/saladj_waivers_2026_20261224T102210_ba36e40601a"
+}

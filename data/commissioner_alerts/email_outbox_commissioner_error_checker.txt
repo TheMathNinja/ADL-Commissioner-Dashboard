@@ -1,17 +1,6 @@
 The Commissioner Error Checker found salary-adjustment discrepancies.
 
-Error Type: MFL entries missing by official cap snapshot from NFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: WAS | $6.27
-MFL roster-page total: WAS | $4.45
-Pending Contract Admin rows: J. Eboigbe ($1.82; NFC Sal Adj row 183)
-Explanation: The $1.82 difference is fully explained by rows whose ENTD? field is not marked.
-Required: An official cap snapshot was taken after one or more unentered adjustments became due: J. Eboigbe ($1.82; NFC Sal Adj row 183). Enter or verify the missing MFL entries, mark ENTD? only after verification, and review the affected snapshot. Do not change the summary total to force agreement.
-
-Error Type: MFL entries missing by official cap snapshot from AFC Sal Adj tab (Contract Admin Sheet)
-Contract Admin displayed total: DEN | $45.62
-MFL roster-page total: DEN | $42.62
-Pending Contract Admin rows: C. Rodriguez ($3.00; AFC Sal Adj row 140)
-Explanation: The $3.00 difference is fully explained by rows whose ENTD? field is not marked.
-Required: An official cap snapshot was taken after one or more unentered adjustments became due: C. Rodriguez ($3.00; AFC Sal Adj row 140). Enter or verify the missing MFL entries, mark ENTD? only after verification, and review the affected snapshot. Do not change the summary total to force agreement.
+DEN | Chris Rodriguez | Drop 2026-12-22 22:38:28
+Required: Review automatic posting result: write_unverified: Service Unavailable (HTTP 503). Failed to GET www46.myfantasyleague.com/2026/logout MFL commissioner editor session.
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.
