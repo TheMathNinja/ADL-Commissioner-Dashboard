@@ -65,11 +65,9 @@ current_ids <- tryCatch({
 })
 
 credentials <- if (write_sheet) waiver_cap_service_account_path() else NULL
-on.exit <- NULL
-if (!is.null(credentials)) on.exit <- function() unlink(credentials)
 updates <- list()
 new_for_email <- list()
-for (i in seq_len(nrow(matches))) {
+tryCatch(for (i in seq_len(nrow(matches))) {
   item <- matches[i, , drop = FALSE]
   old <- prior[prior$key == item$key, , drop = FALSE]
   if (nrow(old) && identical(old$sheet_status[[1]], "entered") && nzchar(old$notified_at_utc[[1]])) next
@@ -96,7 +94,7 @@ for (i in seq_len(nrow(matches))) {
   if (!nzchar(record$notified_at_utc[[1]]) || (nrow(old) && old$sheet_status[[1]] != "entered" && sheet_status == "entered")) {
     new_for_email[[length(new_for_email) + 1L]] <- record
   }
-}
+}, finally = if (!is.null(credentials)) unlink(credentials))
 
 if (length(new_for_email)) {
   notices <- do.call(rbind, new_for_email)
@@ -136,4 +134,3 @@ if (length(updates)) {
   readr::write_csv(rbind(prior, updated), state_path, na = "")
   message(nrow(updated), " waiver cap correction(s) evaluated; ", sum(updated$sheet_status == "entered"), " entered in Contract Admin.")
 }
-if (!is.null(on.exit)) on.exit()
