@@ -13,17 +13,7 @@ WORKER = 'private-investigation.yml'
 SCAN = 'hourly-investigation.yml'
 
 
-def affordable(record, now):
-    try:
-        b = record['billing']
-        return (guardian_budget.tier(record, now) == 0 and record['forecastVerified'] is True
-                and record['discretionaryPaused'] is False and b['plan'] == 'free'
-                and b['billedActionsUSD'] == 0
-                and now - datetime.fromisoformat(b['checkedAt']) <= timedelta(hours=12)
-                and record['projectedMonthEnd'] + 60 <= min(1500, b['includedMinutes']-500)
-                and b['remainingLinuxEquivalentMinutes'] >= 560)
-    except (KeyError, TypeError, ValueError):
-        return False
+from repair_allowance import affordable, admit
 
 
 def candidates(now, read):
@@ -123,12 +113,11 @@ def main():
     print('Checked both GM dashboards, shared Commissioner and Guardian.')
     if not found:
         return
-    if not affordable(document(guardian_budget.PATH)[0],now):
+    history = admit(document(guardian_budget.PATH)[0],now,private)
+    if history is None:
         print('Private work deferred by reserve policy.')
         return
-    since = (now-timedelta(hours=49)).strftime('%Y-%m-%dT%H:%M:%SZ')
-    history = private(f'actions/workflows/{WORKER}/runs?per_page=100&created=%3E%3D'+since)
-    inputs = select(found,history['workflow_runs'],now)
+    inputs = select(found,[r for r in history if now-datetime.fromisoformat(r['created_at']) < timedelta(hours=49)],now)
     if not inputs:
         print('No additional eligible investigation.')
         return

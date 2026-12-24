@@ -2267,6 +2267,19 @@ def check_gameday_direct(state, dry_run, receipts, coverage_errors, *, now=None)
         episode_week = f"{season or local.year}:{week}" if isinstance(week, int) else None
         if record and episode_week and record.get('week') not in (None, episode_week):
             record = None
+        if not error and record and not record.get('resolved'):
+            # A green workflow or cached pre-dispatch snapshot cannot close a repair.
+            requested = (record.get('watch_skipped_collection_retry') or
+                         record.get('watch_restart_requested'))
+            if requested and not record.get('watch_final_refresh_requested'):
+                fetched = gameday_time(evidence['fetchedAt'])
+                if (not gameday_time(requested) < fetched <= now or not episode_week
+                        or record.get('week') != episode_week
+                        or any(type(t.get('score')) not in (int,float) or not math.isfinite(t['score'])
+                               for t in evidence['teams'])):
+                    error = 'Repair awaiting a newer verified live publication.'
+                else:
+                    record['verified_publication'] = fetched.isoformat()
         if not error:
             if record and not record.get('resolved'):
                 record.pop('failed_repair_observation', None)
