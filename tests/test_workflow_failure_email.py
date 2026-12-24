@@ -1536,3 +1536,13 @@ class ChiDiagnosticRouting(unittest.TestCase):
                            dict(path='.github/workflows/guardian.yml'),
                            dict(path='.github/workflows/chi-shadow.yml')]:
                 self.assertFalse(m.independently_monitored(m.GUARDIAN, dict(run, **change)))
+
+class PostseasonNotice(unittest.TestCase):
+    def test_prerequisite_exit_does_not_claim_mfl_disagreement(self):
+        run=dict(name='Official ADL correction update · Week 15',conclusion='failure',
+                 html_url='https://github.com/example',created_at='2026-12-24T09:09:51Z',
+                 updated_at='2026-12-24T09:17:48Z')
+        _, body=m.message('TheMathNinja/ADL-GM-Dashboard',run,'impact',
+                          ['refresh: '+m.mail.POSTSEASON_RESULTS_STEP],None)
+        self.assertIn('This run did not verify Consolation Game 4',body)
+        self.assertIn('Fifth-place Game leg 1',body)

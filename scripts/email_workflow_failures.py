@@ -602,7 +602,7 @@ def message(repo, run, impact, failed, later_success, publication=None, later_cy
         match = re.search(r'\bWeek (\d+)\b', title)
         checks = mail.postseason_result_checks(int(match[1])) if match else []
         affected = ' and '.join(checks) or 'Consolation Game 4 and any fifth-place leg due'
-        lines += ['', f'MFL verification failed for {affected} after stat corrections. '
+        lines += ['', f'This run did not verify {affected} in MFL after stat corrections. A prerequisite may have stopped the check. '
                   'The Thursday completion email will wait for a verified run.']
     lines += ['', 'Run: ' + run['html_url'], 'Attempt: ' + str(run.get('run_attempt', 1)),
               'Started (UTC): ' + run.get('run_started_at', run['created_at']),
