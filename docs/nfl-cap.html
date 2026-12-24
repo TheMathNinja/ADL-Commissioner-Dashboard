@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NFL Cap Snapshots · ADL Commissioner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#172e45;font:15px/1.45 system-ui,sans-serif}
+header{background:#172e45;color:white;border-bottom:3px solid #c83a3f}
+header div,main{max-width:1190px;margin:auto;padding:22px}header div{display:flex;align-items:center;gap:20px}
+header img{width:56px}header a{color:white;margin-left:auto}h1,h2,p{margin:0}h1{font-size:clamp(21px,4vw,30px);letter-spacing:-.6px}
+h2{font-size:18px}small,.eyebrow{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+header small{color:#c2d4e3}a{color:#174e96;text-underline-offset:3px}
+.controls,.downloads{display:flex;gap:12px 18px;align-items:center;flex-wrap:wrap}
+.controls{justify-content:space-between}select,input,button{font:inherit;color:inherit;border:1px solid #bac8d8;background:white;border-radius:6px;padding:8px 10px;max-width:100%}
+button,select{cursor:pointer}button:hover{background:#e9f0f8}label{font-size:14px;font-weight:650}
+section,details,.tile{padding:18px;background:white;border:1px solid #d8dfe8;border-radius:10px;margin-top:16px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}.tile strong{display:block;font-size:clamp(20px,3vw,29px);letter-spacing:-.6px;margin:5px 0}
+.eyebrow,p,footer,#coverage,.tile span{color:#4b6075}p,footer,#coverage,.downloads,.tile span{font-size:14px}p,footer{margin-top:8px}
+.scroll{overflow:auto;max-height:460px;margin-top:14px}table{font-variant-numeric:tabular-nums;width:100%;white-space:nowrap;text-align:right;border-spacing:0;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid #e4eaf1}th{position:sticky;top:0;background:#e9eff6;font-size:12px;color:#314961;z-index:1}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0}td:first-child{background:white;font-weight:650}th:first-child{z-index:2}tr:hover td{background:#eff7ff}
+summary{cursor:pointer;font-weight:700}.notice{border-left:4px solid #bb7923;background:#fff6e7;color:#684411;padding:10px 14px;margin:14px 0 0;font-size:14px}
+#status{margin:12px 0}#files{margin:14px 0}#filters{justify-content:start;margin-top:12px}button:disabled{opacity:.5}
+footer{padding:12px 0 22px}#search{min-width:120px}
+@media(max-width:760px){header div,main{padding:14px}header img{width:36px}header div{gap:12px}header a{font-size:13px}
+.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tile,section,details{padding:12px}.tile{margin-top:8px}.tile span,.eyebrow{font-size:11px}
+.controls{gap:8px}.downloads{gap:10px}th,td{padding:8px}}
+</style>
+</head>
+<body>
+<header><div><img src="adl-shield.png" alt="ADL"><div style="display:block;padding:0;margin:0"><small>Commissioner research</small><h1>NFL Cap Snapshots</h1></div><a href="index.html">All tools</a></div></header>
+<main>
+<div class="controls"><label>Capture &nbsp;<select id="date" aria-label="Snapshot date"></select></label><div id="coverage"></div></div>
+<div id="status" role="status">Loading NFL archive…</div>
+<div id="view" hidden>
+<div class="tiles" id="cards"></div>
+<div id="note" class="notice"></div>
+<section>
+<div class="controls"><h2>Club charges</h2><label>Sort by &nbsp;<select id="sort"><option value="team">Team</option><option value="room">Cap room</option><option value="team_charge">Team charge</option><option value="practice_squad">Practice squad</option><option value="missing">Unpriced players</option><option value="unreconciled">Unreconciled amount</option></select></label></div>
+<p>Amounts in millions. Team charge and room come from the NFLPA. Roster columns include matched players only. PS includes every matched practice-squad position. OL and LS exclude PS.</p>
+<div class="scroll"><table id="clubs" aria-label="NFL team charges"></table></div>
+<p>Unreconciled = team charge − matched roster. This includes potential dead money, unpriced contracts and reporting differences. The split by position is incomplete.</p>
+</section>
+<section>
+<h2>Player ledger</h2>
+<div class="controls" id="filters"><select id="team" aria-label="Team"></select><select id="group" aria-label="Group"><option value="">All groups</option><option value="eligible">ADL eligible</option><option value="practice_squad">Practice squad</option><option value="OL">Offensive line</option><option value="LS">Long snapper</option><option value="reserve">Reserve list</option><option value="missing">Unpriced</option></select><input type="search" id="search" placeholder="Find a player" aria-label="Find a player"><span id="count"></span></div>
+<div class="scroll"><table id="players" aria-label="NFL player charges"></table></div>
+</section>
+<section>
+<h2>Weekly history</h2><p>Each row shows league averages per team at capture. The first capture may fall later than Tuesday. Select a date above for its underlying files.</p>
+<div class="scroll"><table id="history" aria-label="NFL historical averages"></table></div>
+</section>
+<section><h2>Download this capture</h2>
+<div class="downloads" id="files"></div><p id="sources"></p><p id="flags"></p></section>
+<details><summary>How to interpret these figures</summary>
+<p>This archive runs independently of ADL salary accounting. The NFLPA base cap, team charge and available room are annual figures. Adjusted limit is charge plus room. When the NFLPA provides two rows with a common limit, both are saved and the higher charge is displayed.</p>
+<p>Player amounts are annual cap hits from nflverse contract history. We match by player ID, club and year. A dash means the amount is unknown. A club on a bye can have an earlier roster week. Releases can lag the capture date. Reserve players are included in their position group.</p>
+<p>ADL excludes practice squads and the remaining OL and LS charges, including dead money at those two positions. The weekly files lack a verified breakdown of dead money by player, so the dashboard does not set a cap multiplier.</p>
+</details></div>
+<footer><a href="https://nflpa.com/reports/public-salary-cap-report">NFLPA daily report</a> · <a href="https://github.com/nflverse/nflverse-data">nflverse data</a> (contracts via Over The Cap) · <a href="https://github.com/TheMathNinja/ADL-Commissioner-Dashboard/tree/main/data/nfl_cap">Archive and methods</a> · <a href="https://github.com/TheMathNinja/ADL-Commissioner-Dashboard/actions/workflows/nfl-cap-snapshots.yml">Collection runs</a></footer>
+</main>
+<script>
+'use strict'
+const root='https://raw.githubusercontent.com/TheMathNinja/ADL-Commissioner-Dashboard/main/data/nfl_cap/'
+const el=id=>document.getElementById(id), fmt=n=>n===''||n==null?'—':'$'+(Number(n)/1e6).toFixed(2)
+const stats=['team_charge','roster_cap','practice_squad','OL','LS','room','unreconciled']
+let records=[],teams=[],players=[],seq=0
+async function get(path){
+  const res=await fetch(root+path,{cache:'no-cache'})
+  if(!res.ok)throw Error('Archive unavailable')
+  return res.text()
+}
+function csv(text){
+  const rows=[[]]
+  let field='',quoted=false
+  for(let i=0;i<text.length;i++){
+    const c=text[i]
+    if(c==='"'){
+      if(quoted&&text[i+1]==='"'){field+='"';i++}else quoted=!quoted
+    }else if(!quoted&&(c===','||c==='\n')){
+      rows.at(-1).push(field);field=''
+      if(c==='\n')rows.push([])
+    }else if(c!=='\r')field+=c
+  }
+  if(field||rows.at(-1).length)rows.at(-1).push(field)
+  const header=rows.shift()
+  return rows.filter(r=>r.length).map(r=>Object.fromEntries(header.map((k,i)=>[k,r[i]])))
+}
+function table(id,labels,rows){
+  const t=el(id);t.replaceChildren()
+  const head=t.createTHead().insertRow(),body=t.createTBody()
+  for(const label of labels){const th=document.createElement('th');th.textContent=label;head.append(th)}
+  for(const row of rows){const tr=body.insertRow();for(const value of row)tr.insertCell().textContent=value}
+  t.parentElement.scrollTop=0
+}
+function clubs(){
+  const key=el('sort').value
+  const ordered=[...teams].sort((a,b)=>key==='team'?a.team.localeCompare(b.team):b[key]-a[key])
+  table('clubs',['Club','Week','Priced','Charge','Roster','PS','OL','LS','Room','Unreconciled'],
+    ordered.map(t=>[t.team,t.roster_week||'—',t.matched+'/'+t.roster_rows,...stats.map(k=>fmt(t[k]))]))
+}
+function ledger(){
+  const team=el('team').value,q=el('search').value.trim().toLowerCase(),g=el('group').value
+  const rows=players.filter(r=>(!team||team===r.team)&&r.player.toLowerCase().includes(q)&&
+    (!g||g===r.bucket||g===r.status||(g==='missing'&&r.cap_usd==='')))
+  el('count').textContent=rows.length.toLocaleString()+' players'
+  table('players',['Player','Club','Position','Status','Group','Cap hit ($)'],
+    rows.map(r=>[r.player,r.team,r.depth_position||r.position,r.status.replaceAll('_',' '),r.bucket.replaceAll('_',' '),
+      r.cap_usd===''?'—':Number(r.cap_usd).toLocaleString('en-US')]))
+}
+function error(){
+  el('view').hidden=true;el('coverage').textContent=''
+  el('status').textContent='Could not verify this snapshot. Try again or open the archive below.'
+}
+async function show(){
+  const n=++seq,record=records[el('date').selectedIndex],path=record.season+'/'+record.date+'/'
+  el('view').hidden=true;el('status').textContent='Loading snapshot…'
+  try{
+    const values=await Promise.all(['teams.csv','players.csv'].map(f=>get(path+f)))
+    if(n!==seq)return
+    ;[teams,players]=values.map(csv)
+    if(teams.length!==32||players.length!==record.players)throw Error('Missing data')
+    el('status').textContent=''
+    el('coverage').textContent=record.clubs+' clubs · '+record.matched.toLocaleString()+' of '+record.players.toLocaleString()+' players priced'
+    const cards=el('cards');cards.replaceChildren()
+    for(const [label,value,detail] of [['NFL base cap',record.base_cap,'League year '+record.season],
+      ['Team charge',record.means.team_charge,'Mean per club'],['Cap room',record.means.room,'Mean per club'],
+      ['Practice squad',record.means.practice_squad,'Mean of club subtotals']]){
+      const tile=document.createElement('div');tile.className='tile'
+      const name=document.createElement('div');name.className='eyebrow';name.textContent=label
+      const figure=document.createElement('strong');figure.textContent=fmt(value)+'M'
+      const desc=document.createElement('span');desc.textContent=detail
+      tile.append(name,figure,desc);cards.append(tile)
+    }
+    const stale=Date.now()-Date.parse(records[0].captured_at)>8*86400000
+    el('note').textContent=(stale?'Latest capture is over eight days old. Check collection runs. ':'')+
+      (record.players-record.matched)+' unpriced players, including '+record.squad_missing+' on practice squads. Dead money by position remains unverified.'
+    el('files').replaceChildren()
+    for(const [label,file] of [['Clubs CSV','teams.csv'],['Players CSV','players.csv'],['Unmatched contracts CSV','unmatched_contracts.csv'],['Sources and checksums','manifest.json']]){
+      const link=document.createElement('a');link.href=root+path+file;link.textContent=label;el('files').append(link)
+    }
+    el('sources').textContent='Contracts released '+(record.sources.contracts.as_of||'on an unknown date')+' · '+record.roster_feed+' rosters released '+(record.sources.roster.as_of||'on an unknown date')
+    el('flags').textContent=record.warnings.join(' ')
+    const team=el('team').value
+    el('team').replaceChildren(new Option('All clubs',''),...teams.map(t=>new Option(t.team,t.team)))
+    el('team').value=team
+    clubs();ledger();el('view').hidden=false
+  }catch(e){if(n===seq)error()}
+}
+el('sort').onchange=clubs
+el('team').onchange=el('group').onchange=el('search').oninput=ledger
+el('date').onchange=show
+get('index.json').then(text=>{
+  records=JSON.parse(text)
+  for(const r of records)el('date').add(new Option(r.date,r.date))
+  table('history',['Capture','Season','Priced','Charge','Roster','PS','OL','LS','Room','Unreconciled'],
+    records.map(r=>[r.date,r.season,r.matched+'/'+r.players,...stats.map(k=>fmt(r.means[k]))]))
+  return show()
+}).catch(error)
+</script>
+</body>
+</html>

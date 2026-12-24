@@ -1,0 +1,56 @@
+{
+  "summary": {
+    "season": 2026,
+    "date": "2026-12-24",
+    "cycle": "2026-12-22",
+    "captured_at": "2026-12-24T06:29:38.194855+00:00",
+    "base_cap": 301200000,
+    "roster_feed": "weekly",
+    "sources": {
+      "teams": {
+        "url": "https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv",
+        "sha256": "4eab559fcf89cb4eaf61cb63a88abc47b01b6c9049187c59f3efe95888c3d048"
+      },
+      "nflpa": {
+        "url": "https://nflpa.com/reports/public-salary-cap-report",
+        "sha256": "d7b0dd0cf502314345cd4fa828f8e5d0b63070c0a1144f98f26addb6b2f47ea0"
+      },
+      "contracts": {
+        "url": "https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet",
+        "sha256": "9d812b345e2bc1ca803f8a193d3b0b545c67b901f4f8f24b670de2139379c065",
+        "as_of": "2026-12-23 02:01:42 EST"
+      },
+      "roster": {
+        "url": "https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2026.parquet",
+        "sha256": "69ab3e1d9e4dbde261d16916fde5b96124a2a0fe7bafeac213b6c79bfa5fde8a",
+        "as_of": "2026-12-23 12:02:39 EST"
+      }
+    },
+    "clubs": 32,
+    "players": 2580,
+    "matched": 2504,
+    "squad_missing": 65,
+    "warnings": [
+      "NFLPA reports two rows. Higher charge shown, both saved.",
+      "55 contract rows outside the matched roster excluded from subtotals."
+    ],
+    "means": {
+      "team_charge": 305825651.34,
+      "adjusted_limit": 317822188.59,
+      "room": 11996537.25,
+      "carryover": 11281751.47,
+      "roster_cap": 244846722.22,
+      "unreconciled": 60978929.12,
+      "practice_squad": 3201528.72,
+      "OL": 46691924.75,
+      "LS": 1310092.94,
+      "eligible": 193643175.81,
+      "reserves": 35377984.09
+    }
+  },
+  "files": {
+    "teams.csv": "cdfb2b37c8a5bdc3aceb369ffaa8557a1e8a497310daf2b4b985ceb483434618",
+    "players.csv": "0cdd3c56bd3f6237c5576241ef0e0e73add21c71cc49202de8763831310ea3f3",
+    "unmatched_contracts.csv": "a4e7bdd9bfc6679a6aee1b1e5cbe9d8d6745fdfe634d7db15e699d6fd258fe92"
+  }
+}

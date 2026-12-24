@@ -1,0 +1,69 @@
+name: NFL salary cap snapshots
+
+on:
+  schedule:
+    # 19:43 UTC Tuesday. Later runs only recover a missing Tuesday cycle.
+    - cron: '43 19 * * 2-5'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nfl-cap-snapshots.yml'
+      - 'scripts/nfl_cap_snapshot.py'
+      - 'tests/test_nfl_cap_snapshot.py'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nfl-cap-snapshots
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 1
+          sparse-checkout: |
+            config
+            scripts
+            tests
+            data/nfl_cap
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install readers
+        run: python -m pip install 'duckdb==1.4.4' 'openpyxl==3.1.5'
+      - name: Verify collector and immutable archive
+        run: python -m unittest discover -s tests -p test_nfl_cap_snapshot.py -v
+      - name: Capture current NFL cap data
+        if: github.event_name != 'push'
+        run: python scripts/nfl_cap_snapshot.py
+      - name: Publish only the NFL research archive
+        if: github.event_name != 'push'
+        run: |
+          set -euo pipefail
+          test "$(python scripts/nfl_cap_snapshot.py --check)" = done
+          git add -- data/nfl_cap
+          if git diff --cached --quiet; then
+            echo "Weekly cycle already recorded." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Archive weekly NFL salary cap snapshot"
+          for attempt in 1 2 3; do
+            git fetch --depth=2 origin main
+            git rebase --onto origin/main HEAD~1
+            if git push origin HEAD:main; then
+              git log -1 --stat >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
