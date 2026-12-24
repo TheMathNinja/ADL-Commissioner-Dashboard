@@ -2073,6 +2073,10 @@ def live_watch_read_recovery(repo, run, failed, diagnoses, now):
             or failed != ['watch: Refresh public MFL live scores']
             or diagnoses.get('watch') != 'live-watch-read-exhausted'):
         return None
+    return verify_watch_publication(league,run,now)
+
+
+def verify_watch_publication(league,run,now):
     ended = gameday_time(run['updated_at'])
     started = gameday_time(run['created_at']).astimezone(GAMEDAY_EASTERN)
     season = started.year if started.month > 2 else started.year - 1
@@ -2423,6 +2427,7 @@ def main():
     state.setdefault('checked', {})
     original = copy.deepcopy(state)
     histories={}
+    syntax_queue=[]
     coverage_errors=[]
     if args.guardian_only:
         guardian_phase(state, args.dry_run, coverage_errors, deliver_alerts=True)
@@ -2658,6 +2663,23 @@ def main():
                     continue  # The league/week receipt watchdog owns this production outcome.
                 linked_audit = (repo, PurePosixPath(run.get('path', '')).name) in {
                     (GUARDIAN, 'league-audit.yml'), (COMMISSIONER, 'automation-preflight.yml')}
+                if (args.skip_guardian_delivery and not args.dry_run and
+                        os.getenv('GITHUB_REPOSITORY')==COMMISSIONER and os.getenv('GITHUB_REF')=='refs/heads/main'
+                        and os.getenv('PRIVATE_REPORT_TOKEN') and repo in (DAILY_REPO,FAFL_REPO)
+                        and run.get('path')=='.github/workflows/live_bonus_watch.yml'):
+                    try:
+                        import syntax_release
+                        check_time=datetime.now(timezone.utc)
+                        repair_record=syntax_release.review(repo,run,state,api,jobs,syntax_queue,check_time)
+                        if repair_record:
+                            if repair_record.get('published'):
+                                result=verify_watch_publication('ADL' if repo==DAILY_REPO else 'FAFL',
+                                    dict(run,updated_at=repair_record['verified_at']),check_time)
+                                if result and result[0]=='recovered':
+                                    state['checked'][key]='Verified live publication after syntax repair '+repair_record['published']
+                            continue
+                    except (OSError,RuntimeError,ValueError,TypeError,KeyError,ImportError,subprocess.SubprocessError):
+                        print('::warning::Syntax repair unverified. Retaining normal alert path.')
                 if notification_pending(repo, run, audit_scan_time if linked_audit else datetime.now(timezone.utc)):
                     continue  # Leave unacknowledged for the next periodic scan.
                 if str(run['id']) == os.environ.get('GITHUB_RUN_ID') and repo == os.environ['GITHUB_REPOSITORY']:
@@ -3039,6 +3061,12 @@ def main():
         state['healthyAt'] = datetime.now(timezone.utc).isoformat()
         state['healthSchema'] = 1
         save(state)
+        if syntax_queue:
+            try:
+                import syntax_release
+                syntax_release.dispatch(syntax_queue[0],api)
+            except (OSError,RuntimeError,ValueError,TypeError,KeyError,ImportError):
+                print('::warning::Syntax dispatch uncertain; do not repeat.')
     print('Production failure scan complete.')
 
 

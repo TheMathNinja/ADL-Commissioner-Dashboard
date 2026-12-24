@@ -117,6 +117,11 @@ def main():
     if history is None:
         print('Private work deferred by reserve policy.')
         return
+    # Keep one of the two daily slots available for an actual repair.
+    if any(now-datetime.fromisoformat(r['created_at'])<timedelta(days=1)
+           and not r['display_title'].startswith('Investigation fix-') for r in history):
+        print('Private diagnosis slot used; preserving the repair slot.')
+        return
     inputs = select(found,[r for r in history if now-datetime.fromisoformat(r['created_at']) < timedelta(hours=49)],now)
     if not inputs:
         print('No additional eligible investigation.')
