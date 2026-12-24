@@ -788,13 +788,26 @@ STALE_VALUES = {fingerprint([f'Error: FAFL Week {week}: no acquisition values ma
                 for week in range(1, 19)}
 
 
-def forecast_owns_values(request, state, run, code):
+def receipt_owner(request, state, run, failed, codes):
+    if (not request or run.get('path') != '.github/workflows/cloud-values.yml'
+            or run.get('event') != 'workflow_dispatch' or run.get('head_branch') != 'main'
+            or failed != ['sync: Check both league receipts']):
+        return False
+    week = request['week'] + 1
+    code = fingerprint([f'RuntimeError: CHI Week {week}: forecast still active after receipt recheck'])
+    if codes.get('sync') != code:
+        return False
+    return forecast_owns_values(request, state, run, code, receipt=True)
+
+
+def forecast_owns_values(request, state, run, code, receipt=False):
     if not request or request.get('status') not in ('pending','attention','verified'):
         return False
     week = request['week'] + 1
     expected = fingerprint([f'Error: FAFL Week {week}: no acquisition values matching the requested weekly projections after retry. Check private forecast publication; do not use stale values.'])
     rollover = fingerprint([f'Error: Guardian Week {week}: previous projection week still published after retry.'])
-    if code not in (expected, rollover) or request.get('payload',{}).get('season') != int(run['created_at'][:4]):
+    missing_hash = fingerprint([f'Error: Guardian Week {week}: completed weekly projection hash unavailable after retry; acquisition values remain blocked.'])
+    if (not receipt and code not in (expected, rollover, missing_hash)) or request.get('payload',{}).get('season') != int(run['created_at'][:4]):
         return False
     if request['status'] == 'verified':
         if (request.get('guardianValuesWeek') == week and request.get('reason') == 'verified_forecast_and_values'
@@ -2857,8 +2870,10 @@ def main():
                     continue
                 if live_repair and live_repair[0] == 'pending':
                     continue  # Give the existing watch a chance to publish; do not dispatch a writer.
-                if (value_job and failed == [value_job + ': ' + ACQUISITION_STEP]
-                        and (owner := forecast_owns_values(forecast_request, state, run, codes.get(value_job)))):
+                owner = receipt_owner(forecast_request, state, run, failed, codes) if repo == GUARDIAN else False
+                if value_job and failed == [value_job + ': ' + ACQUISITION_STEP]:
+                    owner = forecast_owns_values(forecast_request, state, run, codes.get(value_job))
+                if owner:
                     if owner == 'pending':
                         if audit_parent:
                             deferred_children.add((audit_parent[0],audit_parent[1]))

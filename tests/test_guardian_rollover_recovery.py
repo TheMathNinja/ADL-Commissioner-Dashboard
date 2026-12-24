@@ -88,3 +88,22 @@ class Rollover(unittest.TestCase):
         self.assertFalse(owner(req))
         self.assertFalse(owner(dict(claimed,lastCheckedAt=now.isoformat())))
         self.assertFalse(owner(dict(claimed,deadlineAt=earlier(15),pollClaimedAt=earlier(11))))
+
+class ReceiptOwnership(unittest.TestCase):
+    def test_only_matching_week_and_step(self):
+        req=dict(week=15,episode='a',status='attention',payload=dict(season=2026))
+        run=dict(created_at='2026-12-24T11:50:09Z',head_branch='main',event='workflow_dispatch',
+                 path='.github/workflows/cloud-values.yml')
+        state=dict(sent={})
+        code=m.fingerprint(['RuntimeError: CHI Week 16: forecast still active after receipt recheck'])
+        failed=['sync: Check both league receipts']
+        def owner(r=run,f=failed,c=code):
+            return m.receipt_owner(req,state,r,f,{'sync':c})
+        self.assertFalse(owner())
+        state['sent']['chi-forecast:a']={'subject':'sent'}
+        self.assertEqual(owner(),'reported')
+        self.assertFalse(owner(dict(run,head_branch='other')))
+        self.assertFalse(owner(f=failed+['sync: Reprice and verify both leagues']))
+        self.assertFalse(owner(c='unclassified'))
+        req['week']=14
+        self.assertFalse(owner())
