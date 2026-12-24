@@ -1546,3 +1546,18 @@ class PostseasonNotice(unittest.TestCase):
                           ['refresh: '+m.mail.POSTSEASON_RESULTS_STEP],None)
         self.assertIn('This run did not verify Consolation Game 4',body)
         self.assertIn('Fifth-place Game leg 1',body)
+
+class RoutineInvestigation(unittest.TestCase):
+    def test_fixed_window(self):
+        for repo, path, step in [
+                (m.GUARDIAN, 'cloud-values.yml', 'sync: Check both league receipts'),
+                ('TheMathNinja/ADL-GM-Dashboard', 'check_ext_rosters.yml',
+                 'compare: Run python3 scripts/check_ext_rosters.py')]:
+            run = dict(head_branch='main', event='schedule', conclusion='failure',
+                       updated_at='2026-12-24T12:00:00Z', path='.github/workflows/'+path)
+            pending = m.routine_investigation_pending
+            now = m.gameday_time(run['updated_at']) + m.timedelta(minutes=74)
+            self.assertTrue(pending(repo, run, [step], now))
+            self.assertFalse(pending(repo, run, [step], now+m.timedelta(minutes=1)))
+            self.assertFalse(pending(repo, run, [step, 'other'], now))
+            self.assertFalse(pending(repo, dict(run, path='.github/workflows/guardian.yml'), [step], now))

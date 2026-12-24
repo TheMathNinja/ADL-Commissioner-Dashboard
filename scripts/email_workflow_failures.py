@@ -2974,6 +2974,8 @@ def main():
                     repair = replay or repair
                 if repair == 'pending':
                     continue  # Re-evaluate completed work and exact recovery on the next scan.
+                if routine_investigation_pending(repo, run, failed, datetime.now(timezone.utc)):
+                    continue
                 try:publication=correction_publication(repo,run)
                 except (OSError,RuntimeError,ValueError,KeyError,TypeError):publication=None
                 later_cycle = later_daily_cycle(repo, run, history)
@@ -3068,6 +3070,22 @@ def main():
             except (OSError,RuntimeError,ValueError,TypeError,KeyError,ImportError):
                 print('::warning::Syntax dispatch uncertain; do not repeat.')
     print('Production failure scan complete.')
+
+
+def routine_investigation_pending(repo, run, failed, now):
+    # Give the hourly investigator one pass after automatic repairs. Never
+    # extend the window on each scan or defer live / safety checks.
+    if (run.get('head_branch') != 'main' or run.get('event') != 'schedule'
+            or run.get('conclusion') != 'failure'):
+        return False
+    allowed = {
+        ('TheMathNinja/ADL-GM-Dashboard', '.github/workflows/check_ext_rosters.yml'):
+            ['compare: Run python3 scripts/check_ext_rosters.py'],
+        (GUARDIAN, '.github/workflows/cloud-values.yml'):
+            ['sync: Check both league receipts'],
+    }
+    return (bool(failed) and allowed.get((repo, run.get('path'))) == failed
+            and now < gameday_time(run['updated_at']) + timedelta(minutes=75))
 
 
 def notification_pending(repo, run, now):
