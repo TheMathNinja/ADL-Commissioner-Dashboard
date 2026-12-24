@@ -2,9 +2,9 @@ Update with Correction
 
 A confirmed waiver claim voided a salary adjustment that was counted in an official cap snapshot.
 
-TEN: Kamren Curl (Week 2)
-Claimed: 2026-09-23 09:00:00 UTC
-Reverse $1.71m from the snapshot; Cap Rollover!X30 should include -$1.71m.
+NOS: Dre Greenlaw (Week 15)
+Claimed: 2026-12-22 10:00:00 UTC
+Reverse $1.26m from the snapshot; Cap Rollover!FX13 should include -$1.26m.
 Contract Admin CORR: entered
-MFL adjustment ID 155 has already been removed.
+Remove MFL salary adjustment ID 269: D. Greenlaw - 1 yr at $2.1 mil dropped 12/16/26
 
