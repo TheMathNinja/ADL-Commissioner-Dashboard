@@ -235,6 +235,17 @@ def published(league, receipt):
     publishers = [j for j in jobs if j.get('name') == 'refresh']
     if len(publishers) != 1 or publishers[0]['status'] != 'completed' or publishers[0]['conclusion'] != 'success':
         return None
+    # The existing verifier retries once per minute. Anchor the grace period
+    # to publisher completion so a second dispatch cannot restart the clock.
+    followups = {'Roll Live Bonus Game Watch to the upcoming week / watch',
+                 'Personal CHI Team Tools (after league publication)'}
+    if any(j.get('name') in followups and j.get('conclusion') is None
+           and j.get('status') in ('queued', 'in_progress', 'waiting', 'pending', 'requested')
+           for j in jobs):
+        finished_at = datetime.fromisoformat(publishers[0]['completed_at'].replace('Z', '+00:00'))
+        if timedelta(0) <= datetime.now(timezone.utc) - finished_at < timedelta(minutes=5):
+            print(f'{league}: allowing weekly follow-up jobs to finish before the digest')
+            return None
     if receipt.get('process') == 'corrections':
         week = receipt['week']
         if 12 <= week < 17 and not completed_step(

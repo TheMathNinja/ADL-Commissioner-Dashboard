@@ -108,6 +108,23 @@ class CompletionEmailTest(unittest.TestCase):
         self.job['conclusion'] = 'failure'
         self.assertIsNone(self.verify())
 
+    def test_wait_only_for_recent_unfinished_post_publication_jobs(self):
+        self.job['completed_at'] = datetime.now(timezone.utc).isoformat()
+        for name in ('Roll Live Bonus Game Watch to the upcoming week / watch',
+                     'Personal CHI Team Tools (after league publication)'):
+            self.other_jobs = [dict(name=name, status='queued', conclusion=None)]
+            self.assertIsNone(self.verify())
+            self.other_jobs[0]['status'] = 'in_progress'
+            self.assertIsNone(self.verify())
+            for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+                self.other_jobs[0].update(status='completed', conclusion=outcome)
+                self.assertIsNotNone(self.verify())
+        self.other_jobs = [dict(name='Request weekly completion email', status='in_progress', conclusion=None)]
+        self.assertIsNotNone(self.verify())
+        self.other_jobs.append(dict(name=name, status='queued', conclusion=None))
+        self.job['completed_at'] = (datetime.now(timezone.utc)-timedelta(minutes=5)).isoformat()
+        self.assertIsNotNone(self.verify())
+
     def test_independent_rollover_failure_does_not_hide_verified_publication(self):
         self.run['conclusion'] = 'failure'
         self.other_jobs = [dict(name='Roll Live Bonus Game Watch to the upcoming week / watch',
