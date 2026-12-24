@@ -84,3 +84,4 @@ message("SalAdj endpoint sanitization, Retry-After and single-attempt MFL POST t
 
 source("scripts/test_saladj_event_scope.R")
 source("scripts/test_waiver_awards.R")
+source("tests/test_saladj_acceleration.R")

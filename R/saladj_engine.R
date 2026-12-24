@@ -1,6 +1,8 @@
 source("R/commissioner_mfl_retry.R", local = TRUE)
 source("R/saladj_transaction_exceptions.R")
 source("R/saladj_contracts.R")
+source("R/saladj_acceleration.R")
+source("R/saladj_league_office.R")
 source("R/waiver_awards.R")
 # saladj_engine.R
 # ---------------
@@ -1570,6 +1572,8 @@ if (file.exists(manual_adjustments_csv)) {
 final_out_csv <- apply_saladj_transaction_exceptions(final_out_csv,current_season,
   file.path(output_dir,paste0("saladj_transaction_exceptions_",current_season,".csv")))
 final_out_csv <- exclude_ng_rookie_drops(final_out_csv)
+final_out_csv <- apply_league_office_acc(final_out_csv, read_league_office_acc(current_season), current_season)
+final_out_csv <- apply_saladj_acc_rates(final_out_csv, current_season)
 
 readr::write_csv(final_out_csv, out_csv, na = "")
 saveRDS(final_out_csv, out_rds)

@@ -8,7 +8,6 @@ library(tibble)
 
 source("R/config_helpers.R")
 source("R/saladj_engine.R")
-source("R/saladj_league_office.R")
 source("R/commissioner_alerts.R")
 source("R/saladj_email.R")
 source("R/saladj_contract_admin.R")
@@ -249,7 +248,6 @@ drop_checks <- attr(saladj_rows, "saladj_drop_checks")
 claim_events <- attr(saladj_rows, "saladj_claim_events")
 attr(saladj_rows, "saladj_drop_checks") <- NULL
 attr(saladj_rows, "saladj_claim_events") <- NULL
-saladj_rows <- apply_league_office_acc(saladj_rows, read_league_office_acc(current_season), current_season)
 
 posting_mode <- Sys.getenv("ADL_SALADJ_POSTING_MODE", "off")
 posting_review_path <- Sys.getenv("ADL_SALADJ_POSTING_REVIEW_FILE")

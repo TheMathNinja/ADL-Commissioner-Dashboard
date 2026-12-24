@@ -1,3 +1,5 @@
+source("R/saladj_acceleration.R")
+
 saladj_verify_drop_amount <- function(drop, day, current) {
   salary <- as.numeric(drop$SALARY)
   years <- as.integer(drop$YEARS)
@@ -7,7 +9,13 @@ saladj_verify_drop_amount <- function(drop, day, current) {
       isTRUE(is_marked(drop[["TR/IB"]])) || nzchar(drop[["1.XX+"]])) return(FALSE)
   cents <- function(amount) floor(amount * 100 + 0.5 + 1e-8)
   is_pre_july <- format(day, "%m-%d") < "07-01"
-  if (isTRUE(is_marked(drop$FG))) {
+  if (accelerated && !is_pre_july && day >= saladj_acc_start && years > 1) {
+    week <- drop[["ACC WK"]]
+    if (!saladj_valid_week(week) || !isTRUE(current$acc_week == week)) return(FALSE)
+    rate <- saladj_acc_rate(salary, years, isTRUE(is_marked(drop$FG)), FALSE, 0, week)
+    if (!is.finite(rate)) return(FALSE)
+    expected <- c(cents(rate), 0)
+  } else if (isTRUE(is_marked(drop$FG))) {
     total <- cents(salary * sum(1.1 ^ seq.int(0L, years - 1L)))
     expected <- if (is_pre_july || accelerated) c(total, 0) else c(ceiling(total / 2), floor(total / 2))
   } else {
@@ -95,10 +103,19 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
       mfl <- saladj_mfl_drop_io(conn, season, check$franchise_id, drop$PLAYER, day, description)
       sheet <- saladj_drop_sheet(sheet_id, season, drop, day, name,
         function(current) saladj_verify_drop_amount(drop, day, current))
+      # If a release missed a capture, today's MFL write alone cannot
+      # fund the already closed week. Keep claims and existing matches readable.
+      post <- function(input) {
+        week <- drop[["ACC WK"]]
+        if (isTRUE(is_marked(drop$ACC)) && saladj_valid_week(week) &&
+            length(saladj_acc_cutoffs(season)) >= week)
+          stop("ACC WK already captured. Check snapshot corrections before posting.")
+        mfl$post(input)
+      }
       if (identical(disposition, "unknown")) {
         sheet$stage()
         if (sheet$settled()) "settled" else "unknown"
-      } else saladj_process_drop(disposition, sheet$stage, sheet$reverse, sheet$read, mfl$read, mfl$post, sheet$entered,
+      } else saladj_process_drop(disposition, sheet$stage, sheet$reverse, sheet$read, mfl$read, post, sheet$entered,
                           post_cleared = mode == "apply", undo = function(actual) {
         a <- claims[claims$drop_row_key == check$row_key, , drop = FALSE]
         stopifnot(nrow(a) == 1L, isTRUE(a$verified_source), sheet$read()$verified)

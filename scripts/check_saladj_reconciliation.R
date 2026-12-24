@@ -12,7 +12,7 @@ source("R/commissioner_alerts.R")
 source("R/saladj_contract_admin.R")
 source("R/saladj_notification_policy.R")
 source("R/saladj_action_report.R")
-source("R/cap_money.R")
+source("R/saladj_acceleration.R")
 
 
 arg_value <- function(name, default = NULL) {
@@ -272,6 +272,7 @@ saladj_expected_by_franchise <- function(path, season = get_current_season(), ac
   plus_col <- get_col("1.XX+")
   rvsd_col <- get_col("RVSD?")
   acc_col <- get_col("ACC")
+  acc_week <- suppressWarnings(as.numeric(get_col("ACC WK")))
   last_names <- vapply(player_col, function(player) normalize_player_token(player_last_name(player)), character(1))
   first_names <- vapply(player_col, function(player) normalize_player_token(player_first_name(player)), character(1))
   first_name_unique <- vapply(seq_along(player_col), function(i) {
@@ -318,6 +319,7 @@ saladj_expected_by_franchise <- function(path, season = get_current_season(), ac
         MoreArgs = list(accelerations = .env$accelerations)
       ),
       is_accelerated = .data$is_accelerated_csv | .data$is_accelerated_declared,
+      expected_acc_week = if_else(.data$is_accelerated, .env$acc_week, NA_real_),
       plus_raw = trimws(as.character(.env$plus_col)),
       plus_amount = case_when(
         is.na(.data$plus_raw) | !nzchar(.data$plus_raw) ~ 0,
@@ -327,6 +329,11 @@ saladj_expected_by_franchise <- function(path, season = get_current_season(), ac
       current_penalty_amount = if (current_pen_col %in% names(saladj)) parse_amount(.data[[current_pen_col]]) else NA_real_,
       is_cash_trade = toupper(trimws(.data$player)) == "CASH TRADE",
       expected_amount_known = case_when(
+        .data$is_accelerated & !.data$is_trade_or_ib & !.data$is_br &
+          (!.data$is_pre_july_1 | .data$is_jt) & (.data$years_amount > 1 | .data$plus_amount > 0) &
+          as.Date(.data$row_date, tz = "America/New_York") >= saladj_acc_start ~
+          mapply(saladj_acc_rate, .data$salary_amount, .data$years_amount, .data$is_fg,
+                 .data$is_suspended, .data$plus_amount, .env$acc_week),
         !is.na(.data$current_penalty_amount) & !.data$is_accelerated_declared ~ .data$current_penalty_amount,
         .data$is_cash_trade ~ .data$salary_amount,
         TRUE ~ mapply(
@@ -375,6 +382,7 @@ saladj_expected_by_franchise <- function(path, season = get_current_season(), ac
         is_accelerated,
         is_accelerated_declared,
         is_accelerated_csv,
+        expected_acc_week,
         plus_raw,
         plus_amount
       ))
@@ -1128,6 +1136,7 @@ audit_contract_admin_control_fields <- function(expected_entries, sheet_entries,
       CONTRACT = c("contract_type", "contract_type"),
       YEARS = c("years_amount", "input_years"),
       SALARY = c("salary_amount", "input_salary"),
+      `ACC WK` = c("expected_acc_week", "acc_week"),
       `Next-year penalty` = c("expected_future_amount", "future_penalty_amount")
     )
     for (label in names(fields)) {
@@ -1139,7 +1148,7 @@ audit_contract_admin_control_fields <- function(expected_entries, sheet_entries,
         same <- identical(normalize_adl_contract(want), normalize_adl_contract(have))
       } else {
         if (is.na(want)) next # Unknown source values cannot establish an error.
-        same <- !is.na(have) && abs(want - have) <= if (label == "YEARS") 0 else tolerance + 1e-8
+        same <- !is.na(have) && abs(want - have) <= if (label %in% c("YEARS", "ACC WK")) 0 else tolerance + 1e-8
       }
       if (same) next
       display <- function(x) if (is.na(x) || !nzchar(trimws(as.character(x)))) "blank" else as.character(x)
