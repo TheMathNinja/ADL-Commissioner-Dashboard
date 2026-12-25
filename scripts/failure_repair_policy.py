@@ -14,6 +14,8 @@ DEADLINE = timedelta(minutes=30)
 RULES = (
     ('mfl-login-no-session-cookie', r'^error in m_cookie\[\[1l?\]\]\s*:\s*subscript out of bounds\s*$',
      'MFL did not return a session cookie. Verify a fresh roster/EXT/Salary Cap Manager refresh only; do not rerun completed maintenance components.'),
+    ('watch-permit-withheld', r'^error: live watch snapshot read withheld by coordinator$',
+     'The coordinator withheld a read. Check the shared budget and a newer verified publication before replaying any work.'),
     ('live-watch-read-exhausted', r'^(?:error|collect_live_bonus\.mflreadexhausted): mfl public read retry exhausted: [a-z]+$',
      'The collector retried the MFL read; the reporter checked for a newer valid snapshot.'),
     ('fafl-rebuild-branch-race', r'^runtimeerror: main advanced again during the regenerated build; no stale output was pushed$',

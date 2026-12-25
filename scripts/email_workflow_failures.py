@@ -2235,10 +2235,11 @@ def live_watch_read_recovery(repo, run, failed, diagnoses, now):
     repos = {f'TheMathNinja/{league}-GM-Dashboard': league for league in ('ADL', 'FAFL')}
     league = repos.get(repo)
     if (not league or run.get('path') != '.github/workflows/live_bonus_watch.yml'
-            or run.get('event') != 'schedule' or run.get('head_branch') != 'main'
-            or run.get('conclusion') != 'failure'
+            or run.get('head_branch') != 'main' or run.get('conclusion') != 'failure'
             or failed != ['watch: Refresh public MFL live scores']
-            or diagnoses.get('watch') != 'live-watch-read-exhausted'):
+            or (run.get('event'), diagnoses.get('watch')) not in {
+                ('schedule', 'live-watch-read-exhausted'), ('schedule', 'watch-permit-withheld'),
+                ('workflow_dispatch', 'watch-permit-withheld')}):
         return None
     return verify_watch_publication(league,run,now)
 

@@ -231,6 +231,10 @@ class IncidentReplay(unittest.TestCase):
         with patch.object(m, 'read_gameday_snapshot', return_value=snapshot) as read:
             self.assertEqual(check()[0], 'recovered')
             self.assertEqual(check(later)[0], 'retry_deadline')  # Old evidence is not fresh.
+            permit, _ = m.diagnose(['Error: live watch snapshot read withheld by coordinator'])
+            dispatched = dict(run,event='workflow_dispatch')
+            self.assertEqual(check(workflow=dispatched,evidence={'watch':permit})[0], 'recovered')
+            self.assertEqual(check(later,dispatched,evidence={'watch':permit})[0], 'retry_deadline')
             read.reset_mock()
             self.assertIsNone(check(workflow=dict(run,event='workflow_dispatch')))
             self.assertIsNone(check(steps=failed+['watch: Publish']))
