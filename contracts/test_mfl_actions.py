@@ -54,12 +54,21 @@ class ActionsTest(unittest.TestCase):
             self.assertEqual(call.call_args.args[1], dict(status=429, retry='10', token='a'*32))
             self.assertNotIn('private', str(call.call_args_list))
 
+    def test_expired_grant_is_discarded_before_send(self):
+        with patch.object(budget, '_control', side_effect=['a'*32, 'b'*32, True]) as call, \
+                patch('time.monotonic', side_effect=[0,0,2,2,2.1]):
+            send = Mock(return_value=Mock(status=200, headers={}))
+            budget._send_once(send)
+            send.assert_called_once()
+            self.assertEqual([c.args[0] for c in call.call_args_list], ['permit','permit','report'])
+            self.assertEqual(call.call_args.args[1]['token'], 'b'*32)
+
     def test_stale_and_cooldown(self):
         with patch.object(budget, '_control', return_value=60000):
             with self.assertRaises(budget.CoordinationError):
                 budget._grant()
         with patch.object(budget, '_control', return_value='a'*32), \
-                patch('time.monotonic', side_effect=[0,0,2]):
+                patch('time.monotonic', side_effect=[0,0,2,2,4,4,6]):
             with self.assertRaises(budget.CoordinationError):
                 budget._grant()
 

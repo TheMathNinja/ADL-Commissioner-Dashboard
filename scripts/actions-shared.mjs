@@ -22,12 +22,18 @@ async function post(path, payload, ms) {
 }
 export async function acquire(ms=15000) {
   const end = performance.now()+ms;
+  let stale=0;
   for(let i=0; i<16; i++){
     const start=performance.now();
     if(start>=end) break;
     const value=await post('permit',{},Math.min(3000,end-start));
     if(typeof value==='string'){
-      if(performance.now()-start>1000 || performance.now()>=end) break;
+      const received=performance.now();
+      if(received>=end)break;
+      if(received-start>1000){
+        if(++stale>=3)break;
+        continue; // discard the old grant and ask the coordinator again
+      }
       return value;
     }
     const wait=value+50+Math.random()*150;

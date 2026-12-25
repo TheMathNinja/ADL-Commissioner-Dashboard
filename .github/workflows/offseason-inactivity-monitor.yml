@@ -83,10 +83,10 @@ jobs:
       - name: Set up cached ADL R runtime
         uses: ./.github/actions/setup-adl-r
 
-      - env:
+      - name: Run offseason inactivity monitor
+        env:
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
-        name: Run offseason inactivity monitor
         run: |
           Rscript scripts/run_offseason_inactivity_monitor.R --season=${CURRENT_SEASON} --force-live
 

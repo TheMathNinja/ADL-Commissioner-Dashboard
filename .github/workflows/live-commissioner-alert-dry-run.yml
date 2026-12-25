@@ -81,10 +81,10 @@ jobs:
       - name: Set up cached ADL R runtime
         uses: ./.github/actions/setup-adl-r
 
-      - env:
+      - name: Send live commissioner alert dry run
+        env:
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
-        name: Send live commissioner alert dry run
         run: |
           WEEK_ARG=""
           if [ -n "${ADL_ALERT_WEEK}" ]; then

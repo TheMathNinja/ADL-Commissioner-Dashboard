@@ -37,10 +37,10 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install chromium --with-deps
-      - env:
-          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
-        name: Test only the filed Alford request from a Chicago owner session
+      - name: Test only the filed Alford request from a Chicago owner session
         if: ${{ !inputs.verify_only }}
+        env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
         run: |
           cat > owner-test.mjs <<'JS'
           import { acquire, report, coordinatedFetch, isMfl } from './scripts/actions-shared.mjs';

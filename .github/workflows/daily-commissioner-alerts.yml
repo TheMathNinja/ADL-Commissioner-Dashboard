@@ -152,11 +152,11 @@ jobs:
           FINAL_REVIEW_WEEK: ${{ inputs.final_review_week }}
         run: Rscript scripts/run_commissioner_alerts.R --mode=final-lineup-recovery --season="${CURRENT_SEASON}" --week="${FINAL_REVIEW_WEEK}" --force-live --send-email
 
-      - env:
+      - name: Build dashboard site
+        if: ${{ always() && !inputs.final_review_week }}
+        env:
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
-        name: Build dashboard site
-        if: ${{ always() && !inputs.final_review_week }}
         run: Rscript scripts/build_dashboard.R
 
       - name: Commit public violation reports

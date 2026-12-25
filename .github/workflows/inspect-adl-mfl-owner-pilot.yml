@@ -24,10 +24,10 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: scripts/mfl_budget.py
-      - env:
-          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
-        name: Locate the ADL commissioner homepage message editor without editing
+      - name: Locate the ADL commissioner homepage message editor without editing
         shell: bash
+        env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
         run: |
           python3 - <<'PY'
           from scripts.mfl_budget import guarded_open

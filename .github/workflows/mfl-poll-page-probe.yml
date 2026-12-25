@@ -31,11 +31,11 @@ jobs:
       - name: Set up cached ADL R runtime
         uses: ./.github/actions/setup-adl-r
 
-      - env:
+      - name: Probe authenticated poll page
+        shell: Rscript {0}
+        env:
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
-        name: Probe authenticated poll page
-        shell: Rscript {0}
         run: |
           .libPaths(Sys.getenv("R_LIBS_USER"))
           source("R/config_helpers.R")

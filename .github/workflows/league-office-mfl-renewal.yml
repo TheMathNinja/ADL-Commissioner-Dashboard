@@ -70,12 +70,12 @@ jobs:
               break
             fi
           done
-      - env:
-          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
-        name: ${{ env.PUBLISH_SESSION == 'true' && 'Verify and publish commissioner session' || 'Verify commissioner form only' }}
+      - name: ${{ env.PUBLISH_SESSION == 'true' && 'Verify and publish commissioner session' || 'Verify commissioner form only' }}
         id: renewal
         if: steps.recent.outputs.fresh != 'true'
         shell: bash
+        env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
         run: |
           python3 - <<'PY'
           from scripts.mfl_budget import guarded_open

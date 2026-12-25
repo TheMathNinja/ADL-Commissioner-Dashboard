@@ -51,11 +51,11 @@ jobs:
       - name: Set up cached ADL R runtime
         uses: ./.github/actions/setup-adl-r
 
-      - env:
+      - name: Capture designation snapshot
+        shell: bash
+        env:
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
-        name: Capture designation snapshot
-        shell: bash
         run: |
           for attempt in 1 2 3 4 5 6; do
             echo "Live designation snapshot attempt ${attempt} of 6."

@@ -36,11 +36,11 @@ jobs:
       - name: Set up cached ADL R runtime
         uses: ./.github/actions/setup-adl-r
 
-      - env:
+      - name: Render and resend archived digest
+        shell: bash
+        env:
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
-        name: Render and resend archived digest
-        shell: bash
         run: >-
           Rscript scripts/resend_saladj_digest.R
           --date="${{ inputs.report_date }}"

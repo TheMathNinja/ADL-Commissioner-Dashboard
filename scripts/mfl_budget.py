@@ -68,14 +68,23 @@ def _control(path, data, timeout):
 def _grant():
     import random
     end = time.monotonic() + 60
+    stale = 0
     for _ in range(32):
         started = time.monotonic()
         if started >= end:
             break
         permit = _control("permit", {}, min(3, end-started))
         if isinstance(permit, str):
-            if time.monotonic() - started > 1 or time.monotonic() >= end:
+            received = time.monotonic()
+            if received >= end:
                 break
+            if received - started > 1:
+                # Discard an expired grant. Only a fresh coordinator response
+                # can authorize the send. Never retry the MFL operation here.
+                stale += 1
+                if stale >= 3:
+                    break
+                continue
             return permit
         delay = permit / 1000 + random.uniform(.055, .22)
         if time.monotonic() + delay >= end:

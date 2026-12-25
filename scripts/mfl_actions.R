@@ -27,13 +27,20 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
     grant <- function(url) {
       if (!length(url) || !grepl("^https://([a-z0-9-]+\\.)*myfantasyleague\\.com([/:]|$)",url,ignore.case=TRUE)) return(NULL)
       end <- now()+60
+      stale <- 0L
       for (i in seq_len(32L)) {
         start <- now()
         if (start>=end) break
         d <- tryCatch(control("permit","{}",min(3,end-start)), error=function(e) NULL)
         if (is.null(d)) break
         if (is.character(d)) {
-          if (now()-start>1 || now()>=end) break
+          received <- now()
+          if (received>=end) break
+          if (received-start>1) {
+            stale <- stale+1L
+            if (stale>=3L) break
+            next  # discard this grant and ask the coordinator again
+          }
           return(d)
         }
         delay <- d/1000 + stats::runif(1,.055,.22)
