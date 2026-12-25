@@ -2565,6 +2565,56 @@ def guardian_phase(state, dry, coverage_errors, *, deliver_alerts):
     return coverage
 
 
+def routine_candidate(repo, run, failed):
+    if (run.get('event') != ('push' if repo == GUARDIAN else 'schedule') or run.get('head_branch') != 'main'
+            or run.get('conclusion') != 'failure' or len(failed) != 1):
+        return False
+    gm = {'TheMathNinja/ADL-GM-Dashboard', 'TheMathNinja/FAFL-GM-Dashboard'}
+    path = run.get('path')
+    if repo in gm:
+        return {
+            '.github/workflows/check_ext_rosters.yml': 'compare: Run python3 scripts/check_ext_rosters.py',
+            '.github/workflows/refresh_matchup_editorial.yml': 'refresh: Refresh official Game of the Week and archived stakes',
+            '.github/workflows/refresh_player_photos.yml': 'photos: Refresh ownership-independent official NFL catalog',
+        }.get(path) == failed[0]
+    return (repo == GUARDIAN and path == '.github/workflows/model_contract_preflight.yml'
+            and failed[0] == 'compatibility: Build the current model without publishing or modifying league data')
+
+
+def routine_digest(state, batch, now, dry, errors):
+    local = now.astimezone(ZoneInfo('America/New_York'))
+    cutoff = local.replace(hour=9, minute=0, second=0, microsecond=0)
+    key = 'routine:' + str(local.date())
+    prior = state.get('routine_delivery', {})
+    receipt = state.get('delivery_receipts', {}).get(prior.get('key'), {})
+    if receipt.get('status') in ('sending', 'uncertain', 'partial'):
+        errors.append('Routine digest requires delivery reconciliation')
+        return
+    if local < cutoff or state.get('delivery_receipts', {}).get(key, {}).get('status') == 'accepted':
+        return
+    due = {k:v for k,v in batch.items() if k not in state['sent'] and k not in state['checked']
+           and gameday_time(v['failed_at']) <= cutoff - timedelta(minutes=75)}
+    if not due or dry:
+        return
+    subject = '[League automation] Unverified routine work — ' + str(local.date())
+    lines = ['Automatic recovery could not be verified for these scheduled checks.']
+    for k,v in sorted(due.items()):
+        repo, number, attempt = k.split(':')
+        lines.extend(['', repo.split('/')[-1] + ' / ' + v['failed_steps'][0],
+                      f'https://github.com/{repo}/actions/runs/{number}/attempts/{attempt}'])
+    state['routine_delivery'] = {'key':key, 'members':sorted(due)}
+    def persist():
+        record = state['delivery_receipts'][key]
+        if record['status'] == 'accepted':
+            for k,v in due.items():
+                state['sent'][k] = dict(v, subject=subject, sent_at=record['accepted_at'], digest=key)
+        save(state)
+    try:
+        mail.deliver_once(state, key, lambda: mail.send_email(subject, '\n'.join(lines), key), persist)
+    except Exception as exc:
+        errors.append(key + ': ' + type(exc).__name__)
+
+
 def main():
     COMPLETED_JOB_EVIDENCE.clear()
     API_BACKOFF_UNTIL.clear()
@@ -2733,6 +2783,7 @@ def main():
     # A long scan can cross the notification deadline between the private
     # audit and its parent. Evaluate both against the same clock so the
     # child can own delivery before the parent is considered.
+    routine_batch = {}
     permit_groups = {}
     deferred_children = set()
     audit_scan_time = datetime.now(timezone.utc)
@@ -3195,6 +3246,13 @@ def main():
                             body += (f'\n\nMFL permit unavailable, request withheld — {line}'
                                      f'\nhttps://github.com/{COMMISSIONER}/actions/runs/{number}')
                 if skipped:body+='\n\nSkipped jobs: '+', '.join(skipped)
+                if (not child and not audit_parent and not skipped
+                        and routine_candidate(repo, run, failed)
+                        and 'failure:' + key not in state.get('delivery_receipts', {})):
+                    routine_batch[key] = dict(incident_key=incident, scope=scope, failed_steps=failed,
+                                              cause_codes=codes, affected_jobs=affected,
+                                              failed_at=run['updated_at'], repair_disposition=repair)
+                    continue
                 if args.dry_run:
                     print(body + '\n')
                 else:
@@ -3232,6 +3290,7 @@ def main():
                 if not args.dry_run:
                     save(state)
                     print('SMTP accepted failure report: ' + key)
+    routine_digest(state, routine_batch, audit_scan_time, args.dry_run, coverage_errors)
     deliver_recovery_notices(state, args.dry_run, coverage_errors, audit_only=True)
     if args.deadlines:
         check_deadlines(state,args.dry_run,datetime.now(timezone.utc),histories,coverage_errors)

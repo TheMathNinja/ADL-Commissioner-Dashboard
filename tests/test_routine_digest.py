@@ -1,0 +1,47 @@
+import sys, unittest
+from pathlib import Path
+from unittest.mock import patch
+from datetime import datetime, timezone, timedelta
+sys.path.insert(0,str(Path(__file__).parents[1]/'scripts'))
+import email_workflow_failures as m
+
+class Digest(unittest.TestCase):
+    def test_receipt(self):
+        now=datetime(2026,12,25,14,tzinfo=timezone.utc)
+        batch={f'TheMathNinja/{lg}-GM-Dashboard:123:1':
+               dict(failed_at='2026-12-25T07:00:00Z',failed_steps=['refresh: test'])
+               for lg in ('ADL','FAFL')}
+        state=dict(sent={},checked={})
+        with patch.object(m,'save'),patch.object(m.mail,'send_email') as send:
+            m.routine_digest(state,batch,now-timedelta(seconds=1),False,[])
+            m.routine_digest(state,batch,now,True,[])
+            send.assert_not_called()
+            m.routine_digest(state,batch,now,False,[])
+            self.assertEqual(set(state['sent']),set(batch))
+            m.routine_digest(state,batch,now,False,[])
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[1].count('https://github.com/'),2)
+    def test_ambiguous(self):
+        now=datetime(2026,7,25,13,tzinfo=timezone.utc)
+        state=dict(sent={},checked={'resolved':True})
+        entry=dict(failed_at='2026-07-25T05:00:00Z',failed_steps=['refresh: test'])
+        errors=[]
+        with patch.object(m,'save'),patch.object(m.mail,'send_email',side_effect=TimeoutError) as send:
+            for day in (0,1):
+                m.routine_digest(state,{'resolved':entry,'a:2:1':entry},now+timedelta(days=day),False,errors)
+            send.assert_called_once()
+            self.assertFalse(state['sent'])
+            self.assertEqual(len(errors),2)
+    def test_scope(self):
+        run=dict(event='schedule',head_branch='main',conclusion='failure',path='.github/workflows/refresh_matchup_editorial.yml')
+        for league in ('ADL','FAFL'):
+            repo='TheMathNinja/'+league+'-GM-Dashboard'
+            steps=['refresh: Refresh official Game of the Week and archived stakes']
+            self.assertTrue(m.routine_candidate(repo,run,steps))
+            self.assertFalse(m.routine_candidate(repo,run,steps+['monitor']))
+            self.assertFalse(m.routine_candidate(repo,dict(run,event='workflow_dispatch'),steps))
+            self.assertFalse(m.routine_candidate(m.GUARDIAN,run,steps))
+    def test_model_only(self):
+        run=dict(event='push',head_branch='main',conclusion='failure',path='.github/workflows/model_contract_preflight.yml')
+        self.assertTrue(m.routine_candidate(m.GUARDIAN,run,['compatibility: Build the current model without publishing or modifying league data']))
+        self.assertFalse(m.routine_candidate(m.GUARDIAN,run,['guardian: Run npm run check']))

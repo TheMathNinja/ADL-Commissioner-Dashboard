@@ -32,13 +32,24 @@ def _remote():
             and not (entry == "__main__.py" and "unittest" in sys.argv[0]))
 
 
+def _workload():
+    # Only scheduled background jobs opt into load shedding.
+    if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+        name = os.environ.get("GITHUB_WORKFLOW")
+        if name in ("Refresh official NFL player photos", "Refresh matchup editorial selection"):
+            return "optional"
+        if name == "Check EXT rosters":
+            return "routine"
+    return "essential"
+
+
 def _control(path, data, timeout):
     token = os.environ.get("MFL_ACTIONS_TOKEN", "")
     if len(token) < 32:
         raise CoordinationError("MFL Actions secret missing; request withheld")
     req = urllib.request.Request(
         "https://league-mfl-budget.fili-mikey.workers.dev/" + path,
-        json.dumps(data).encode(), headers={"X-Client": "actions",
+        json.dumps(data).encode(), headers={"X-Client": "actions", "X-MFL-Work": _workload(),
         "User-Agent": "MFL-Shared-Actions/1.0",
         "Content-Type": "application/json", "Authorization": "Bearer " + token})
     try:
@@ -69,7 +80,7 @@ def _grant():
     import random
     end = time.monotonic() + 60
     stale = 0
-    for attempt in range(32):
+    for attempt in range({"optional": 4, "routine": 8}.get(_workload(), 32)):
         started = time.monotonic()
         if started >= end:
             break
