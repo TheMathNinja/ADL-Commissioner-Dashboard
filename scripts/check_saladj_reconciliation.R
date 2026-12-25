@@ -847,6 +847,28 @@ mfl_roster_salary_adjustment_totals <- function(season = get_current_season()) {
     mutate(mfl_roster_saladj_total = coalesce(.data$mfl_roster_saladj_total, 0))
 }
 
+# Contract Admin records a calendar day. For snapshot timing only, use
+# Curator's exact drop timestamp when identity is unambiguous on both sides.
+snapshot_entry_times <- function(sheet, curator, season, tolerance) {
+  times <- parse_saladj_date(sheet$entered_at, season)
+  if (!nrow(sheet) || is.null(curator) || !nrow(curator)) return(times)
+  days <- transaction_day(sheet$entered_at)
+  drop_days <- transaction_day(curator$row_date)
+  matched <- rep(NA_integer_, nrow(sheet))
+  for (i in seq_len(nrow(sheet))) {
+    if (is.na(days[i]) || is.na(sheet$player[i])) next
+    candidates <- which(!curator$is_cash_trade & curator$franchise == sheet$franchise[i] &
+      drop_days == days[i] & abs(curator$salary_amount - sheet$input_salary[i]) <= tolerance)
+    hits <- candidates[vapply(candidates, function(j)
+      isTRUE(description_matches_expected(sheet$player[i], curator$player[j], FALSE)), logical(1))]
+    if (length(hits) == 1L) matched[i] <- hits
+  }
+  use <- !is.na(matched) & !duplicated(matched) & !duplicated(matched, fromLast = TRUE) &
+    !grepl(":", sheet$entered_at, fixed = TRUE)
+  times[use] <- curator$row_date[matched[use]]
+  times
+}
+
 audit_saladj_total_parity <- function(
   sheet_totals,
   mfl_totals,
@@ -856,7 +878,8 @@ audit_saladj_total_parity <- function(
   tolerance = 0.01,
   latest_snapshot_time = as.POSIXct(NA, tz = "UTC"),
   accepted_splits = tibble(franchise = character(), sheet_id = integer(), delta = double()),
-  entry_findings = tibble()
+  entry_findings = tibble(),
+  curator_entries = NULL
 ) {
   if (nrow(accepted_splits)) {
     if (is.null(sheet_entries) || !"actual_id" %in% names(sheet_entries) ||
@@ -885,10 +908,11 @@ audit_saladj_total_parity <- function(
     # ENTD? distinguishes pending work from claimed entries. Only an actual
     # completed official snapshot can turn an unchecked row into overdue work.
     sheet_entries$pending_snapshot_missed <- if ("entered_at" %in% names(sheet_entries)) {
+      drop_times <- snapshot_entry_times(sheet_entries, curator_entries, season, tolerance)
       vapply(seq_len(nrow(sheet_entries)), function(i) {
         !isTRUE(sheet_entries$is_entered[[i]]) && !is.na(sheet_entries$penalty_amount[[i]]) &&
           abs(sheet_entries$penalty_amount[[i]]) > tolerance && missing_entry_affected_official_snapshot(
-          parse_saladj_date(sheet_entries$entered_at[[i]], season), latest_snapshot_time)
+          drop_times[i], latest_snapshot_time)
       }, logical(1))
     } else rep(FALSE, nrow(sheet_entries))
     sheet_entries |>
@@ -2434,6 +2458,7 @@ saladj_total_error_report <- audit_saladj_total_parity(
   tolerance = tolerance,
   latest_snapshot_time = latest_snapshot_time,
   accepted_splits = accepted_historical_fg_deltas(expected_entries, sheet_entries, mfl_entries),
+  curator_entries = expected_entries,
   entry_findings = bind_rows(sheet_error_report, control_field_error_report, mfl_error_report)
 )
 message(
