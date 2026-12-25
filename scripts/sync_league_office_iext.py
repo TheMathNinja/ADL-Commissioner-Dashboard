@@ -33,13 +33,32 @@ def typed(item):
     return {"userEnteredValue": {"stringValue" if isinstance(item, str) else "numberValue": item}}
 
 
+def contract_grid(row_data):
+    """Keep sheet coordinates and stop before the first two empty rows after headers."""
+    grid = []
+    previous_blank = False
+    for index, row in enumerate(row_data):
+        cells = row.get("values", [])
+        # Unused green slots still contain formulas, even when they display nothing.
+        blank = index >= 2 and not any(
+            entered(cell) or cell.get("effectiveValue") for cell in cells
+        )
+        if blank and previous_blank:
+            return grid[:-1]
+        if cells and str(value(cells[0]) or "").startswith("Visual Aid"):
+            break
+        grid.append((cells + [{}] * 51)[:51])
+        previous_blank = blank
+    raise ValueError("EXT is missing its two blank separator rows")
+
+
 def plan_rows(grid, filing, order):
     offset = OFFSETS[filing["conference"]]
     keys = {team: index for index, team in enumerate(order)}
     team = filing["abbreviation"]
     if team not in keys:
         raise ValueError("Franchise is missing from Summary")
-    rows = [[value(grid[row][offset + col], "userEnteredValue") for col in GREEN] for row in range(2, 83)]
+    rows = [[value(grid[row][offset + col], "userEnteredValue") for col in GREEN] for row in range(2, len(grid))]
     if any(row[1] not in keys for row in rows):
         raise ValueError("Unexpected franchise labels in EXT grid")
     if any(keys[a[1]] > keys[b[1]] for a, b in zip(rows, rows[1:])):
@@ -149,11 +168,10 @@ def main():
             api("POST", ":batchUpdate", json={"requests": requests})
 
     def grid():
-        doc = api("GET", params={"ranges": "EXT!A1:AY83", "includeGridData": "true",
+        doc = api("GET", params={"ranges": "EXT!A1:AY", "includeGridData": "true",
                                  "fields": "sheets(properties(sheetId),data(rowData(values(userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle)))))"})
         tab = doc["sheets"][0]
-        values = [r.get("values", []) for r in tab["data"][0]["rowData"]]
-        return tab["properties"]["sheetId"], [(r + [{}] * 51)[:51] for r in values]
+        return tab["properties"]["sheetId"], contract_grid(tab["data"][0]["rowData"])
 
     def mark(filing, state):
         return {"createDeveloperMetadata": {"developerMetadata": {"metadataKey": KEY,
@@ -162,6 +180,8 @@ def main():
     token = os.environ["ADL_OFFICE_LEDGER_READER"]
     with urlopen(Request(OFFICE, headers={"Authorization": "Bearer " + token, "User-Agent": "ADL-Commissioner-Dashboard/1.0", "Accept": "application/json"}), timeout=25) as response:
         filings = json.load(response)["filings"]
+    _, current = grid()
+    print(f"EXT last contract row: {len(current)}")
     if not filings:
         return
     lookup = {"dataFilters": [{"developerMetadataLookup": {"metadataKey": KEY}}]}
@@ -178,8 +198,8 @@ def main():
             offset = OFFSETS[filing["conference"]]
             old, new, row = plan_rows(cells, filing, order)
             batch(sheet_changes(cells, tab, offset, old, new))
-            _, refreshed = grid()
-            salary_cell, years_cell = refreshed[row][offset + 23:offset + 25]
+            tab, cells = grid()
+            salary_cell, years_cell = cells[row][offset + 23:offset + 25]
             verify_terms(salary_cell, years_cell, filing["step"], row + 1)
         except ValueError as error:
             alert(filing, str(error))

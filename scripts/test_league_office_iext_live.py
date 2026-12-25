@@ -27,10 +27,10 @@ def main():
         return api("POST", ":batchUpdate", json={"requests": requests})
 
     def grid(name):
-        result = api("GET", params={"ranges": f"'{name}'!A1:AY83", "includeGridData": "true",
+        result = api("GET", params={"ranges": f"'{name}'!A1:AY", "includeGridData": "true",
                      "fields": "sheets(properties(sheetId),data(rowData(values(userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle)))))"})
         values = result["sheets"][0]["data"][0]["rowData"]
-        return [(r.get("values", []) + [{}] * 51)[:51] for r in values]
+        return job.contract_grid(values)
 
     def formulas(cells):
         return {(r,c):job.entered(cell)["formulaValue"] for r,row in enumerate(cells)
