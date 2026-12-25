@@ -28,3 +28,17 @@ class Group(unittest.TestCase):
             link.return_value=str(run['id'])
             other['conclusion']='success'
             self.assertFalse(check())
+
+    def test_empty_failed_log_uses_only_exact_job_and_attempt(self):
+        import io, zipfile, subprocess
+        parent=dict(id=51769441994,path='daily_adl_league_maintenance.yml',run_attempt=1)
+        name,step=m.DAILY_CHILDREN['daily-commissioner-alerts.yml'][1:]
+        job=dict(id=23,name=name,steps=[dict(name=step,conclusion='failure')])
+        for extra,expected in [('', '51769826454'),('Child workflow 888 completed with conclusion: failure.',None)]:
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,'w') as z:
+                z.writestr('1_Run Commissioner alerts.txt','Child workflow 51769826454 completed with conclusion: failure.\n'+extra)
+                z.writestr('4_Refresh SalAdj and Commissioner data.txt','Child workflow 51769503692 completed with conclusion: failure.')
+            with patch.object(m.subprocess,'run',side_effect=[subprocess.CompletedProcess([],0,''),subprocess.CompletedProcess([],0,buf.getvalue())]) as call:
+                self.assertEqual(m.propagated_child(m.DAILY_REPO,parent,job,step),expected)
+                self.assertTrue(call.call_args.args[0][-1].endswith('/51769441994/attempts/1/logs'))

@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path, PurePosixPath
 import email_weekly_completion as mail
 from zoneinfo import ZoneInfo
-from maintenance_failure_links import covered_components, WATCHDOG_STEP
+from maintenance_failure_links import covered_components, WATCHDOG_STEP, exact_child_log
 from guardian_incidents import validate_coverage, owned_check_failure, owned_startup_failure, owned_basic_failure, report_missing_checks
 from guardian_incidents import assessor_startup_disposition
 from failure_repair_policy import RULES as FAILURE_RULES, consider_replay, diagnose, fingerprint
@@ -205,14 +205,7 @@ def propagated_child(repo, parent, job, step):
         return None
     if not any((job['name'], step) == spec[1:] for spec in DAILY_CHILDREN.values()):
         return None
-    try:
-        log = subprocess.run(['gh','run','view',str(parent['id']),'--repo',repo,'--job',str(job['id']),
-                              '--attempt',str(parent.get('run_attempt',1)),'--log-failed'],capture_output=True,text=True,encoding='utf8',errors='replace',
-                             timeout=30,check=True).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    ids = set(re.findall(r'Child workflow (\d+) completed with conclusion: (?:failure|timed_out|cancelled|action_required)\.(?=\s|$)', log))
-    return ids.pop() if len(ids) == 1 else None
+    return exact_child_log(parent, job)
 
 
 def delivered_child(state, repo, run, jobs_by_name, line):

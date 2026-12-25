@@ -1,4 +1,6 @@
 """Exact maintenance-component notification ownership, shared with the watchdog."""
+import io
+import zipfile
 import re
 import subprocess
 
@@ -17,12 +19,30 @@ def child_from_log(parent, job):
     if not job.get('id') or not step or not any(
             s['name'] == step and s.get('conclusion') == 'failure' for s in job.get('steps', [])):
         return None
+    return exact_child_log(parent, job)
+
+
+def exact_child_log(parent, job):
     try:
         log = subprocess.run(['gh', 'run', 'view', str(parent['id']), '--repo', PARENT_REPO,
             '--job', str(job['id']), '--attempt', str(parent.get('run_attempt', 1)), '--log-failed'],
             capture_output=True, text=True, encoding='utf8', errors='replace', timeout=30, check=True).stdout
     except (OSError, subprocess.SubprocessError):
-        return None
+        log = ''
+    # gh can return success with empty failed-step output. Restrict fallback
+    # to the exact attempt and one unambiguous whole-job text member.
+    if not log.strip():
+        try:
+            path = f"repos/{PARENT_REPO}/actions/runs/{int(parent['id'])}/attempts/{int(parent.get('run_attempt',1))}/logs"
+            raw = subprocess.run(['gh', 'api', path], capture_output=True, check=True, timeout=25).stdout
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                files = [f for f in archive.infolist()
+                         if re.fullmatch(r'\d+_' + re.escape(job['name']) + r'\.txt', f.filename)]
+                if len(files) != 1 or files[0].file_size > 2_000_000:
+                    return None
+                log = archive.read(files[0]).decode('utf8', errors='replace')
+        except (OSError, subprocess.SubprocessError, zipfile.BadZipFile, RuntimeError, TypeError, ValueError):
+            return None
     ids = set(re.findall(r'Child workflow (\d+) completed with conclusion: (?:failure|timed_out|cancelled|action_required)\.(?=\s|$)', log))
     return ids.pop() if len(ids) == 1 else None
 
