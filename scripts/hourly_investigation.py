@@ -4,6 +4,7 @@ import json
 import os
 from datetime import datetime, timezone, timedelta
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 from guardian_fallback import document, private, get_json, REPO
 import guardian_budget
 
@@ -91,6 +92,27 @@ def request_scan():
         print('Requested hourly investigation; awaiting completion.')
 
 
+def reporter_state():
+    """Two GETs at most. The ledger exceeds the Contents API's inline JSON limit."""
+    path = 'data/workflow_failure_email_state.json'
+    primary = Request(f'https://raw.githubusercontent.com/{REPOS[2]}/main/{path}')
+    try:
+        with urlopen(primary, timeout=8) as response:
+            return json.load(response)
+    except HTTPError as error:
+        error.close()
+        if error.code not in (408, 500, 502, 503, 504) or (error.headers or {}).get('Retry-After'):
+            raise
+    except (URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
+        pass
+    print('Reporter ledger read unavailable. Checking GitHub Contents API.')
+    alternate = Request(f'https://api.github.com/repos/{REPOS[2]}/contents/{path}?ref=main',
+                        headers={'Accept': 'application/vnd.github.raw+json',
+                                 'Authorization': 'Bearer ' + os.environ['PRIVATE_REPORT_TOKEN']})
+    with urlopen(alternate, timeout=12) as response:
+        return json.load(response)
+
+
 def main():
     now = datetime.now(timezone.utc)
     def read(repo,path):
@@ -105,7 +127,7 @@ def main():
                 flag(league+'-snapshot')
         except (OSError, ValueError, KeyError, TypeError):
             flag(league+'-snapshot')
-    report=get_json('https://raw.githubusercontent.com/'+REPOS[2]+'/main/data/workflow_failure_email_state.json')
+    report=reporter_state()
     coverage=document('data/guardian_coverage.json')[0]
     if any(now-datetime.fromisoformat(ts)>timedelta(minutes=45)
            for ts in (report['healthyAt'],coverage['checkedAt'])):
