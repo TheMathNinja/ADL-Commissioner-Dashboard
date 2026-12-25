@@ -149,7 +149,7 @@ def main():
             api("POST", ":batchUpdate", json={"requests": requests})
 
     def grid():
-        doc = api("GET", params={"ranges": "EXT!A1:AY83", "includeGridData": "true",
+        doc = api("GET", params={"ranges": "EXT!A1:AY85", "includeGridData": "true",
                                  "fields": "sheets(properties(sheetId),data(rowData(values(userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle)))))"})
         tab = doc["sheets"][0]
         values = [r.get("values", []) for r in tab["data"][0]["rowData"]]
@@ -167,26 +167,47 @@ def main():
     lookup = {"dataFilters": [{"developerMetadataLookup": {"metadataKey": KEY}}]}
     found = api("POST", "/developerMetadata:search", json=lookup).get("matchedDeveloperMetadata", [])
     done = {row["developerMetadata"]["metadataValue"] for row in found}
-    summary = api("GET", "/values/Summary!A2:A34")["values"]
-    order = [row[0] for row in summary if row]
-    for filing in filings:
-        ident = filing["id"]
-        if ident + "|verified" in done or ident + "|alerted" in done:
-            continue
-        try:
-            tab, cells = grid()
-            offset = OFFSETS[filing["conference"]]
-            old, new, row = plan_rows(cells, filing, order)
-            batch(sheet_changes(cells, tab, offset, old, new))
-            _, refreshed = grid()
-            salary_cell, years_cell = refreshed[row][offset + 23:offset + 25]
-            verify_terms(salary_cell, years_cell, filing["step"], row + 1)
-        except ValueError as error:
-            alert(filing, str(error))
-            batch([mark(filing, "alerted")])
+    tab, cells = grid()
+    assert tab == 354610340 and len(cells) == 85
+    pending = []
+    seen = set()
+    for filing in sorted(filings, key=lambda f: f["extensionWeek"]):
+        offset = OFFSETS[filing["conference"]]
+        team = filing["abbreviation"]
+        last, first = filing["player"].split(", ", 1)
+        before, step = filing["before"], filing["step"]
+        new = [first[0]+". "+last, team, before["salary"], before["years"],
+               step["years"]-before["years"], filing["sheetFifthYearOption"],
+               filing["extensionWeek"], *sum(filing["sheetRanks"], [])]
+        rows = [[value(r[offset+c],"userEnteredValue") for c in GREEN] for r in cells[2:]]
+        matches = [i for i,r in enumerate(rows) if r[:2]==new[:2] and r[6]==new[6]]
+        if not matches:
+            slots = [i for i,r in enumerate(rows) if r==[None]*len(GREEN) and i>0 and rows[i-1][1]==team]
+            if not slots:
+                print("Unplaced filing",len(seen)+1)
+                continue
+            i=slots[0]
+            updated=rows.copy()
+            updated[i]=new
+            batch(sheet_changes(cells,tab,offset,rows,updated))
+            tab,cells=grid()
+            print("Filled row",i+3)
         else:
-            batch([mark(filing, "verified")])
+            assert len(matches)==1
+            i=matches[0]
+        assert (offset,i) not in seen
+        seen.add((offset,i))
+        if [value(cells[i+2][offset+c],"userEnteredValue") for c in GREEN]!=new:
+            print("Input discrepancy",offset,i+3)
+        try:
+            verify_terms(*cells[i+2][offset+23:offset+25],step,i+3)
+        except ValueError:
+            print("Terms discrepancy",offset,i+3)
+            continue
+        if filing["id"]+"|verified" not in done:
+            pending.append(mark(filing,"verified"))
+    batch(pending)
+    print("Queue count, matched, newly verified",len(filings),len(seen),len(pending))
 
-
-if __name__ == "__main__":
+if __name__=="__main__":
     main()
