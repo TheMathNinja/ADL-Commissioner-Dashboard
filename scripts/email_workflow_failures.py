@@ -1624,6 +1624,43 @@ def roster_refresh_replacement(repo, run, later, original, completed):
                for job in completed)
 
 
+def dashboard_log_lines(repo, run):
+    import io, zipfile
+    path = f'repos/{repo}/actions/runs/{int(run["id"])}/attempts/{int(run.get("run_attempt", 1))}/logs'
+    raw = subprocess.run(['gh', 'api', path], capture_output=True, check=True, timeout=20).stdout
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        info, = [i for i in archive.infolist() if re.fullmatch(r'\d+_build-dashboard\.txt', i.filename)]
+        if info.file_size > 8 * 1024 * 1024:
+            return []
+        return [line.partition('Z ')[2] for line in archive.read(info).decode().splitlines()]
+
+
+def dashboard_permit_recovered(repo, run, failed, later):
+    import zipfile
+    if (not later or not commissioner_dashboard_push(repo, run)
+            or run.get('conclusion') != 'failure' or later.get('conclusion') != 'success'
+            or failed not in (['build-dashboard: Check commissioner salary-adjustment entries'],
+                              ['build-dashboard: Run SalAdjCurator script'])
+            or not commissioner_dashboard_push(repo, later)
+            or incident_scope(repo, run) != incident_scope(repo, later)):
+        return False
+    try:
+        if not commissioner_dashboard_push_recovered(repo, run, later, jobs(repo, later)):
+            return False
+        errors = [line for line in dashboard_log_lines(repo, run)
+                  if re.match(r'(?:Error\b|fatal:|##\[error\])', line, re.I)
+                  and line != '##[error]Process completed with exit code 1.']
+        if set(errors) != {'Error: MFL permit unavailable; request withheld'}:
+            return False
+        lines = dashboard_log_lines(repo, later)
+        return ('Wrote SalAdj reconciliation report: data/saladj_reconciliation.csv' in lines
+                and 'Wrote commissioner error report: data/commissioner_error_checker.csv' in lines
+                and not any(line.startswith('Error') for line in lines)
+                and any(re.fullmatch(r' +[a-f0-9]+\.\.[a-f0-9]+ +HEAD -> main', line) for line in lines))
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError, zipfile.BadZipFile):
+        return False
+
+
 def commissioner_dashboard_push(repo, run):
     return (repo == COMMISSIONER
             and PurePosixPath(run.get('path') or '').name == 'update_dashboard.yml'
@@ -2919,6 +2956,9 @@ def main():
                     state['checked'][key] = 'cancelled before runner assignment; same-day watchdog already succeeded'
                     continue
                 failed = failures(run, job_list)
+                if dashboard_permit_recovered(repo, run, failed, later):
+                    state['checked'][key] = 'Verified replacement dashboard and SalAdj reports: ' + later['html_url']
+                    continue
                 watchdog_evidence = watchdog_maintenance_evidence(repo, run, job_list) if failed else None
                 if watchdog_evidence and set(watchdog_evidence[2]) <= covered_components(
                         state, watchdog_evidence[0], watchdog_evidence[1]):

@@ -89,6 +89,10 @@ def _grant():
         # Respect the full refusal window. Early polls spend quota even
         # when the coordinator correctly refuses to issue another grant.
         delay = permit / 1000 + random.uniform(0, .090 / (1 + attempt)**2)
+        # After repeated contention, target the following one-second
+        # slot. Compensate for latency only in the extra wait.
+        if attempt >= 2 and permit <= 1000:
+            delay += max(0, 1 - (time.monotonic() - started))
         if time.monotonic() + delay >= end:
             break
         time.sleep(delay)

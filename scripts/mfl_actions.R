@@ -28,10 +28,19 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
       if (!length(url) || !grepl("^https://([a-z0-9-]+\\.)*myfantasyleague\\.com([/:]|$)",url,ignore.case=TRUE)) return(NULL)
       end <- now()+60
       stale <- 0L
+      retried_timeout <- FALSE
       for (i in seq_len(32L)) {
         start <- now()
         if (start>=end) break
-        d <- tryCatch(control("permit","{}",min(3,end-start)), error=function(e) NULL)
+        d <- tryCatch(control("permit","{}",min(3,end-start)),
+                      curl_error_operation_timedout=identity, error=function(e) NULL)
+        if (inherits(d, "curl_error_operation_timedout")) {
+          # Obtain a new permit only. No MFL request has been sent.
+          if (retried_timeout || now()+2>=end) break
+          retried_timeout <- TRUE
+          Sys.sleep(2)
+          next
+        }
         if (is.null(d)) break
         if (is.character(d)) {
           received <- now()
@@ -45,6 +54,8 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
         }
         # Wait the full refusal interval before spending another request.
         delay <- d/1000+stats::runif(1,0,.090/i^2)
+        # Skip a contested slot without shortening the required wait.
+        if (i>=3L && d<=1000) delay <- delay+max(0,1-(now()-start))
         if (now()+delay>=end) break
         Sys.sleep(delay)
       }
