@@ -63,6 +63,40 @@ class ActionsTest(unittest.TestCase):
             self.assertEqual([c.args[0] for c in call.call_args_list], ['permit','permit','report'])
             self.assertEqual(call.call_args.args[1]['token'], 'b'*32)
 
+    def test_waiter_contends_with_a_new_poll_every_second(self):
+        # Simulate 100 ms round trips. A rival claims the next one-second
+        # slot if this client misses its opening by more than 25 ms.
+        clock = 0
+        polls = 0
+
+        def control(path, body, timeout):
+            nonlocal clock, polls
+            self.assertEqual(path, 'permit')
+            polls += 1
+            phase = clock % 1
+            clock += .100
+            if polls > 1 and phase < .025:
+                return 'g' * 32
+            return int((1-phase)*1000 + .99999)
+
+        def pause(delay):
+            nonlocal clock
+            clock += delay
+
+        with patch.object(budget, '_control', side_effect=control), \
+                patch('time.monotonic', side_effect=lambda: clock), \
+                patch('time.sleep', side_effect=pause), \
+                patch('random.uniform', side_effect=lambda lo, hi: hi):
+            self.assertEqual(budget._grant(), 'g' * 32)
+            self.assertLessEqual(polls, 4)
+
+    def test_all_slots_denied(self):
+        with patch.object(budget, '_control', return_value=1000), patch('time.sleep'):
+            send = Mock()
+            with self.assertRaises(budget.CoordinationError):
+                budget._send_once(send)
+            send.assert_not_called()
+
     def test_stale_and_cooldown(self):
         with patch.object(budget, '_control', return_value=60000):
             with self.assertRaises(budget.CoordinationError):

@@ -69,7 +69,7 @@ def _grant():
     import random
     end = time.monotonic() + 60
     stale = 0
-    for _ in range(32):
+    for attempt in range(32):
         started = time.monotonic()
         if started >= end:
             break
@@ -86,7 +86,13 @@ def _grant():
                     break
                 continue
             return permit
-        delay = permit / 1000 + random.uniform(.055, .22)
+        # The Worker reports the remaining time at its end of the link.
+        # Account for up to one round trip when scheduling the NEXT poll.
+        # Shrink jitter after misses so a new caller has less of a head start.
+        # Even an early poll cannot send to MFL without a fresh grant.
+        rtt = min(.25, max(0, time.monotonic() - started))
+        jitter = random.uniform(0, .090 / (1 + attempt)**2)
+        delay = max(.005, permit / 1000 - rtt + jitter)
         if time.monotonic() + delay >= end:
             break
         time.sleep(delay)

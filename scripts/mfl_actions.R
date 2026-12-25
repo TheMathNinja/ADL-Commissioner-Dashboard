@@ -43,7 +43,10 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
           }
           return(d)
         }
-        delay <- d/1000 + stats::runif(1,.055,.22)
+        # Time only the next poll. The coordinator still authorizes each
+        # send. Reduce jitter after misses so waiters get a turn.
+        rtt <- min(.25,max(0,now()-start))
+        delay <- max(.005,d/1000-rtt+stats::runif(1,0,.090/i^2))
         if (now()+delay>=end) break
         Sys.sleep(delay)
       }
