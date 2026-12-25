@@ -19,6 +19,31 @@ class Renewal(unittest.TestCase):
         self.env = dict(re=re, time=Mock(), jar=Mock())
         exec(compile(tree, str(path), 'exec'), self.env)
 
+    def test_only_retry_a_withheld_first_login_hop(self):
+        from io import BytesIO
+        from mfl_budget import CoordinationError
+        import urllib.request
+        denied = CoordinationError('MFL coordinator unavailable; request withheld')
+        request = Mock(side_effect=[denied, BytesIO(b'ok')])
+        self.env.update(urllib=urllib, opener=Mock(), guarded_open=request, CoordinationError=CoordinationError)
+        login = lambda: self.env['fetch']('https://example.org/login', data=b'test')
+        self.assertEqual(login(), b'ok')
+        self.env['time'].sleep.assert_called_once_with(65)
+        def redirect(fn, req, **kwargs):
+            req.redirect_dict = {'https://example.org/next':1}
+            raise denied
+        for cause, count in [(denied,2),(redirect,1),(TimeoutError(),1),(CoordinationError('secret missing'),1)]:
+            request.reset_mock()
+            request.side_effect = cause
+            with self.assertRaises((CoordinationError, TimeoutError)):
+                login()
+            self.assertEqual(request.call_count,count)
+        request.reset_mock()
+        request.side_effect = denied
+        with self.assertRaises(CoordinationError):
+            self.env['fetch']('https://example.org/mode', 'session')
+        request.assert_called_once()
+
     def test_header(self):
         build = self.env['commissioner_header']
         self.assertEqual(build('MFL_IS_COMMISH=1; MFL_IS_COMMISH=1; other=X', 'abc'),
@@ -61,7 +86,7 @@ class Renewal(unittest.TestCase):
         import tempfile
         import yaml
         path = Path(__file__).parents[1] / '.github/workflows/league-office-mfl-renewal.yml'
-        script = yaml.safe_load(path.read_text())['jobs']['verify']['steps'][0]['run']
+        script = next(step['run'] for step in yaml.safe_load(path.read_text())['jobs']['verify']['steps'] if step.get('name') == 'Check recent publication')
         mock = """
 GITHUB_REPOSITORY=test
 gh() {
@@ -112,7 +137,7 @@ gh() {
     def test_read_transport_recovery(self):
         import socket, urllib.error, urllib.request, ssl
         opener=Mock()
-        self.env.update(urllib=urllib, opener=opener, lineup='https://example.org/form', retry_later=Mock(side_effect=SystemExit))
+        self.env.update(urllib=urllib, opener=opener, guarded_open=lambda fn,*a,**kw: fn(*a,**kw), lineup='https://example.org/form', retry_later=Mock(side_effect=SystemExit))
         transient=urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN,'temporary'))
         from io import BytesIO
         opener.open.side_effect=[transient,ConnectionRefusedError(),BytesIO(b'form')]

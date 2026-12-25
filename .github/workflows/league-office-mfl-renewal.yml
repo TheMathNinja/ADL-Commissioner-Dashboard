@@ -78,7 +78,7 @@ jobs:
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
         run: |
           python3 - <<'PY'
-          from scripts.mfl_budget import guarded_open
+          from scripts.mfl_budget import guarded_open, CoordinationError
           import html
           import http.cookiejar
           import json
@@ -142,8 +142,20 @@ jobs:
 
           def fetch(url, session=None, data=None):
               headers = {'Cookie': 'MFL_USER_ID=' + session} if session else {}
-              with guarded_open(opener.open, urllib.request.Request(url, data=data, headers=headers), timeout=20) as response:
-                  return response.read(2_000_000)
+              for attempt in range(2):
+                  request = urllib.request.Request(url, data=data, headers=headers)
+                  try:
+                      with guarded_open(opener.open, request, timeout=20) as response:
+                          return response.read(2_000_000)
+                  except CoordinationError as error:
+                      # urllib marks the original request before following any redirect.
+                      # A denied second hop does not mean the login was withheld.
+                      if (attempt or data is None or hasattr(request, 'redirect_dict')
+                              or str(error) not in ('MFL coordinator unavailable; request withheld',
+                                                    'MFL permit deadline exceeded; request withheld')):
+                          raise
+                      print('Login withheld before transmission. Waiting 65 seconds for a fresh permit.')
+                      time.sleep(65)
 
           def latest_cookie():
               return next((cookie.value for cookie in jar if cookie.name == 'MFL_USER_ID'), None)
@@ -186,6 +198,8 @@ jobs:
               try:
                   login = fetch('https://api.myfantasyleague.com/2026/login',
                       data=urllib.parse.urlencode({'USERNAME': username, 'PASSWORD': password, 'XML': '1'}).encode())
+              except CoordinationError:
+                  raise RuntimeError('MFL coordinator blocked a login step; hosted session not renewed') from None
               except Exception:
                   raise RuntimeError('MFL login request failed') from None
               session = latest_cookie()
