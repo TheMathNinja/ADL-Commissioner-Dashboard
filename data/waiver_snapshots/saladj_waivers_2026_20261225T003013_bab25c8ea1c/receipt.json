@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "error": "MFL permit unavailable; request withheld",
+  "receipts": [],
+  "policy": "20260916-mfl-drop-event-check-v1",
+  "season": 2026,
+  "league_id": "60206",
+  "checked_at": 1798158648.0912,
+  "directory": "data/waiver_snapshots/saladj_waivers_2026_20261225T003013_bab25c8ea1c"
+}
