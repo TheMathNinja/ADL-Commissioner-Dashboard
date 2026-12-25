@@ -41,13 +41,38 @@ read_league_office_acc <- function(season) {
   token <- Sys.getenv("ADL_OFFICE_LEDGER_READER")
   if (!nzchar(url) && !nzchar(token)) return(data.frame())
   if (!startsWith(url, "https://") || nchar(token) < 32L) stop("League Office ledger is not configured")
-  response <- httr::RETRY("GET", url, times = 3L, quiet = TRUE,
-    terminate_on = c(400L, 401L, 403L, 404L), httr::add_headers(Authorization = paste("Bearer", token)),
-    httr::config(followlocation = 0L), httr::timeout(15))
-  if (httr::status_code(response) != 200L) stop("League Office ledger request failed")
-  payload <- jsonlite::fromJSON(httr::content(response, "text", encoding = "UTF-8"), simplifyVector = TRUE)
-  if (!identical(as.integer(payload$season), as.integer(season))) stop("Wrong League Office season")
-  if (!length(payload$receipts)) return(data.frame())
-  if (!is.data.frame(payload$receipts)) stop("Invalid League Office receipt data")
-  payload$receipts
+  office_ledger_read(season, function() httr::GET(url,
+    httr::add_headers(Authorization = paste("Bearer", token)),
+    httr::config(followlocation = 0L), httr::timeout(15)))
+}
+
+office_ledger_read <- function(season, fetch, pause = Sys.sleep) {
+  # Retry only the ledger endpoint. Never restart the surrounding posting job.
+  for (attempt in 1:3) {
+    response <- tryCatch(fetch(), error = function(e) NULL)
+    code <- if (is.null(response)) 0L else httr::status_code(response)
+    if (code == 200L) break
+    reason <- if (code == 0L) "transport error" else paste("HTTP", code)
+    failure <- sprintf("League Office ledger request failed (%s, attempt %d)", reason, attempt)
+    if (attempt == 3L || !code %in% c(0,408,429,500,502,503,504)) stop(failure, call. = FALSE)
+    delay <- c(15,45)[attempt]
+    retry <- if (!is.null(response)) httr::headers(response)[["retry-after"]]
+    if (!is.null(retry)) {
+      seconds <- if (grepl("^[0-9]+$", retry)) as.numeric(retry) else
+        ceiling(as.numeric(difftime(curl::parse_date(retry), Sys.time(), units="secs")))
+      if (!is.finite(seconds) || seconds > 90) stop(failure, call. = FALSE)
+      delay <- max(delay, seconds)
+    } else if (code == 429L) delay <- 60
+    message(failure, ". Retrying in ", delay, " seconds.")
+    pause(delay)
+  }
+  payload <- tryCatch(jsonlite::fromJSON(rawToChar(response$content), simplifyVector = TRUE),
+                      error = function(e) NULL)
+  if (!is.list(payload) || !identical(as.integer(payload[["season"]]), as.integer(season)))
+    stop("Missing or wrong League Office season")
+  receipts <- payload[["receipts"]]
+  if (identical(receipts, list())) return(data.frame())
+  if (!is.data.frame(receipts) || !nrow(receipts) || !"kind" %in% names(receipts))
+    stop("Invalid League Office receipt data")
+  receipts
 }
