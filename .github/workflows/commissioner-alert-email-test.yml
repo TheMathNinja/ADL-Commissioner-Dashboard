@@ -44,7 +44,10 @@ jobs:
       - name: Set up cached ADL R runtime
         uses: ./.github/actions/setup-adl-r
 
-      - name: Send sample commissioner alert emails
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
+        name: Send sample commissioner alert emails
         run: |
           Rscript scripts/send_commissioner_alert_test_emails.R \
             --season=${CURRENT_SEASON} \

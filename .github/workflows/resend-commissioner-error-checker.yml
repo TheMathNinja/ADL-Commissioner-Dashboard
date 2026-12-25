@@ -47,6 +47,8 @@ jobs:
         if: ${{ inputs.snapshot_path == '' }}
         shell: bash
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           ADL_SMTP_SERVER: ""
         run: |
           rm -f data/commissioner_alerts/email_outbox_commissioner_error_checker.txt
@@ -65,7 +67,10 @@ jobs:
               > data/commissioner_alerts/email_outbox_commissioner_error_checker.txt
           fi
 
-      - name: Render frozen checker snapshot
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
+        name: Render frozen checker snapshot
         if: ${{ inputs.snapshot_path != '' }}
         run: >-
           Rscript scripts/check_saladj_reconciliation.R

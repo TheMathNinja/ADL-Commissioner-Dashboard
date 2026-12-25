@@ -29,6 +29,7 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_fafl_inactivity.py -v
       - name: Check FAFL inactivity and deliver scoped notifications
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
           MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
           GH_TOKEN: ${{ github.token }}

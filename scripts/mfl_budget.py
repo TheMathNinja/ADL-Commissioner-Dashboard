@@ -14,6 +14,127 @@ import urllib.request
 from contextlib import contextmanager
 
 
+# Operational Actions steps explicitly bind one server-side role. A missing
+# secret in such a step is an error. Keep the standalone budget for local runs.
+class CoordinationError(RuntimeError):
+    pass
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def _remote():
+    entry = os.path.basename(sys.argv[0])
+    return ("MFL_ACTIONS_TOKEN" in os.environ
+            and not entry.startswith(("test_", "test-"))
+            and not (entry == "__main__.py" and "unittest" in sys.argv[0]))
+
+
+def _control(path, data, timeout):
+    token = os.environ.get("MFL_ACTIONS_TOKEN", "")
+    if len(token) < 32:
+        raise CoordinationError("MFL Actions secret missing; request withheld")
+    req = urllib.request.Request(
+        "https://league-mfl-budget.fili-mikey.workers.dev/" + path,
+        json.dumps(data).encode(), headers={"X-Client": "actions",
+        "User-Agent": "MFL-Shared-Actions/1.0",
+        "Content-Type": "application/json", "Authorization": "Bearer " + token})
+    try:
+        try:
+            response = urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 429 or path != "permit":
+                exc.close()
+                raise
+            response = exc
+        with response:
+            obj = json.loads(response.read(2048))
+            if response.status == 429:
+                ms = obj["wait"]
+                if type(ms) is int and 0 < ms <= 60000:
+                    return ms
+            elif response.status == 200:
+                if path == "report" and obj.get("accepted") is True:
+                    return True
+                if path == "permit" and isinstance(obj.get("token"), str) and 16 <= len(obj["token"]) <= 128:
+                    return obj["token"]
+    except Exception:
+        pass
+    raise CoordinationError("MFL coordinator unavailable; request withheld")
+
+
+def _grant():
+    import random
+    end = time.monotonic() + 60
+    for _ in range(32):
+        started = time.monotonic()
+        if started >= end:
+            break
+        permit = _control("permit", {}, min(3, end-started))
+        if isinstance(permit, str):
+            if time.monotonic() - started > 1 or time.monotonic() >= end:
+                break
+            return permit
+        delay = permit / 1000 + random.uniform(.055, .22)
+        if time.monotonic() + delay >= end:
+            break
+        time.sleep(delay)
+    raise CoordinationError("MFL permit deadline exceeded; request withheld")
+
+
+def _send_once(send):
+    permit = _grant()
+    status, retry = 599, ""
+    try:
+        response = send()
+        status = response.status
+        retry = (response.headers or {}).get("Retry-After", "")
+        return response
+    finally:
+        try:
+            _control("report", dict(token=permit, status=status, retry=str(retry or "")[:64]), 3)
+        except Exception:
+            # Feedback failure must never turn an accepted write into a retry.
+            print("::warning::MFL feedback unavailable; preserve original outcome", file=sys.stderr)
+
+
+class _ActionsHTTPS(urllib.request.HTTPSHandler):
+    # Run before the standard HTTPS handler, after cookies and proxy handling.
+    handler_order = 450
+
+    def http_open(self, req):
+        host = urllib.parse.urlsplit(req.full_url).hostname or ""
+        if host == "myfantasyleague.com" or host.endswith(".myfantasyleague.com"):
+            raise CoordinationError("MFL requires HTTPS")
+
+    def https_open(self, req):
+        host = urllib.parse.urlsplit(req.full_url).hostname or ""
+        if host != "myfantasyleague.com" and not host.endswith(".myfantasyleague.com"):
+            return super().https_open(req)
+        direct = super().https_open
+        return _send_once(lambda: direct(req))
+
+
+_attach_lock = threading.Lock()
+
+
+def _coordinated_open(opener, url, *args, **kwargs):
+    # Preserve cookie jars, redirect policies and method selection. Each MFL
+    # hop gets its own permit even inside an existing OpenerDirector.
+    if opener is urllib.request.urlopen:
+        client = urllib.request.build_opener(_ActionsHTTPS())
+    else:
+        client = getattr(opener, "__self__", None)
+        if not isinstance(client, urllib.request.OpenerDirector):
+            raise CoordinationError("Unsupported MFL transport; request withheld")
+        with _attach_lock:
+            if not any(isinstance(h, _ActionsHTTPS) for h in client.handlers):
+                client.add_handler(_ActionsHTTPS())
+    return client.open(url, *args, **kwargs)
+
+
 class Budget:
     def __init__(self, path=":memory:", clock=time.time, sleep=time.sleep):
         self.clock, self.sleep = clock, sleep
@@ -63,7 +184,7 @@ class Budget:
     def open(self, opener, url, *args, **kwargs):
         req = url if isinstance(url, urllib.request.Request) else urllib.request.Request(url)
         parts = urllib.parse.urlsplit(req.full_url)
-        if not (parts.hostname or "").endswith(".myfantasyleague.com"):
+        if parts.hostname != "myfantasyleague.com" and not (parts.hostname or "").endswith(".myfantasyleague.com"):
             return opener(url,*args,**kwargs)
         fields = urllib.parse.parse_qs(parts.query,keep_blank_values=True)
         kind = fields.get("TYPE",[""])[0]
@@ -76,11 +197,23 @@ class Budget:
                 and all(len(v)==1 for v in fields.values())
                 and all(h.lower()=="user-agent" for h,_ in req.header_items())):
             key = hashlib.sha256(req.full_url.encode()).hexdigest()
-        hit = self.reserve(key)
+        shared = _remote()
+        if shared:
+            if parts.scheme != "https":
+                raise CoordinationError("MFL requires HTTPS")
+            hit = None
+            if key:
+                with self.transaction() as db:
+                    cached = db.execute("SELECT raw FROM directory WHERE key=? AND expires>?", (key, self.clock())).fetchone()
+                    if cached:
+                        hit = io.BytesIO(cached[0])
+        else:
+            hit = self.reserve(key)
         if hit is not None:
             return hit
         try:
-            response = opener(url,*args,**kwargs)
+            response = (_coordinated_open(opener, url, *args, **kwargs)
+                        if shared else opener(url, *args, **kwargs))
         except urllib.error.HTTPError as error:
             self.feedback(error.code,(error.headers or {}).get("Retry-After"))
             raise

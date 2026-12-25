@@ -30,4 +30,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install 'google-auth[requests]>=2.38,<3'
-      - run: python scripts/sync_league_office_iext.py
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+        run: python scripts/sync_league_office_iext.py

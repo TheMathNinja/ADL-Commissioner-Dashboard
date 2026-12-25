@@ -1,0 +1,68 @@
+// The coordinator receives only an opaque permit, status and Retry-After.
+// MFL headers, URLs, login data and transaction bodies stay on the runner.
+const origin = 'https://league-mfl-budget.fili-mikey.workers.dev';
+export class MflCoordinationError extends Error {}
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const withheld = () => new MflCoordinationError('MFL permit unavailable; request withheld');
+async function post(path, payload, ms) {
+  const key = process.env.MFL_ACTIONS_TOKEN;
+  if (!key || key.length < 32) throw withheld();
+  try {
+    const r = await fetch(origin + '/' + path, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(Math.max(1,Math.floor(ms))),
+      headers: {'Content-Type':'application/json','User-Agent':'MFL-Shared-Actions/1.0','X-Client':'actions',Authorization:'Bearer '+key},
+      body: JSON.stringify(payload)
+    });
+    const data = await r.json();
+    if (r.status === 429 && path === 'permit' && Number.isSafeInteger(data.wait) && data.wait > 0) return data.wait;
+    if (r.status === 200 && path === 'permit' && typeof data.token === 'string' && data.token.length >= 16) return data.token;
+    if (r.status === 200 && path === 'report' && data.accepted === true) return true;
+  } catch {}
+  throw withheld();
+}
+export async function acquire(ms=15000) {
+  const end = performance.now()+ms;
+  for(let i=0; i<16; i++){
+    const start=performance.now();
+    if(start>=end) break;
+    const value=await post('permit',{},Math.min(3000,end-start));
+    if(typeof value==='string'){
+      if(performance.now()-start>1000 || performance.now()>=end) break;
+      return value;
+    }
+    const wait=value+50+Math.random()*150;
+    if(performance.now()+wait>=end) break;
+    await pause(wait);
+  }
+  throw withheld();
+}
+export async function report(token,status,retry='') {
+  try {await post('report',{token,status,retry:String(retry||'').slice(0,64)},2000);}
+  catch {console.warn('::warning::MFL feedback unavailable; preserve the original outcome');}
+}
+export function isMfl(url){
+  const u=new URL(url);
+  return u.protocol==='https:' && /(^|\.)myfantasyleague\.com$/i.test(u.hostname);
+}
+export async function coordinatedFetch(url,options={}) {
+  if(!isMfl(url))return fetch(url,options);
+  for(let hop=0;hop<6;hop++){
+    const token=await acquire();
+    let r;
+    try{
+      options.signal?.throwIfAborted();
+      r=await fetch(url,{...options,redirect:'manual'});
+    } finally {
+      await report(token,r?.status||599,r?.headers?.get?.('retry-after'));
+    }
+    if(options.redirect==='manual'||![301,302,303,307,308].includes(r.status))return r;
+    const location=r.headers.get('location');
+    if(!location || (options.method||'GET')!=='GET')return r;
+    const to=new URL(location,url);
+    if(!isMfl(to)||to.port||to.username||to.password)throw withheld();
+    await r.body?.cancel();
+    url=to.href;
+  }
+  throw withheld();
+}
+

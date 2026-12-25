@@ -36,6 +36,11 @@ jobs:
       OFFICE_RENEWAL_KEY: ${{ secrets.ADL_LEAGUE_OFFICE_RENEWAL_KEY }}
       PUBLISH_SESSION: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: scripts/mfl_budget.py
       # The externally dispatched reporter keeps running when GitHub cron stalls.
       # Only a completed publishing step counts, never a dry run or skipped step.
       - name: Check recent publication
@@ -65,12 +70,15 @@ jobs:
               break
             fi
           done
-      - name: ${{ env.PUBLISH_SESSION == 'true' && 'Verify and publish commissioner session' || 'Verify commissioner form only' }}
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+        name: ${{ env.PUBLISH_SESSION == 'true' && 'Verify and publish commissioner session' || 'Verify commissioner form only' }}
         id: renewal
         if: steps.recent.outputs.fresh != 'true'
         shell: bash
         run: |
           python3 - <<'PY'
+          from scripts.mfl_budget import guarded_open
           import html
           import http.cookiejar
           import json
@@ -115,7 +123,7 @@ jobs:
               for attempt in range(3):
                   try:
                       request = urllib.request.Request(lineup, headers={'Cookie': cookie})
-                      with opener.open(request, timeout=20) as response:
+                      with guarded_open(opener.open, request, timeout=20) as response:
                           return response.read(2_000_000).decode(errors='replace')
                   except urllib.error.HTTPError as error:
                       if (error.code not in (408, 502, 503, 504, 520, 521, 522, 524)
@@ -134,7 +142,7 @@ jobs:
 
           def fetch(url, session=None, data=None):
               headers = {'Cookie': 'MFL_USER_ID=' + session} if session else {}
-              with opener.open(urllib.request.Request(url, data=data, headers=headers), timeout=20) as response:
+              with guarded_open(opener.open, urllib.request.Request(url, data=data, headers=headers), timeout=20) as response:
                   return response.read(2_000_000)
 
           def latest_cookie():
@@ -228,7 +236,7 @@ jobs:
               payload = json.dumps({'league': league, 'session': session, 'issuedAt': int(time.time() * 1000)}).encode()
               request = urllib.request.Request('https://adl-league-office.fili-mikey.workers.dev/api/internal/mfl-session',
                   data=payload, headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key, 'User-Agent': 'ADL-League-Office-Renewal/1.0', 'Accept': 'application/json'})
-              with urllib.request.urlopen(request, timeout=20) as response:
+              with guarded_open(urllib.request.urlopen, request, timeout=20) as response:
                   receipt = json.load(response)
               if not receipt.get('ok') or receipt.get('expiresAt', 0) <= int(time.time() * 1000):
                   raise RuntimeError('League Office did not acknowledge a renewed session')

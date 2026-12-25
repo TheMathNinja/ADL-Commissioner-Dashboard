@@ -19,10 +19,18 @@ jobs:
       MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
       MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
     steps:
-      - name: Locate the ADL commissioner homepage message editor without editing
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: scripts/mfl_budget.py
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+        name: Locate the ADL commissioner homepage message editor without editing
         shell: bash
         run: |
           python3 - <<'PY'
+          from scripts.mfl_budget import guarded_open
           import html
           import http.cookiejar
           import json
@@ -44,7 +52,7 @@ jobs:
 
           def fetch(url, session=None, data=None):
               headers = {'Cookie': 'MFL_USER_ID=' + session} if session else {}
-              with opener.open(urllib.request.Request(url, data=data, headers=headers), timeout=20) as response:
+              with guarded_open(opener.open, urllib.request.Request(url, data=data, headers=headers), timeout=20) as response:
                   return response.read(2_000_000)
 
           def latest_cookie():
@@ -121,12 +129,12 @@ jobs:
                   raise RuntimeError('MFL did not issue a complete commissioner cookie header')
               session = '; '.join(selected)
               jar.clear()
-              with opener.open(urllib.request.Request(lineup, headers={'Cookie': session}), timeout=20) as response:
+              with guarded_open(opener.open, urllib.request.Request(lineup, headers={'Cookie': session}), timeout=20) as response:
                   if not verify(response.read(2_000_000).decode(errors='replace')):
                       raise RuntimeError('Renewed commissioner cookie header did not verify')
               print('Verified the MFL commissioner lineup form without submitting it.')
               setup = urllib.request.Request(origin + '/2026/csetup?L=60206&C=HMPGMSG', headers={'Cookie': session})
-              with opener.open(setup, timeout=20) as response:
+              with guarded_open(opener.open, setup, timeout=20) as response:
                   page = response.read(2_000_000).decode(errors='replace')
                   print('MFL setup page path: ' + urllib.parse.urlparse(response.geturl()).path)
                   title = re.search(r'<title[^>]*>([\s\S]*?)</title>', page, re.I)
@@ -153,7 +161,7 @@ jobs:
               script_url = 'https://adl-league-office.fili-mikey.workers.dev/chi-mfl-owner-control.js'
               print('Checking the published League Office pilot asset.')
               asset = urllib.request.Request(script_url, headers={'User-Agent': 'ADL-League-Office-Install/1.0', 'Accept': 'text/javascript'})
-              with urllib.request.urlopen(asset, timeout=15) as response:
+              with guarded_open(urllib.request.urlopen, asset, timeout=15) as response:
                   script = response.read(20_000).decode()
               if 'adl-emergency-owner-test' not in script or 'Chicago Bears' not in script:
                   raise RuntimeError('Could not verify the published Chicago-only control')
@@ -185,7 +193,7 @@ jobs:
                   'Cookie': session, 'Origin': origin, 'Referer': origin + '/2026/csetup?L=60206&C=HMPGMSG',
                   'Content-Type': 'application/x-www-form-urlencoded'
               })
-              with opener.open(submit, timeout=20) as response:
+              with guarded_open(opener.open, submit, timeout=20) as response:
                   saved_page = response.read(2_000_000).decode(errors='replace')
                   print('MFL save returned HTTP ' + str(response.status) + ' at ' + urllib.parse.urlparse(response.geturl()).path)
               error_tags = re.findall(r'<(?:div|span|p)\b[^>]*class=["\'][^"\']*\berror\b[^"\']*["\'][^>]*>([\s\S]*?)</(?:div|span|p)>', saved_page, re.I)

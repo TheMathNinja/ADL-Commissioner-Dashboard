@@ -27,6 +27,7 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_guardian_fallback.py -v
       - name: Request only required private Guardian work
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           PRIVATE_REPORT_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
           DISPATCH_OWNER: ${{ vars.GUARDIAN_NATIVE_FALLBACK }}
           GUARDIAN_PRECISION_OWNER: ${{ vars.GUARDIAN_PRECISION_OWNER }}

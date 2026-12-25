@@ -152,6 +152,8 @@ jobs:
         id: drops
         continue-on-error: true
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           ADL_LEAGUE_ID: ${{ secrets.ADL_LEAGUE_ID }}
           MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
           MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
@@ -170,6 +172,8 @@ jobs:
       - name: Run salary cap accounting
         if: steps.localtime.outputs.capture_needed == 'true'
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           CURRENT_SEASON: ${{ env.CURRENT_SEASON }}
           SNAPSHOT_WEEK: ${{ env.SNAPSHOT_WEEK }}
           RAW_CACHE_DIR: ${{ env.RAW_CACHE_DIR }}
@@ -201,6 +205,8 @@ jobs:
       - name: Build dashboard site
         if: steps.localtime.outputs.capture_needed == 'true'
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           CURRENT_SEASON: ${{ env.CURRENT_SEASON }}
           RAW_CACHE_DIR: ${{ env.RAW_CACHE_DIR }}
           R_LIBS_USER: ${{ env.R_LIBS_USER }}

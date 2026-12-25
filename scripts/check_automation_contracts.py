@@ -272,6 +272,8 @@ def main() -> int:
         errors.append(f"Expected repositories {sorted(required)}, got {sorted(roots)}")
     elif all((root / 'config/nfl_teams.json').is_file() for root in roots.values()):
         errors.extend(audit_team_contracts(roots))
+        from check_mfl_actions import audit_mfl_actions
+        errors.extend(audit_mfl_actions(roots))
     else:
         errors.append('Every league repository must install the shared MFL NFL team contract')
 

@@ -164,7 +164,10 @@ jobs:
         if: steps.localtime.outputs.should_run == 'true'
         uses: ./.github/actions/setup-adl-r
 
-      - name: Verify salary-adjustment notification rules before live processing
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
+        name: Verify salary-adjustment notification rules before live processing
         if: steps.localtime.outputs.should_run == 'true'
         run: |
           Rscript scripts/test_saladj_waivers.R
@@ -180,6 +183,8 @@ jobs:
         id: curator
         if: steps.localtime.outputs.should_run == 'true'
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           DEFER_SALADJ_MAIL_FAILURE: 'true'
           CURRENT_SEASON: ${{ steps.localtime.outputs.current_season }}
           RAW_CACHE_DIR: ${{ env.RAW_CACHE_DIR }}
@@ -199,6 +204,8 @@ jobs:
         id: reconciliation
         if: steps.localtime.outputs.should_run == 'true'
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           DEFER_SALADJ_MAIL_FAILURE: 'true'
           CURRENT_SEASON: ${{ steps.localtime.outputs.current_season }}
           ADL_LEAGUE_ID: ${{ secrets.ADL_LEAGUE_ID }}
@@ -224,6 +231,8 @@ jobs:
       - name: Build official July 1 salary snapshot
         if: steps.localtime.outputs.should_run == 'true' && github.event_name != 'schedule'
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           CURRENT_SEASON: ${{ steps.localtime.outputs.current_season }}
           RAW_CACHE_DIR: ${{ env.RAW_CACHE_DIR }}
           R_LIBS_USER: ${{ env.R_LIBS_USER }}
@@ -238,6 +247,8 @@ jobs:
       - name: Build dashboard site
         if: steps.localtime.outputs.should_run == 'true'
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           CURRENT_SEASON: ${{ steps.localtime.outputs.current_season }}
           RAW_CACHE_DIR: ${{ env.RAW_CACHE_DIR }}
           R_LIBS_USER: ${{ env.R_LIBS_USER }}

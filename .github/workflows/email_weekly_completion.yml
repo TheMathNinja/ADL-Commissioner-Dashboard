@@ -46,6 +46,7 @@ jobs:
           python3 -m unittest discover -s tests -p test_bonus_receipt.py -v
       - name: Verify live publication and email the owner
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           WEEKLY_ORCHESTRATION_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
           WEEKLY_REPORT_EMAIL_TO: ${{ secrets.WEEKLY_REPORT_EMAIL_TO }}

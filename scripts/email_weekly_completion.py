@@ -83,7 +83,7 @@ def get_json(url, payload=None, method=None, *, timeout=45):
         headers['Content-Type'] = 'application/json'
     try:
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with guarded_open(urllib.request.urlopen, req, timeout=timeout) as response:
             return json.load(response)
     except urllib.error.HTTPError as exc:
         if exc.code == 404 and (method is None or method == 'GET') and payload is None:

@@ -30,6 +30,7 @@ jobs:
       - name: Preserve backup dispatch before running the email reporter
         if: vars.GUARDIAN_NATIVE_FALLBACK == 'public-scheduler-v1' && inputs.dry_run != true && inputs.verify_coverage != true
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           PRIVATE_REPORT_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
           GUARDIAN_PRECISION_OWNER: ${{ vars.GUARDIAN_PRECISION_OWNER }}
           GUARDIAN_BASIC_OWNER: ${{ vars.GUARDIAN_BASIC_OWNER }}
@@ -39,6 +40,7 @@ jobs:
         id: guardian_safety
         if: ${{ !cancelled() && inputs.dry_run != true && inputs.verify_coverage != true }}
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           PRIVATE_REPORT_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
           GUARDIAN_ALERT_OWNER: ${{ vars.GUARDIAN_ALERT_OWNER }}
@@ -67,6 +69,7 @@ jobs:
       - name: Report failed league dependencies independently of publication
         if: ${{ !cancelled() && steps.delivery_tests.outcome == 'success' }}
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           PRIVATE_REPORT_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
           PRIVATE_FAILURE_REPORTING_SINCE: ${{ vars.PRIVATE_FAILURE_REPORTING_SINCE }}

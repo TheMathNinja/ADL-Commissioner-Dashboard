@@ -27,15 +27,23 @@ jobs:
       MFL_USER_AGENT: ${{ secrets.MFL_USER_AGENT }}
       OFFICE_RENEWAL_KEY: ${{ secrets.ADL_LEAGUE_OFFICE_RENEWAL_KEY }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: scripts/actions-shared.mjs
       - name: Install an isolated Chromium test environment
         if: ${{ !inputs.verify_only }}
         run: |
           npm install --no-save playwright
           npx playwright install chromium --with-deps
-      - name: Test only the filed Alford request from a Chicago owner session
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+        name: Test only the filed Alford request from a Chicago owner session
         if: ${{ !inputs.verify_only }}
         run: |
           cat > owner-test.mjs <<'JS'
+          import { acquire, report, coordinatedFetch, isMfl } from './scripts/actions-shared.mjs';
           import { chromium } from 'playwright';
           const office = 'https://adl-league-office.fili-mikey.workers.dev';
           const mfl = 'https://www46.myfantasyleague.com';
@@ -46,7 +54,7 @@ jobs:
           if (!process.env.MFL_USERNAME || !process.env.MFL_PASSWORD || !process.env.OFFICE_RENEWAL_KEY) {
             throw Error('The hosted test credentials are unavailable.');
           }
-          const login = await fetch('https://api.myfantasyleague.com/2026/login', {
+          const login = await coordinatedFetch('https://api.myfantasyleague.com/2026/login', {
             method: 'POST', headers: {'User-Agent': process.env.MFL_USER_AGENT || 'ADL-League-Office-Owner-Test/1.0'},
             body: new URLSearchParams({USERNAME: process.env.MFL_USERNAME, PASSWORD: process.env.MFL_PASSWORD, XML: '1'})
           });
@@ -56,7 +64,25 @@ jobs:
           if (!owner || !/^[^\r\n;,]+$/.test(owner)) throw Error('MFL did not provide an owner session.');
           const browser = await chromium.launch();
           try {
-            const context = await browser.newContext();
+            const context = await browser.newContext({serviceWorkers:'block'});
+            const permits = new WeakMap();
+            async function gate(route) {
+              const req = route.request();
+              if (!isMfl(req.url())) return route.fallback();
+              let token;
+              try { token = await acquire(); } catch { return route.abort(); }
+              if (Date.now() >= deadline) return route.abort();
+              permits.set(req,token);
+              await route.continue();
+            }
+            context.on('response', res => {
+              const token = permits.get(res.request());
+              if (token) void report(token,res.status(),res.headers()['retry-after']);
+            });
+            context.on('requestfailed', req => {
+              if (permits.has(req)) void report(permits.get(req),599);
+            });
+            await context.route('**/*',gate);
             await context.addCookies([{name: 'MFL_USER_ID', value: owner, domain: '.myfantasyleague.com', path: '/', secure: true}]);
             const ownerPage = await context.newPage();
             let welcome = '';
@@ -129,7 +155,7 @@ jobs:
               }
               adds++;
               console.log('Observed one MFL owner POST for Alford, without a franchise override.');
-              await route.continue();
+              await route.fallback();
             });
 
             const page = await context.newPage();

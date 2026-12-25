@@ -120,6 +120,8 @@ jobs:
       - name: Run commissioner alerts
         if: ${{ !inputs.final_review_week }}
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           ADL_OFFICE_LEDGER_URL: ${{ vars.ADL_OFFICE_LEDGER_URL }}
           ADL_OFFICE_LEDGER_READER: ${{ secrets.ADL_OFFICE_LEDGER_READER }}
           ADL_FINAL_REVIEW_RECORD_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
@@ -144,11 +146,16 @@ jobs:
       - name: Recover only the final lineup review
         if: ${{ inputs.final_review_week }}
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           ADL_FINAL_REVIEW_RECORD_TOKEN: ${{ secrets.WEEKLY_ORCHESTRATION_TOKEN }}
           FINAL_REVIEW_WEEK: ${{ inputs.final_review_week }}
         run: Rscript scripts/run_commissioner_alerts.R --mode=final-lineup-recovery --season="${CURRENT_SEASON}" --week="${FINAL_REVIEW_WEEK}" --force-live --send-email
 
-      - name: Build dashboard site
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
+        name: Build dashboard site
         if: ${{ always() && !inputs.final_review_week }}
         run: Rscript scripts/build_dashboard.R
 

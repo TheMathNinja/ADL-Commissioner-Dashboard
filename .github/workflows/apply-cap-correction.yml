@@ -64,6 +64,8 @@ jobs:
       - name: Apply saved-summary corrections
         if: inputs.apply_summary_files == true
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           CORRECTION_KEY: ${{ inputs.correction_key }}
           CORRECTIONS: ${{ inputs.corrections }}
           CORRECTION_REASON: ${{ inputs.reason }}
@@ -86,6 +88,8 @@ jobs:
 
       - name: Apply and verify Google Sheet corrections
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           CORRECTION_KEY: ${{ inputs.correction_key }}
           CORRECTIONS: ${{ inputs.corrections }}
           CORRECTION_REASON: ${{ inputs.reason }}
@@ -102,6 +106,8 @@ jobs:
       - name: Rebuild public cap summaries
         if: inputs.apply_summary_files == true
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
           CURRENT_SEASON: ${{ inputs.season }}
         run: Rscript scripts/build_dashboard.R
 

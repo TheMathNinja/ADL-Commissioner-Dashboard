@@ -110,7 +110,10 @@ jobs:
         if: steps.evidence.outputs.available == 'true' && inputs.verify_sheet_only != true
         run: Rscript scripts/test_waiver_cap_corrections.R
 
-      - name: Check claims and apply corrections
+      - env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
+        name: Check claims and apply corrections
         if: steps.evidence.outputs.available == 'true' && inputs.verify_sheet_only != true
         run: Rscript scripts/run_waiver_cap_corrections.R
 

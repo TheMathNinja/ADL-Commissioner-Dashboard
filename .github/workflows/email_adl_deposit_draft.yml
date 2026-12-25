@@ -27,6 +27,7 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_adl_deposit_report.py -v
       - name: Build and deliver the ADL deposit draft to the owner
         env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           ADL_ALERT_EMAIL_FROM: ${{ secrets.ADL_ALERT_EMAIL_FROM }}
           ADL_SMTP_SERVER: ${{ secrets.ADL_SMTP_SERVER }}
