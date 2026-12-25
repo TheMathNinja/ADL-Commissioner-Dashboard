@@ -27,6 +27,42 @@ def fixtures(now=NOW, kickoff=None):
 
 
 class SchedulingTests(unittest.TestCase):
+    def test_missing_schedule_and_configuration_stay_visible(self):
+        from mfl_budget import CoordinationError
+        ledger, coverage, _ = fixtures()
+        def document(path, optional=False):
+            return (ledger if path == gate.LEDGER else coverage if path == gate.STATE else {}), {}
+        for reason in ('MFL Actions secret missing', 'MFL coordinator unavailable'):
+            if 'coordinator' in reason:
+                del coverage['schedules']['FAFL']
+            with patch.dict(os.environ, {'GUARDIAN_COALESCE_BACKGROUND':'false'}, clear=True), \
+                    patch.object(gate, 'document', side_effect=document), \
+                    patch.object(gate, 'observe', side_effect=CoordinationError(reason + '; request withheld')), \
+                    patch.object(gate, 'dispatch') as send, self.assertRaises(CoordinationError):
+                gate.run(dry=True, now=NOW)
+            send.assert_not_called()
+
+    def test_permit_outage_does_not_block_cached_window_or_wake_optional_worker(self):
+        from mfl_budget import CoordinationError
+        for minutes in (30, 180):
+            ledger, coverage, _ = fixtures(NOW, NOW + timedelta(minutes=minutes))
+            ledger['checks'] = []
+            def document(path, optional=False):
+                return (ledger if path == gate.LEDGER else coverage if path == gate.STATE else {}), {}
+            error = CoordinationError('MFL coordinator unavailable; request withheld')
+            with patch.dict(os.environ, {'GUARDIAN_COALESCE_BACKGROUND':'false'}, clear=True), \
+                    patch.object(gate, 'document', side_effect=document), \
+                    patch.object(gate, 'observe', side_effect=error) as observe, \
+                    patch.object(gate, 'private', return_value={'workflow_runs':[]}) as lookup, \
+                    patch.object(gate, 'persist') as persist, patch.object(gate, 'dispatch') as send:
+                gate.run(dry=True, now=NOW)
+                self.assertEqual(observe.call_count, int(minutes == 180))
+                self.assertEqual(lookup.call_count, int(minutes == 30))
+                persist.assert_not_called()
+                send.assert_not_called()
+                self.assertFalse(ledger['checks'])
+
+
     def test_coalescing_never_suppresses_required_windows_mornings_or_pending_work(self):
         with patch.dict(gate.os.environ, {'GUARDIAN_COALESCE_BACKGROUND': 'true'}):
             ledger, coverage, observed = fixtures()

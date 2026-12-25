@@ -4,9 +4,9 @@ Reads public MFL feeds and opaque private health metadata, not Guardian source,
 personal projections, private snapshots or formulas. A dispatch is never coverage.
 """
 if __package__:
-    from .mfl_budget import guarded_open
+    from .mfl_budget import CoordinationError, guarded_open
 else:
-    from mfl_budget import guarded_open
+    from mfl_budget import CoordinationError, guarded_open
 import guardian_budget as budget
 import argparse
 import hashlib
@@ -211,11 +211,25 @@ def run(dry=True, now=None, verify_basic=False):
     coverage, _ = document(STATE)
     saved, original = document(PATH, optional=True)
     observations = {}
-    for league in ledger['leagues']:
-        try:
-            observations[league['key']] = observe(league, now)
-        except (OSError, ValueError, KeyError, TypeError):
-            pass  # Cached kickoff windows still work; uncertainty is never called coverage.
+    # A known due window already requires fresh checks. Do not make the
+    # scheduler obtain the same live inputs before the worker can start.
+    required = ('initial_safety', 'required_window')
+    cached = None if verify_basic else decision(ledger, coverage, saved, {}, now)
+    already_due = bool(cached and cached['reason'] in required)
+    blocked = None
+    if not already_due and not verify_basic:
+        for league in ledger['leagues']:
+            try:
+                observations[league['key']] = observe(league, now)
+            except CoordinationError as error:
+                if str(error) not in ('MFL coordinator unavailable; request withheld',
+                                      'MFL permit deadline exceeded; request withheld'):
+                    raise
+                blocked = error
+                print('::warning::MFL permits unavailable. Checking stored kickoff windows only. No coverage inferred.')
+                break  # Both leagues use the same coordinator.
+            except (OSError, ValueError, KeyError, TypeError):
+                pass  # Uncertainty is never called coverage.
     # A primary run may have completed while the public feeds were being read.
     health_path = LEDGER
     has_basic_ledger = False
@@ -234,6 +248,22 @@ def run(dry=True, now=None, verify_basic=False):
         basic_check(ledger, 'monitor', now, dry, document)
         return
     wanted = decision(ledger, coverage, saved, observations, now)
+    if not wanted or wanted['reason'] not in required:
+        if already_due:
+            # Another worker covered the window during the ledger recheck.
+            # Skipping observation must not manufacture a degraded dispatch.
+            return
+        if blocked:
+            # No speculative private wakeup for a shared outage. Keep due work and missing schedules visible.
+            if wanted and wanted['reason'] != 'schedule_or_inputs_unavailable':
+                raise blocked
+            for league in ledger['leagues']:
+                schedule = coverage.get('schedules', {}).get(league['key'], {})
+                if not any(now < stamp(k) <= now + timedelta(days=7)
+                           for k in schedule.get('kickoffs', [])):
+                    raise blocked
+            print('Guardian scheduling gate: optional input scan deferred. No check receipt created.')
+            return
     if not wanted:
         print('Guardian scheduling gate: no due work; no private runner requested.')
         return
