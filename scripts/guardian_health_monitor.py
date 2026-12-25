@@ -4,9 +4,9 @@ This module does not fetch Guardian source, roster snapshots or projections.
 All fetched state and calculated details remain in memory or the private repo.
 """
 if __package__:
-    from .mfl_budget import guarded_open
+    from .mfl_budget import CoordinationError, guarded_open
 else:
-    from mfl_budget import guarded_open
+    from mfl_budget import CoordinationError, guarded_open
 import base64
 import copy
 import json
@@ -181,7 +181,7 @@ def evaluate(ledger, original, now, get_schedule=schedule, get_week_schedule=nfl
         key = row['key']
         try:
             observed[key] = get_schedule(row, now)
-        except (*SCHEDULE_ERRORS, ScheduleReadFailed) as error:
+        except (*SCHEDULE_ERRORS, ScheduleReadFailed, CoordinationError) as error:
             failures[key] = error
     calendars = {info['week']: info for info in observed.values()}
     for key, error in failures.items():
@@ -202,7 +202,7 @@ def evaluate(ledger, original, now, get_schedule=schedule, get_week_schedule=nfl
                 observed[key] = calendars[week]
                 print(f'Guardian schedule verified for {key} Week {week} from independently checked inputs.')
                 continue
-            except SCHEDULE_ERRORS:
+            except (*SCHEDULE_ERRORS, CoordinationError):
                 pass
         if key not in observed:
             print(f'Guardian schedule source unavailable for {key} ({type(error).__name__}); retaining verified schedule if present.')

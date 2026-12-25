@@ -62,6 +62,25 @@ class MonitorTests(unittest.TestCase):
                 monitor.schedule(row, NOW)
             self.assertEqual(read.call_count, 1)
 
+    def test_permit_outage_keeps_both_cached_windows_and_reports_gaps(self):
+        from mfl_budget import CoordinationError
+        original = dict(state(), schedules={key: schedule({}, NOW) for key in ('ADL', 'FAFL')})
+        def denied(*args):
+            raise CoordinationError('MFL coordinator unavailable; request withheld')
+        first = monitor.evaluate(ledger(), original, NOW, denied, denied)
+        later = monitor.evaluate(ledger(), first, NOW + timedelta(minutes=15), denied, denied)
+        self.assertEqual(set(later['scheduleFailures']), {'ADL', 'FAFL'})
+        for key in ('ADL', 'FAFL'):
+            self.assertEqual(later['schedules'][key], original['schedules'][key])
+            self.assertEqual({x['mode'] for x in later['incidents'].values() if x['league'] == key},
+                             {'monitor', 'schedule'})
+        with self.assertRaises(RuntimeError):
+            monitor.evaluate(ledger(), original, NOW, lambda *_: self.fail_unrelated())
+
+    @staticmethod
+    def fail_unrelated():
+        raise RuntimeError('unrelated')
+
     def test_failed_schedule_refresh_still_assesses_cached_window(self):
         original = dict(state(), schedules={'FAFL': schedule({}, NOW)})
         def fail_fafl(league, now):
