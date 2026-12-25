@@ -983,6 +983,8 @@ def entry_recovered(repo, run, entry, history):
             continue
         if unverified_forecast_queue(repo, candidate, completed):
             continue
+        if not live_watch_refresh_passed(repo, run, candidate, completed):
+            continue
         if not guardian_live_recovery(repo, run, candidate, completed):
             continue
         full_recovery = (completed and len(passed) == len(completed) and all(
@@ -1083,6 +1085,17 @@ def guardian_operational_run(run):
         return False
     return bool(re.fullmatch(re.escape(title) + r'(?: - (?:public-backup-\d+|gas-\d{8}-\d{6}-[a-z-]+))?',
                              run.get('display_title') or ''))
+
+
+def live_watch_refresh_passed(repo, run, candidate, completed):
+    """Outside the watch window the setup steps can pass without collecting scores."""
+    if repo not in (DAILY_REPO, FAFL_REPO) or run.get('path') != '.github/workflows/live_bonus_watch.yml':
+        return True
+    return candidate.get('path') == run['path'] and any(
+        job.get('name') == 'watch' and job.get('conclusion') == 'success'
+        and any(step.get('name') == 'Refresh public MFL live scores' and step.get('conclusion') == 'success'
+                for step in job.get('steps', []))
+        for job in completed)
 
 
 def guardian_live_recovery(repo, run, candidate, completed):
@@ -2128,6 +2141,8 @@ def verified_recovery(repo, run, job_list, history):
                     not job.get('runner_id') and not job.get('steps') for job in job_list))
             if not unstarted_backup or later.get('created_at', '') <= run.get('created_at', ''):
                 continue
+        if not live_watch_refresh_passed(repo, run, later, completed):
+            continue
         if not guardian_live_recovery(repo, run, later, completed):
             continue
         if unverified_forecast_queue(repo, later, completed):

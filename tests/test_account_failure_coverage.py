@@ -86,6 +86,24 @@ class AccountCoverage(unittest.TestCase):
             newer=dict(core,id=43,conclusion='success',created_at=later['created_at'],updated_at=later['updated_at'])
             self.assertIsNone(m.verified_recovery(m.REPOS[1],core,failed,[newer]))
 
+    def test_watch_recovery_requires_the_score_step_in_both_reporting_paths(self):
+        old = self.run_record(_account_report=True, head_branch='main',
+                              path='.github/workflows/live_bonus_watch.yml', conclusion='cancelled')
+        later = dict(old, id=43, conclusion='success', created_at='2026-11-14T10:00:00Z',
+                     updated_at='2026-11-14T11:03:00Z')
+        repeat = dict(old, id=44, created_at='2026-11-14T12:00:00Z', updated_at='2026-11-14T12:02:00Z')
+        for repo in (m.DAILY_REPO, m.FAFL_REPO):
+            for result in ('skipped', None, 'success'):
+                steps = [dict(name='Select football season including January playoffs', conclusion='success')]
+                if result:
+                    steps.append(dict(name='Refresh public MFL live scores', conclusion=result))
+                completed = [dict(name='watch', conclusion='success', steps=steps)]
+                entry = dict(failed_at=old['updated_at'], failed_steps=['Workflow ended with cancelled'])
+                with self.subTest(repo=repo, result=result), patch.object(m, 'jobs', return_value=completed):
+                    self.assertEqual(bool(m.verified_recovery(repo, old, [], [later])), result == 'success')
+                    self.assertEqual(m.entry_recovered(repo, repeat, entry, [later]), result == 'success')
+                    self.assertEqual('resolved_at' in entry, result == 'success')
+
     def test_cancelled_queued_watch_requires_fresh_real_publication_not_an_active_job(self):
         now=datetime(2026,11,16,5,10,tzinfo=timezone.utc)
         run=self.run_record(path='.github/workflows/live_bonus_watch.yml',conclusion='cancelled')
