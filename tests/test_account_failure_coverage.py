@@ -111,6 +111,48 @@ class AccountCoverage(unittest.TestCase):
             return {'content':base64.b64encode(json.dumps(snapshot).encode()).decode()}
         self.assertTrue(catalog.recovered_live_watch_cancellation('TheMathNinja/ADL-GM-Dashboard',run,[],large_api,now))
 
+    def test_queued_schedule_replaced_by_verified_live_scoring_with_cached_inputs(self):
+        now = datetime(2026, 12, 25, 3, 30, tzinfo=timezone.utc)
+        run = self.run_record(path='.github/workflows/live_bonus_watch.yml', conclusion='cancelled',
+                              head_branch='main', updated_at='2026-12-25T03:22:08Z')
+        fetched = '2026-12-25T03:28:08Z'
+        generated = '2026-12-24T19:57:28Z'
+        index = dict(league='FAFL', season=2026, currentWeek=16, generatedAt=generated)
+        teams = [dict(id=f'{i:04d}', score=3, projectedScore=5, starters=[dict(id='p',score=3,liveProjection=5)],
+                      liveMatchups={}, opponentIds=[]) for i in range(1, 33)]
+        for i in range(2):
+            other = teams[1-i]['id']
+            teams[i].update(postseasonWin=.5, opponentIds=[other], liveMatchups={other:dict(win=.5,tie=0,loss=.5)})
+        current = dict(league='FAFL', season=2026, week=16, sourceWeek=16, fetchedAt=fetched,
+                       source='MFL live scores with cached forecast inputs', teams=teams,
+                       inputsAsOf='2026-12-25T03:18:17Z', publicationGeneratedAt=generated,
+                       liveProbabilityModel={'id':'fixture'}, clockDiagnostics={'mflCheckedAt':fetched})
+        def check(snapshot=current, publication=index, record=run, jobs=None):
+            def api(repo, path):
+                if path == 'git/ref/heads/live-bonus-watch':
+                    return {'object':{'sha':'head'}}
+                data = {'contents/live.json?ref=head':snapshot,
+                        'contents/docs/bonus-games/matchups/index.json?ref=main':publication}[path]
+                return {'content':base64.b64encode(json.dumps(data).encode()).decode()}
+            return catalog.recovered_live_watch_cancellation(
+                'TheMathNinja/FAFL-GM-Dashboard',record,jobs or [],api,now)
+        self.assertTrue(check())
+        for change in (dict(source='unknown'), dict(sourceWeek=15), dict(league='ADL'),
+                       dict(clockDiagnostics={}), dict(inputsAsOf='2026-12-25T01:00:00Z'),
+                       dict(liveProbabilityModel=None), dict(forecastsPending=True),
+                       dict(liveProbabilityUnavailable=True), dict(teams=teams[:-1]),
+                       dict(teams=[dict(t,postseasonWin=None) for t in teams])):
+            self.assertFalse(check(dict(current,**change)))
+        for change in (dict(score=float('nan')), dict(projectedScore=1), dict(liveMatchups={}),
+                       dict(id='0002'), dict(starters=[]), dict(liveMatchups={'0002':dict(win=1,tie=0,loss=0)})):
+            self.assertFalse(check(dict(current,teams=[dict(teams[0],**change)]+teams[1:])))
+        for change in (dict(currentWeek=15),dict(league='ADL'),dict(generatedAt=fetched)):
+            self.assertFalse(check(publication=dict(index,**change)))
+        for change in (dict(event='workflow_dispatch'), dict(head_branch='test'), dict(conclusion='failure'),
+                       dict(updated_at=fetched)):
+            self.assertFalse(check(record=dict(run,**change)))
+        self.assertFalse(check(jobs=self.job()))
+
     def invoke(self, state, discovery=None, run_reader=None, alert_owner=''):
         with patch.dict(os.environ, {'ACCOUNT_FAILURE_COVERAGE':'true','PRIVATE_FAILURE_REPORTING_SINCE':'',
                 'GUARDIAN_ALERT_OWNER':alert_owner,'GUARDIAN_COVERAGE_RUNNER':'',
