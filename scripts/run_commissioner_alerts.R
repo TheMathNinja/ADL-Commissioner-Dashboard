@@ -52,6 +52,10 @@ if (identical(mode, "snapshot")) {
     message("No current in-season week found; skipping designation snapshot.")
     quit(save = "no")
   }
+  if (exists(".mfl_actions", envir = .GlobalEnv, inherits = FALSE)) {
+    source("R/snapshot_permit.R")
+    .mfl_actions$grant <- snapshot_permit(.mfl_actions$grant)
+  }
   snapshot <- cache_designation_snapshot(season = season, week = week, force_live = TRUE)
   message("Wrote lineup designation snapshot with ", nrow(snapshot), " rows.")
   message(commissioner_alert_path("designation_snapshot", season, week))
