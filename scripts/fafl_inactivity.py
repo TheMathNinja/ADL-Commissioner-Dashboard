@@ -1,8 +1,8 @@
 """Lightweight FAFL inactivity checks; no roster or ownership writes."""
 if __package__:
-    from .mfl_budget import guarded_open
+    from .mfl_budget import guarded_open, CoordinationError
 else:
-    from mfl_budget import guarded_open
+    from mfl_budget import guarded_open, CoordinationError
 import argparse,base64,copy,hashlib,http.client,json,os,re,ssl,time,urllib.error,urllib.parse,urllib.request,xml.etree.ElementTree as ET
 from datetime import datetime,timedelta,timezone
 from email.utils import getaddresses
@@ -252,6 +252,7 @@ def owner_message(incident,deadline):
 class MFL:
     def __init__(self,season=2026):
         self.season=season;self.cookie=None;self.host='api.myfantasyleague.com'
+        self.permit_retried = False
 
     def read(self,url,data=None,*,retry_safe=False):
         headers={'User-Agent':'FAFL-Inactivity-Watch/1.0'}
@@ -262,6 +263,17 @@ class MFL:
         for attempt,timeout in enumerate(timeouts):
             try:
                 with guarded_open(urllib.request.urlopen, request,timeout=timeout)as response:return response.read().decode('utf-8')
+            except CoordinationError as error:
+                # One new permit window across the entire evidence collection.
+                # A redirect may already have transmitted the original request.
+                if (self.permit_retried or attempt or len(timeouts) < 2
+                        or hasattr(request, 'redirect_dict')
+                        or str(error) not in ('MFL coordinator unavailable; request withheld',
+                                              'MFL permit deadline exceeded; request withheld')):
+                    raise
+                self.permit_retried = True
+                print('FAFL evidence request withheld. Waiting 65s for a fresh permit.', flush=True)
+                time.sleep(65)
             except (OSError,urllib.error.URLError,http.client.HTTPException)as error:
                 code=getattr(error,'code',None)
                 transient=code in (429,500,502,503,504) if code is not None else not isinstance(getattr(error,'reason',error),ssl.SSLCertVerificationError)
