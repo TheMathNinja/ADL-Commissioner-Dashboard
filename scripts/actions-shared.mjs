@@ -36,10 +36,8 @@ export async function acquire(ms=15000) {
       }
       return value;
     }
-    // Compensate for transit only on the next coordinator poll. Waiters
-    // shrink their jitter after misses. Only a fresh token authorizes MFL.
-    const rtt=Math.min(250,performance.now()-start);
-    const wait=Math.max(5,value-rtt+Math.random()*90/(1+i)**2);
+    // Wait the full refusal interval before spending another request.
+    const wait=Math.max(5,value+Math.random()*90/(1+i)**2);
     if(performance.now()+wait>=end) break;
     await pause(wait);
   }

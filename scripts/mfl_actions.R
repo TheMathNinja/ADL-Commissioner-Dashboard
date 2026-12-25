@@ -43,10 +43,8 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
           }
           return(d)
         }
-        # Time only the next poll. The coordinator still authorizes each
-        # send. Reduce jitter after misses so waiters get a turn.
-        rtt <- min(.25,max(0,now()-start))
-        delay <- max(.005,d/1000-rtt+stats::runif(1,0,.090/i^2))
+        # Wait the full refusal interval before spending another request.
+        delay <- d/1000+stats::runif(1,0,.090/i^2)
         if (now()+delay>=end) break
         Sys.sleep(delay)
       }
