@@ -1613,6 +1613,10 @@ def commissioner_dashboard_push_replacement(repo, run, later):
     if (not commissioner_dashboard_push(repo, later) or later.get('id') == run.get('id')
             or later.get('created_at', '') <= run.get('created_at', '')):
         return False
+    return same_or_descendant(repo, run, later)
+
+
+def same_or_descendant(repo, run, later):
     first, second = run.get('head_sha') or '', later.get('head_sha') or ''
     if not all(re.fullmatch(r'[a-f0-9]{40}', sha) for sha in (first, second)):
         return False
@@ -1911,6 +1915,50 @@ def acquisition_recovery(run, history):
     return None
 
 
+def verified_push_recheck(repo, run, original, later):
+    """Verify two read-only checks even when titles or run creation times differ."""
+    if (run.get('event') != 'push' or run.get('conclusion') != 'failure'
+            or run.get('head_branch') != 'main' or later.get('head_branch') != 'main'
+            or not run.get('workflow_id') or later.get('workflow_id') != run['workflow_id']
+            or not later.get('id') or later['id'] == run.get('id')
+            or len(original) != 1 or original[0].get('conclusion') != 'failure'):
+        return False
+    if (repo == GUARDIAN and run.get('path') == '.github/workflows/model_contract_preflight.yml'
+            and later.get('event') in {'push', 'workflow_dispatch'}):
+        # A push displays a commit subject. A dispatch displays the workflow name.
+        job = 'compatibility'
+        check = 'Build the current model without publishing or modifying league data'
+        required = {check, 'Verify deployed consumer compatibility without writing data'}
+    elif commissioner_dashboard_push(repo, run) and commissioner_dashboard_push(repo, later):
+        # GitHub preserves created_at from attempt one even after a later retry.
+        job = 'build-dashboard'
+        check = 'Check commissioner salary-adjustment entries'
+        required = {check, 'Check out repository', 'Run SalAdjCurator script',
+                    'Build official July 1 salary snapshot', 'Build dashboard site', 'Commit generated files'}
+    else:
+        return False
+    failed = [s for s in original[0].get('steps', []) if s.get('conclusion') in BAD]
+    if (original[0].get('name') != job or len(failed) != 1
+            or failed[0].get('name') != check or failed[0].get('conclusion') != 'failure'):
+        return False
+    try:
+        if (gameday_time(later['created_at']) <= gameday_time(run['created_at'])
+                or incident_scope(repo, later).rsplit(':', 1)[1] != incident_scope(repo, run).rsplit(':', 1)[1]):
+            return False
+        completed = jobs(repo, later)
+        if (len(completed) != 1 or completed[0].get('name') != job
+                or completed[0].get('conclusion') != 'success'
+                or not gameday_time(run['updated_at']) < gameday_time(completed[0]['started_at'])
+                       <= gameday_time(later['updated_at'])):
+            return False
+        passed = {s['name'] for s in completed[0]['steps'] if s.get('conclusion') == 'success'}
+        if not required <= passed:
+            return False
+        return same_or_descendant(repo, run, later)
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def verified_recovery(repo, run, job_list, history):
     """Suppress historical alerts only when the same production work passed."""
     if repo == GUARDIAN and run.get('path') == '.github/workflows/cloud-values.yml':
@@ -1975,8 +2023,11 @@ def verified_recovery(repo, run, job_list, history):
         if (later.get('status') != 'completed' or later.get('conclusion') != 'success'
                 or not production(later)
                 or later.get('path') != run.get('path')
-                or recovery_scope(repo, later) != recovery_scope(repo, run)
                 or (not overlap and later.get('updated_at', '') <= run.get('updated_at', ''))):
+            continue
+        if verified_push_recheck(repo, run, job_list, later):
+            return later
+        if recovery_scope(repo, later) != recovery_scope(repo, run):
             continue
         try:
             completed = jobs(repo, later)

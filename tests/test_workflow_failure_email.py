@@ -1592,3 +1592,55 @@ class RoutineInvestigation(unittest.TestCase):
                 self.assertIsNone(recover(**{key:0}))
             step['conclusion']='skipped'
             self.assertIsNone(recover())
+
+
+class PushRecheckTests(unittest.TestCase):
+    def check_replacement(self, repo, original, later, job, required, failed):
+        old = [dict(name=job, conclusion='failure', steps=[dict(name=failed, conclusion='failure')])]
+        passed = dict(name=job, conclusion='success', started_at=later['run_started_at'],
+                      steps=[dict(name=name, conclusion='success') for name in required])
+
+        def check(candidate=later, completed=passed, original_jobs=old, ancestry='ahead'):
+            with patch.object(m, 'jobs', return_value=[completed]), patch.object(
+                    m, 'api', return_value=dict(status=ancestry, behind_by=0)):
+                return m.verified_recovery(repo, original, original_jobs, [candidate])
+
+        self.assertEqual(check(), later)
+        self.assertIsNone(check(ancestry='diverged'))
+        self.assertIsNone(check(dict(later, head_branch='preview')))
+        self.assertIsNone(check(dict(later, workflow_id=9)))
+        self.assertIsNone(check(dict(later, head_sha=None)))
+        self.assertIsNone(check(dict(later, event='schedule')))
+        self.assertIsNone(check(completed=dict(passed, started_at=original['updated_at'])))
+        self.assertIsNone(check(completed=dict(passed, started_at=None)))
+        self.assertIsNone(check(original_jobs=old + [dict(name='other', conclusion='failure')]))
+        for step in passed['steps']:
+            step['conclusion'] = 'skipped'
+            self.assertIsNone(check(), step['name'])
+            step['conclusion'] = 'success'
+
+    def test_retried_dashboard_push_uses_actual_job_start(self):
+        run = dict(id=1, workflow_id=7, path='.github/workflows/update_dashboard.yml',
+                   event='push', head_branch='main', head_sha='a'*40, _account_report=True,
+                   status='completed', conclusion='failure', created_at='2026-12-25T00:30:35Z',
+                   updated_at='2026-12-25T00:39:44Z')
+        later = dict(run, id=2, head_sha='b'*40, run_attempt=2, conclusion='success',
+                     run_started_at='2026-12-25T00:43:13Z', created_at='2026-12-25T00:35:33Z', updated_at='2026-12-25T00:47:25Z')
+        step = 'Check commissioner salary-adjustment entries'
+        self.check_replacement(m.COMMISSIONER, run, later, 'build-dashboard',
+                               ['Check out repository', 'Run SalAdjCurator script', step,
+                                'Build official July 1 salary snapshot', 'Build dashboard site',
+                                'Commit generated files'], step)
+
+    def test_private_compatibility_recheck_has_different_title(self):
+        run = dict(id=1, workflow_id=8, path='.github/workflows/model_contract_preflight.yml',
+                   event='push', head_branch='main', head_sha='a'*40, _private_report=True,
+                   status='completed', conclusion='failure', display_title='Push title',
+                   created_at='2026-12-25T00:25:47Z', updated_at='2026-12-25T00:26:57Z')
+        later = dict(run, id=2, head_sha='b'*40, event='workflow_dispatch', conclusion='success',
+                     display_title='Model compatibility preflight', run_started_at='2026-12-25T00:35:33Z',
+                     created_at='2026-12-25T00:35:30Z',
+                     updated_at='2026-12-25T00:36:12Z')
+        step = 'Build the current model without publishing or modifying league data'
+        self.check_replacement(m.GUARDIAN, run, later, 'compatibility',
+                               ['Verify deployed consumer compatibility without writing data', step], step)
