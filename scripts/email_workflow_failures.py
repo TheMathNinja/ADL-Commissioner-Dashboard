@@ -167,6 +167,39 @@ def daily_child(run):
             return match[1], spec
 
 
+def permit_parent(run, failed, codes, now):
+    """Allow a bounded handoff to a completed, multi-component ADL report."""
+    child = daily_child(run)
+    allowed = {'Commissioner data': 'build-dashboard: Run SalAdjCurator script',
+               'Commissioner alerts': 'daily-commissioner-alerts: Run commissioner alerts'}
+    if not child or run.get('conclusion') != 'failure' or run.get('run_attempt', 1) != 1:
+        return None
+    parent_id, (label, name, step) = child
+    marker = 'Error: MFL permit unavailable; request withheld'
+    if (label not in allowed or failed != [allowed[label]] or
+            codes.get(failed[0].partition(': ')[0]) not in {fingerprint([marker]*n) for n in range(1,5)} or
+            now >= gameday_time(run['updated_at']) + timedelta(minutes=25)):
+        return None
+    try:
+        parent = api(DAILY_REPO, 'actions/runs/' + parent_id)
+        if (str(parent['id']) != parent_id or parent['head_branch'] != 'main' or
+                parent['status'] != 'completed' or parent['conclusion'] != 'failure' or
+                PurePosixPath(parent['path']).name != 'daily_adl_league_maintenance.yml' or
+                now >= gameday_time(parent['updated_at']) + timedelta(minutes=21)):
+            return None
+        components = [j for j in jobs(DAILY_REPO, parent) if j.get('conclusion') == 'failure'
+                      and j['name'] != 'Verify daily maintenance package']
+        if len({j['name'] for j in components}) < 2:
+            return None
+        for job in components:
+            if (job['name'] == name and job['started_at'] <= run['updated_at'] <= job['completed_at']
+                    and any(s['name'] == step and s.get('conclusion') == 'failure' for s in job['steps'])
+                    and propagated_child(DAILY_REPO, parent, job, step) == str(run['id'])):
+                return parent_id, parent.get('run_attempt', 1)
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
+
+
 def propagated_child(repo, parent, job, step):
     if repo != DAILY_REPO or PurePosixPath(parent['path']).name != 'daily_adl_league_maintenance.yml':
         return None
@@ -2669,6 +2702,7 @@ def main():
     # A long scan can cross the notification deadline between the private
     # audit and its parent. Evaluate both against the same clock so the
     # child can own delivery before the parent is considered.
+    permit_groups = {}
     deferred_children = set()
     audit_scan_time = datetime.now(timezone.utc)
     for repo, watchdog_only in passes:
@@ -3080,6 +3114,12 @@ def main():
                     continue  # Re-evaluate completed work and exact recovery on the next scan.
                 if routine_investigation_pending(repo, run, failed, datetime.now(timezone.utc)):
                     continue
+                if child and DAILY_REPO in ordered:
+                    group = permit_parent(run, failed, codes, datetime.now(timezone.utc))
+                    if group:
+                        # No acknowledgement here. Only an exact parent delivery can cover this child.
+                        permit_groups.setdefault(group, {})[child[1][1]] = (failed[0], run['id'])
+                        continue
                 try:publication=correction_publication(repo,run)
                 except (OSError,RuntimeError,ValueError,KeyError,TypeError):publication=None
                 later_cycle = later_daily_cycle(repo, run, history)
@@ -3115,6 +3155,11 @@ def main():
                     passed = [j['name'] for j in job_list if j.get('conclusion') == 'success'
                               and not j['name'].startswith('Daily intent')]
                     if passed:body+='\n\nCompleted successfully: '+', '.join(passed)
+                if repo == DAILY_REPO:
+                    for component, (line, number) in permit_groups.get((str(run['id']), run.get('run_attempt', 1)), {}).items():
+                        if any(f.startswith(component + ': ') for f in failed):
+                            body += (f'\n\nMFL permit unavailable, request withheld — {line}'
+                                     f'\nhttps://github.com/{COMMISSIONER}/actions/runs/{number}')
                 if skipped:body+='\n\nSkipped jobs: '+', '.join(skipped)
                 if args.dry_run:
                     print(body + '\n')
