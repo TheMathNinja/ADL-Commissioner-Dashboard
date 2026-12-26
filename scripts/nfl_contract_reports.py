@@ -2,9 +2,9 @@
 
 import csv
 import io
+import json
 import re
-from datetime import datetime
-from urllib.parse import urlsplit
+from datetime import date, datetime
 
 from bs4 import BeautifulSoup
 from nfl_teams import MFL_TEAMS, mfl_team, provider_team
@@ -30,27 +30,42 @@ def espn_url(team, year):
     return f"https://www.espn.com/nfl/team/transactions/_/name/{code}/season/{year}"
 
 
-def espn_rows(raw, team, year):
-    doc = BeautifulSoup(raw.decode(), "html.parser")
-    canonical = doc.select_one("link[rel=canonical]")
-    if (
-        not canonical
-        or urlsplit(canonical.get("href", "")).path
-        != urlsplit(espn_url(team, year)).path
-    ):
-        raise ValueError("Unexpected ESPN team/year")
-    rows = []
-    for row in doc.select("tr"):
-        cells = row.find_all("td")
-        if len(cells) != 2:
-            continue
-        day = datetime.strptime(cells[0].get_text(strip=True), "%B %d, %Y").date()
-        if day.year != year:
-            raise ValueError("ESPN season mismatch")
-        rows.append((day.isoformat(), " ".join(cells[1].stripped_strings)))
-    if not rows:
-        raise ValueError("No ESPN transactions")
-    return rows
+def espn_rows(year, read):
+    """Validate all pages before replacing any team's previous snapshot."""
+    rows = {team: [] for team in MFL_TEAMS}
+    url = (
+        "https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions"
+        f"?dates={year}0101-{year}1231&limit=1000&page="
+    )
+    expected = None
+    for page in range(1, 11):
+        result = json.loads(read(url + str(page), f"espn-{year}-{page}.json"))
+        if (
+            result["status"] != "success"
+            or result["requestedYear"]["year"] != year
+            or result["pageIndex"] != page
+            or not result["transactions"]
+        ):
+            raise ValueError("Unexpected ESPN page or year")
+        if page == 1:
+            expected = result["count"], result["pageCount"]
+        if expected != (result["count"], result["pageCount"]):
+            raise ValueError("ESPN pagination changed")
+        for item in result["transactions"]:
+            day = date.fromisoformat(item["date"][:10])
+            team = mfl_team(item["team"]["abbreviation"], strict=True)
+            if (
+                day.year != year
+                or team not in rows
+                or not isinstance(item["description"], str)
+            ):
+                raise ValueError("Unexpected ESPN transaction")
+            rows[team].append((day.isoformat(), item["description"]))
+        if page == result["pageCount"]:
+            if sum(map(len, rows.values())) != result["count"]:
+                raise ValueError("Incomplete ESPN response")
+            return rows
+    raise ValueError("Too many ESPN pages")
 
 
 def articles(raw, year):

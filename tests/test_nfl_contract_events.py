@@ -83,6 +83,34 @@ class ContractEvents(unittest.TestCase):
             self.db.execute("select count(*) from evidence").fetchone()[0], 4
         )
 
+    def test_espn_pages(self):
+        import json
+
+        def page(number):
+            return json.dumps(
+                {
+                    "status": "success",
+                    "requestedYear": {"year": 2025},
+                    "count": 2,
+                    "pageCount": 2,
+                    "pageIndex": number,
+                    "transactions": [
+                        {
+                            "team": {"abbreviation": "GB"},
+                            "date": f"2025-03-0{number}T07:00Z",
+                            "description": "Test",
+                        }
+                    ],
+                }
+            )
+
+        rows = nfl.reports.espn_rows(2025, lambda url, _: page(int(url[-1])))
+        self.assertEqual(rows["GBP"], [("2025-03-01", "Test"), ("2025-03-02", "Test")])
+        with self.assertRaises(ValueError):
+            nfl.reports.espn_rows(2025, lambda *_: page(1))
+        with self.assertRaises(ValueError):
+            nfl.reports.espn_rows(2026, lambda *_: page(1))
+
     def test_erfa_report_matching(self):
         db = self.db
         # No signing from a tender, an uncorroborated news report or another franchise.

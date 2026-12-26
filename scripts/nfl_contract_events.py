@@ -396,10 +396,9 @@ def candidate(db, sid, day, team, player, detail):
     )
 
 
-def espn(db, team, year, checked, cache, players):
+def espn(db, team, year, checked, rows, players):
     url = reports.espn_url(team, year)
     sid = f"espn:{team}:{year}"
-    rows = reports.espn_rows(fetch(url, cache, f"espn-{team}-{year}.html"), team, year)
     begin(db, sid, "ESPN", year, team, url, checked, len(rows))
     for day, line in rows:
         if not re.search(ERFA, line, re.IGNORECASE):
@@ -475,13 +474,24 @@ def supplement(db, args, today, players):
     checked = today.isoformat()
     teams = reports.team_names(fetch(reports.TEAMS, args.cache, "teams.csv"))
     for year in range(2021 if args.backfill else today.year - 1, today.year + 1):
-        for team in sorted(MFL_TEAMS):
-            sid = f"espn:{team}:{year}"
-            try:
-                espn(db, team, year, checked, args.cache, players)
-            except (OSError, ValueError) as exc:
-                print(f"::warning::{sid} {exc}")
-                db.execute("UPDATE sources SET status='stale' WHERE id=?", (sid,))
+        try:
+            rows = reports.espn_rows(
+                year, lambda url, name: fetch(url, args.cache, name)
+            )
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            print(f"::warning::ESPN {year} {exc}")
+            db.execute(
+                "UPDATE sources SET status='stale' WHERE provider='ESPN' AND year=?",
+                (year,),
+            )
+        else:
+            for team in sorted(MFL_TEAMS):
+                sid = f"espn:{team}:{year}"
+                try:
+                    espn(db, team, year, checked, rows[team], players)
+                except ValueError as exc:
+                    print(f"::warning::{sid} {exc}")
+                    db.execute("UPDATE sources SET status='stale' WHERE id=?", (sid,))
         # Daily reports are snapshots. Discover new articles each run. Refresh
         # the editable option tracker through June and all reports on backfill.
         url = f"{reports.PFR}/sitemap-posttype-post.{year}.xml"
@@ -626,11 +636,13 @@ def collect(db, args, today):
             try:
                 db.execute("SAVEPOINT club")
                 before = db.execute(
-                    "SELECT count(*) FROM evidence WHERE source=? AND ref!='paired'", (sid,)
+                    "SELECT count(*) FROM evidence WHERE source=? AND ref!='paired'",
+                    (sid,),
                 ).fetchone()[0]
                 club(db, team, year, checked, args.cache, players)
                 after = db.execute(
-                    "SELECT count(*) FROM evidence WHERE source=? AND ref!='paired'", (sid,)
+                    "SELECT count(*) FROM evidence WHERE source=? AND ref!='paired'",
+                    (sid,),
                 ).fetchone()[0]
                 if before >= 5 and after < before * 0.8:
                     raise ValueError("Abrupt decrease in recognized player evidence")
