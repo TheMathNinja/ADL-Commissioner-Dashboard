@@ -1,0 +1,98 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contract Activity · ADL NFL Realism Report</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#19293c;background:#f3f5f7;font:15px/1.5 system-ui,sans-serif}
+header{background:#142d4a;color:white;border-bottom:3px solid #c83a3f}main,header>div{max-width:1180px;margin:auto;padding:24px}
+header a{color:#d3e6ff}a{color:#174ea6}h1{font-size:clamp(28px,4vw,40px);margin:12px 0 0;letter-spacing:-1px}h2{font-size:19px;margin:0 0 12px}
+p{margin:6px 0}.controls+.scroll{margin-top:12px}section,details{margin:16px 0;background:white;border:1px solid #d7dee6;border-radius:10px;padding:20px}
+label{display:grid;gap:5px;font-weight:600;color:#40546b;font-size:13px}
+select,input,button{font:inherit;padding:9px;border:1px solid #a7b6c7;border-radius:6px;background:white;color:#142d4a;max-width:100%}
+button,summary{cursor:pointer}button:hover,button:focus{background:#e7eff9}button{color:#174ea6;font-weight:650}
+.controls,.metrics{display:flex;gap:16px;align-items:end;flex-wrap:wrap}.metrics{margin:22px 0;gap:5%;align-items:start}
+.metrics strong{display:block;color:#173b66;font-size:31px}.metrics div{min-width:130px}
+small,.note,.metrics{color:#52657b}.warn{border-left:4px solid #b56d18;background:#fff6e6;padding:12px 14px;color:#663c0d}
+.scroll{overflow:auto;max-height:470px}table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:9px 11px;border-bottom:1px solid #e2e8ee}th{position:sticky;top:0;background:#eaf0f7;font-size:13px;z-index:1}
+td a{display:inline-block;margin-right:10px}tr.chosen{background:#edf5ff}.bar{height:12px;background:#3976b7;border-radius:2px}
+#trend td:nth-child(3){width:43%}td button{border:0;padding:2px 6px;background:transparent;text-decoration:underline}
+#trend td,#players td{white-space:nowrap}#checks td:last-child{min-width:240px}summary{font-weight:700}details p{margin:13px 0}
+@media(max-width:640px){main,header>div{padding:14px}section,details{padding:13px}.metrics{gap:12px}.metrics div{min-width:115px}.metrics strong{font-size:26px}td,th{padding:7px}.controls label{flex:auto}}
+</style></head>
+<body><header><div><a href="nfl-realism-report.html">← NFL Realism Report</a> &nbsp; / &nbsp; ADL Commissioner Dashboard
+<h1>Contract activity</h1><p id="stamp"></p></div></header>
+<main>
+<p class="warn"><b>Partial NFL coverage.</b> Counts show documented players. Missing reports can make the NFL look less active. Use the player evidence and team coverage when evaluating bylaws.</p>
+<section><div class="controls">
+<label>Contract decision<select id="kind"></select></label><label>Calendar year<select id="year"></select></label>
+<label>ADL count for this decision<input id="adl" type="number" min="0" step="1" placeholder="Optional" style="width:180px"></label>
+</div>
+<div class="metrics"><div><strong id="total"></strong>Observed NFL</div><div><strong id="teams"></strong>Teams represented</div><div><strong id="club"></strong>Club logs read</div><div><strong id="extra"></strong>Club only</div></div>
+<p id="comparison"></p><p class="note" id="note"></p><p id="gaps" class="note"></p>
+</section>
+<section><h2>Annual observations</h2><p class="note">Select a year to inspect its players. A dash means no observations. Club coverage starts in 2021.</p>
+<div class="scroll"><table><thead><tr><th>Year</th><th>Players</th><th>Observed volume</th><th>Teams</th><th>Club only</th></tr></thead><tbody id="trend"></tbody></table></div>
+</section>
+<section><h2 id="heading"></h2>
+<div class="controls"><label>Find player<input type="search" id="search" placeholder="Player name"></label>
+<label>Team<select id="team"></select></label><button id="save">Download filtered CSV</button><small id="shown"></small></div>
+<div class="scroll"><table><thead><tr><th>Team</th><th>Player</th><th>First report</th><th>Evidence</th></tr></thead><tbody id="players"></tbody></table></div>
+</section>
+<details><summary id="reviewTitle">Source review</summary><p>These excerpts need interpretation or a name check. Only recognized names with a classified decision enter the totals. A review item can be a partial match or an unrelated event.</p>
+<div class="scroll"><table><thead><tr><th>Source</th><th>Date</th><th>Reason</th><th>Report excerpt</th></tr></thead><tbody id="checks"></tbody></table></div></details>
+<details><summary>Counting rules and database</summary>
+<p>Each player counts once per franchise, decision and calendar year. A tender and its signing are separate decisions. January and February reserve/future deals count in the year signed. A player can have several types of decisions. ADL counts are entered locally and clear when the decision or year changes.</p>
+<p>ERFA history combines the original NFL.com archive with nflverse FA03 records and explicit club announcements. The two league feeds overlap. Other categories use official club wording. Extensions include announced agreements. Franchise tags count designations. Fifth-year options separate exercise and decline. Unspecified tender types stay in review.</p>
+<p>Club reports vary in detail. Name changes, missing roster IDs and compound announcements can cause omissions or duplicate identities. Team totals count franchises with at least one observed player. Coverage counts readable logs, regardless of which moves a club discloses.</p>
+<a href="downloads/nfl-contracts.sqlite.gz">Download SQLite database with source evidence (.gz)</a></details>
+</main><script>
+const {rows,sources,review,labels}=CONTRACT_DATA;
+const el=id=>document.getElementById(id), year=el('year'), kind=el('kind'), team=el('team'), adl=el('adl');
+const latest=Object.values(sources).map(s=>s[3]).sort().at(-1);
+const years=Array.from({length:Number(latest.slice(0,4))-1992},(_,i)=>Number(latest.slice(0,4))-i);
+const options=(element,items)=>element.replaceChildren(...items.map(([k,v])=>new Option(v,k)));
+options(kind,Object.entries(labels)); options(year,years.map(y=>[y,y===years[0]?y+' YTD':y]));
+year.value=years[1];el('stamp').textContent='NFL benchmarks for ADL bylaw review  ·  Updated '+latest;
+function cell(tr,value){const td=tr.insertCell();td.textContent=value;return td}
+function link(td,id,title){const [provider,url]=sources[id];const a=document.createElement('a');a.href=id==='scrape'?'https://www.nfl.com/transactions/league/signings/'+year.value+'/'+Number(td.parentNode.cells[2].textContent.slice(5,7)):url;a.textContent=title||provider;a.target='_blank';a.rel='noopener';td.append(a)}
+function stats(rs){return [rs.length||'—',new Set(rs.map(r=>r[1])).size||'—',rs.filter(r=>r[5].startsWith('club:')&&!r[5].includes('verse:')&&!r[5].includes('scrape')).length]}
+let subset=[],filtered=[];
+function list(){
+ filtered=subset.filter(r=>(!team.value||team.value===r[1])&&r[3].toLowerCase().includes(el('search').value.toLowerCase().trim()));
+ el('players').replaceChildren();el('shown').textContent=filtered.length+' of '+subset.length+' records';
+ for(const [,t,,name,day,ids] of filtered){const tr=el('players').insertRow();cell(tr,t);cell(tr,name);cell(tr,day);const td=cell(tr,'');for(const id of ids.split(','))link(td,id)}
+}
+function compare(){
+ const v=adl.valueAsNumber;
+ el('comparison').textContent=Number.isInteger(v)&&v>=0&&subset.length?
+ 'ADL '+v+' vs. '+subset.length+' observed NFL players ('+(v>subset.length?'+':'')+(v-subset.length)+'). The gap may reflect missing NFL records.':'';
+}
+function render(){
+ const y=Number(year.value),k=kind.value,rs=rows.filter(r=>r[2]===k);
+ subset=rs.filter(r=>r[0]===y);const [count,teams,extra]=stats(subset);
+ const clubs=Object.entries(sources).filter(([id,s])=>s[0]==='club'&&id.endsWith(':'+y));
+ const missing=clubs.filter(([,s])=>s[2]!=='read').map(([id,s])=>id.split(':')[1]+' ('+s[2]+')');
+ el('total').textContent=count;el('teams').textContent=teams;el('extra').textContent=clubs.length&&subset.length?extra:'—';
+ el('club').textContent=clubs.length?(clubs.length-missing.length)+' / 32':'—';
+ el('note').textContent=(k==='erfa_signed'?'Club only counts signings absent from the league records available for that year. ':'This category depends on club reports. ')+(missing.length?'Missing or stale logs include '+missing.join(', ')+'. ':'')+(y<2021?'No club logs before 2021. ':'')+(y===years[0]?'Year in progress.':'');
+ const represented=new Set(subset.map(r=>r[1]));
+ const silent=clubs.filter(([,s])=>s[2]==='read').map(([id])=>id.split(':')[1]).filter(t=>!represented.has(t));
+ el('gaps').textContent=silent.length?'Readable logs without a matching player in the combined data include '+silent.join(', ')+'.':'';
+ adl.value='';compare();el('search').value='';el('heading').textContent=y+' · '+labels[k];
+ options(team,[['','All teams'],...[...new Set(subset.map(r=>r[1]))].sort().map(t=>[t,t])]);list();
+ const series=years.filter(yr=>k==='erfa_signed'||yr>=2021).map(yr=>[yr,...stats(rs.filter(r=>r[0]===yr))]);
+ const max=Math.max(1,...series.map(s=>Number(s[1])||0));el('trend').replaceChildren();
+ for(const [yr,num,n,only] of series){
+ const tr=el('trend').insertRow();if(y===yr)tr.className='chosen';
+ const b=document.createElement('button');b.textContent=yr+(yr===years[0]?' YTD':'');b.onclick=()=>{year.value=yr;render()};cell(tr,'').append(b);
+ cell(tr,num);const bar=document.createElement('div');bar.className='bar';bar.style.width=((Number(num)||0)*100/max)+'%';cell(tr,'').append(bar);cell(tr,n);cell(tr,yr>=2021&&num!=='—'?only:'—')}
+ const pending=review.filter(r=>r[0].endsWith(':'+y));el('reviewTitle').textContent=y+' source review · '+pending.length+' items across all decisions';el('checks').replaceChildren();
+ for(const [id,day,reason,detail] of pending){const tr=el('checks').insertRow();link(cell(tr,''),id,id.split(':')[1]);cell(tr,day);cell(tr,reason);cell(tr,detail)}
+}
+el('save').onclick=()=>{
+ const quote=s=>'"'+String(s).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
+ const csv=[['year','team','decision','player','first_report','sources'],...filtered].map(r=>r.map(quote).join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=year.value+'-'+kind.value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+year.onchange=kind.onchange=render;team.onchange=list;el('search').oninput=list;adl.oninput=compare;render();
+</script></body></html>

@@ -1,0 +1,115 @@
+import gzip
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import nfl_contract_events as nfl
+
+
+class ContractEvents(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.executescript(nfl.SCHEMA)
+        self.addCleanup(self.db.close)
+
+    def test_different_decisions(self):
+        examples = {
+            "Tendered exclusive rights free agent LB John Smith": "erfa_tender",
+            "John Smith signed his exclusive rights tender.": "erfa_signed",
+            "Tendered a qualifying offer to restricted free agent John Smith": "rfa_tender",
+            "John Smith signed RFA tender": "rfa_signed",
+            "Placed the non-exclusive franchise tag on John Smith": "franchise",
+            "Signed franchise tag tender": None,
+            "Exercised fifth-year option on John Smith": "option",
+            "Declined his 5th year option": "option_declined",
+            "Signed a deal with a fifth-year option": None,
+            "Signed a four-year extension": "extension",
+            "Activated from the reserve/futures list": None,
+            "Traded for future considerations": None,
+            "Released a player who signed a reserve/future deal": None,
+            "Signed to future/reserve contracts": "future",
+            "Signed to a reserve/future contract": "future",
+            "Asked to Re-Sign": None,
+            "Signed unrestricted free agent": None,
+        }
+        for line, kind in examples.items():
+            with self.subTest(line=line):
+                self.assertEqual(nfl.classify(line), kind)
+
+    def test_group_and_unmatched_name(self):
+        with tempfile.TemporaryDirectory() as root:
+            file = Path(root) / "CHI-2025.html"
+            file.write_text("""<select><option selected>2025</option></select>
+            <table><tr><td class="nfl-c-transactions-report__date">01/06</td>
+            <td>Signed WR John Smith and RB Adam Jones to reserve/future contracts.
+            Released LB Tim Miles. Signed Jim Unknown to a future contract.</td></tr></table>""")
+            players = {
+                nfl.key(name): name
+                for name in ["John Smith", "Adam Jones", "Tim Miles"]
+            }
+            for _ in range(2):
+                nfl.club(self.db, "CHI", 2025, "2026-01-01", Path(root), players)
+            self.assertEqual(
+                self.db.execute("select observed,teams from annual").fetchall(),
+                [(2, 1)],
+            )
+            self.assertEqual(
+                self.db.execute("select count(*) from review").fetchone()[0], 1
+            )
+            file.write_text("<html>No transactions</html>")
+            with self.assertRaises(ValueError):
+                nfl.club(self.db, "CHI", 2025, "2026-01-02", Path(root), players)
+            self.assertEqual(
+                self.db.execute("select count(*) from events").fetchone()[0], 2
+            )
+
+    def test_distinct_decisions_and_reporting_dates(self):
+        for sid, day in [
+            ("scrape", "2025-03-13"),
+            ("verse:2025", "2025-03-13"),
+            ("club:DET:2025", "2025-03-11"),
+        ]:
+            nfl.add(self.db, sid, day, "DET", "erfa_signed", "A. Jones Jr.", "")
+        nfl.add(
+            self.db, "club:DET:2025", "2025-03-01", "DET", "erfa_tender", "A Jones", ""
+        )
+        self.assertEqual(
+            self.db.execute("select count(*) from events").fetchone()[0], 2
+        )
+        self.assertEqual(
+            self.db.execute("select count(*) from evidence").fetchone()[0], 4
+        )
+
+    def test_published_archive(self):
+        self.db.deserialize(gzip.decompress(nfl.ARCHIVE.read_bytes()))
+        self.assertEqual(self.db.execute("pragma integrity_check").fetchone()[0], "ok")
+        self.assertFalse(self.db.execute("pragma foreign_key_check").fetchall())
+        self.assertTrue(
+            set(r[0] for r in self.db.execute("select distinct team from events"))
+            <= nfl.MFL_TEAMS
+        )
+        self.assertEqual(
+            self.db.execute(
+                "select count(*) from evidence where source='scrape'"
+            ).fetchone()[0],
+            2712,
+        )
+        self.assertEqual(
+            self.db.execute(
+                "select count(*) from events where year=2025 and team='MIA' and kind='erfa_signed' and player in ('Kion Smith','Cameron Goode')"
+            ).fetchone()[0],
+            2,
+        )
+        self.assertEqual(
+            self.db.execute(
+                "select count(*) from events where year=2025 and team='CHI' and kind='future'"
+            ).fetchone()[0],
+            13,
+        )
+        self.assertIn(
+            "nfl-contracts.html", (nfl.ROOT / "R/nfl_realism_template.html").read_text()
+        )
+        self.assertNotIn("CONTRACT_DATA", nfl.PAGE.read_text())
