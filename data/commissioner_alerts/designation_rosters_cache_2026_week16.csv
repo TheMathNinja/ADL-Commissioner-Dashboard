@@ -41,6 +41,9 @@ NFC,DAL,Dallas Cowboys,14467,"Phillips, Del'Shawn LAC LB","Phillips, Del'Shawn",
 NFC,DAL,Dallas Cowboys,16165,"Spears, Tyjae TEN RB","Spears, Tyjae",TEN,RB,Active,IR,1.47,1,256.73,2023 3.07,,spears
 NFC,DAL,Dallas Cowboys,17148,"Collins, Alfred SFO DT","Collins, Alfred",SFO,DT,Active,IR,1.14,3,256.73,2025 4.04,,collins
 NFC,DAL,Dallas Cowboys,13839,"Sieler, Zach MIA DT","Sieler, Zach",MIA,DT,Active,IR,16.5,2,256.73,2025 RRFA,,sieler
+NFC,DAL,Dallas Cowboys,14328,"Wingard, Andrew ARI S","Wingard, Andrew",ARI,S,Active,IR-R,1.1,1,256.73,2026 UFA,,wingard
+NFC,DAL,Dallas Cowboys,16419,"Szmyt, Andre CLE PK","Szmyt, Andre",CLE,PK,Active,,1.1,1,256.73,2026 UFA,,szmyt
+NFC,DAL,Dallas Cowboys,17169,"Stout, Upton SFO CB","Stout, Upton",SFO,CB,Active,,1.1,1,256.73,2026 UFA,,stout
 NFC,DAL,Dallas Cowboys,16311,"Howden, Jordan NOS S","Howden, Jordan",NOS,S,Taxi,,1.1,1,256.73,2026 UFA,,howden
 NFC,DAL,Dallas Cowboys,13303,"Elliott, Jake PHI PK","Elliott, Jake",PHI,PK,Taxi,,1.1,1,256.73,2026 UFA,,elliott
 NFC,DAL,Dallas Cowboys,15913,"Benford, Christian BUF CB","Benford, Christian",BUF,CB,Taxi,,1.1,1,256.73,2026 ERFA,,benford
@@ -267,6 +270,7 @@ NFC,DET,Detroit Lions,16586,"Rattler, Spencer NOS QB","Rattler, Spencer",NOS,QB,
 NFC,DET,Detroit Lions,16726,"Tampa, T.J. BAL CB","Tampa, T.J.",BAL,CB,Active,,1.1,1,266.44,2026 UFA,,tampa
 NFC,DET,Detroit Lions,14918,"Terrell, A.J. ATL CB","Terrell, A.J.",ATL,CB,Active,,1.1,1,266.44,2026 UFA,,terrell
 NFC,DET,Detroit Lions,14322,"Edwards, T.J. CHI LB","Edwards, T.J.",CHI,LB,Active,,2,1,266.44,2026 UFA,,edwards
+NFC,DET,Detroit Lions,12437,"Myers, Jason SEA PK","Myers, Jason",SEA,PK,Active,,1.1,1,266.44,2026 UFA,,myers
 NFC,DET,Detroit Lions,16654,"Elliss, Jonah DEN DE","Elliss, Jonah",DEN,DE,INJURED_RESERVE,IR,1.1,2,266.44,2024 4.23,,elliss
 NFC,DET,Detroit Lions,14783,"Hurts, Jalen PHI QB","Hurts, Jalen",PHI,QB,INJURED_RESERVE,IR,25.87,4,266.44,2024 iEXT,,hurts
 NFC,DET,Detroit Lions,17107,"Ferguson, Terrance LAR TE","Ferguson, Terrance",LAR,TE,INJURED_RESERVE,IR,1.76,3,266.44,2025 2.11,,ferguson
@@ -947,7 +951,7 @@ AFC,NYJ,New York Jets,17690,"Hughes, Parker JAC LB","Hughes, Parker",JAC,LB,INJU
 AFC,NYJ,New York Jets,11675,"Adams, Davante LAR WR","Adams, Davante",LAR,WR,INJURED_RESERVE,IR-R,23.96,1,248.08,2024 UFA,,adams
 AFC,NYJ,New York Jets,13839,"Sieler, Zach MIA DT","Sieler, Zach",MIA,DT,INJURED_RESERVE,IR,4.75,2,248.08,2026 UFA,,sieler
 AFC,NYJ,New York Jets,12772,"Murray, Eric JAC S","Murray, Eric",JAC,S,INJURED_RESERVE,,1.1,1,248.08,2026 UFA,,murray
-AFC,NYJ,New York Jets,14328,"Wingard, Andrew ARI S","Wingard, Andrew",ARI,S,INJURED_RESERVE,,1.3,1,248.08,2026 UFA,,wingard
+AFC,NYJ,New York Jets,14328,"Wingard, Andrew ARI S","Wingard, Andrew",ARI,S,INJURED_RESERVE,IR-R,1.3,1,248.08,2026 UFA,,wingard
 AFC,BAL,Baltimore Ravens,14779,"Herbert, Justin LAC QB","Herbert, Justin",LAC,QB,Active,,15.59,3,262.58,2023 iEXT,,herbert
 AFC,BAL,Baltimore Ravens,15346,"Rousseau, Gregory BUF DE","Rousseau, Gregory",BUF,DE,Active,,7.37,2,262.58,2024 iEXT,,rousseau
 AFC,BAL,Baltimore Ravens,15711,"Walker III, Kenneth KCC RB","Walker III, Kenneth",KCC,RB,Active,,10.99,1,262.58,2025 iEXT,,walker iii
