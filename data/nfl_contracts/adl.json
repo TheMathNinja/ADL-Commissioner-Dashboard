@@ -1,0 +1,276 @@
+{
+  "2021": {
+    "checked": "2026-12-26",
+    "counts": {
+      "erfa_signed": [
+        46,
+        25
+      ],
+      "erfa_tender": [
+        46,
+        25
+      ],
+      "extension": [
+        73,
+        29
+      ],
+      "franchise": [
+        8,
+        8
+      ],
+      "future": [
+        167,
+        30
+      ],
+      "inseason": [
+        61,
+        25
+      ],
+      "offseason": [
+        12,
+        7
+      ],
+      "option": [
+        3,
+        2
+      ],
+      "rfa_signed": [
+        29,
+        22
+      ],
+      "rfa_tender": [
+        43,
+        26
+      ]
+    }
+  },
+  "2022": {
+    "checked": "2026-12-26",
+    "counts": {
+      "erfa_signed": [
+        62,
+        27
+      ],
+      "erfa_tender": [
+        62,
+        27
+      ],
+      "extension": [
+        56,
+        18
+      ],
+      "franchise": [
+        2,
+        2
+      ],
+      "future": [
+        160,
+        30
+      ],
+      "inseason": [
+        40,
+        18
+      ],
+      "offseason": [
+        16,
+        7
+      ],
+      "option": [
+        5,
+        5
+      ],
+      "rfa_signed": [
+        35,
+        24
+      ],
+      "rfa_tender": [
+        42,
+        26
+      ]
+    }
+  },
+  "2023": {
+    "checked": "2026-12-26",
+    "counts": {
+      "erfa_signed": [
+        63,
+        26
+      ],
+      "erfa_tender": [
+        63,
+        26
+      ],
+      "extension": [
+        112,
+        29
+      ],
+      "franchise": [
+        10,
+        10
+      ],
+      "future": [
+        225,
+        29
+      ],
+      "inseason": [
+        42,
+        17
+      ],
+      "offseason": [
+        70,
+        25
+      ],
+      "option": [
+        6,
+        5
+      ],
+      "rfa_signed": [
+        32,
+        19
+      ],
+      "rfa_tender": [
+        43,
+        25
+      ]
+    }
+  },
+  "2024": {
+    "checked": "2026-12-26",
+    "counts": {
+      "erfa_signed": [
+        75,
+        27
+      ],
+      "erfa_tender": [
+        75,
+        27
+      ],
+      "extension": [
+        133,
+        30
+      ],
+      "franchise": [
+        11,
+        11
+      ],
+      "future": [
+        246,
+        31
+      ],
+      "inseason": [
+        75,
+        23
+      ],
+      "offseason": [
+        58,
+        23
+      ],
+      "option": [
+        3,
+        3
+      ],
+      "rfa_signed": [
+        17,
+        13
+      ],
+      "rfa_tender": [
+        23,
+        16
+      ]
+    }
+  },
+  "2025": {
+    "checked": "2026-12-26",
+    "counts": {
+      "erfa_signed": [
+        78,
+        31
+      ],
+      "erfa_tender": [
+        78,
+        31
+      ],
+      "extension": [
+        93,
+        25
+      ],
+      "franchise": [
+        10,
+        10
+      ],
+      "future": [
+        249,
+        30
+      ],
+      "inseason": [
+        59,
+        21
+      ],
+      "offseason": [
+        34,
+        13
+      ],
+      "option": [
+        2,
+        2
+      ],
+      "rfa_signed": [
+        20,
+        17
+      ],
+      "rfa_tender": [
+        32,
+        25
+      ]
+    }
+  },
+  "2026": {
+    "checked": "2026-12-26",
+    "counts": {
+      "erfa_signed": [
+        66,
+        26
+      ],
+      "erfa_tender": [
+        66,
+        26
+      ],
+      "extension": [
+        113,
+        30
+      ],
+      "franchise": [
+        5,
+        5
+      ],
+      "future": [
+        252,
+        32
+      ],
+      "inseason": [
+        44,
+        19
+      ],
+      "market_designations": [
+        29,
+        15
+      ],
+      "offseason": [
+        69,
+        26
+      ],
+      "option": [
+        4,
+        4
+      ],
+      "rfa_signed": [
+        17,
+        11
+      ],
+      "rfa_tender": [
+        26,
+        15
+      ]
+    }
+  }
+}

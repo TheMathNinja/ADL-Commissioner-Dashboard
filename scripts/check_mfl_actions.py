@@ -21,6 +21,7 @@ REQUIRED = {
         'lineup-designation-snapshots': (1, 1),
         'live-commissioner-alert-dry-run': (1, 1),
         'mfl-poll-page-probe': (1, 1),
+        'nfl-contract-activity': (1, 0),
         'offseason-inactivity-monitor': (1, 1),
         'resend-commissioner-error-checker': (2, 2),
         'resend-saladj-digest': (1, 1),

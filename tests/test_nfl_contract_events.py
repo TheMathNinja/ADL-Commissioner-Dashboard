@@ -113,3 +113,94 @@ class ContractEvents(unittest.TestCase):
             "nfl-contracts.html", (nfl.ROOT / "R/nfl_realism_template.html").read_text()
         )
         self.assertNotIn("CONTRACT_DATA", nfl.PAGE.read_text())
+
+
+class ADLComparison(unittest.TestCase):
+    def test_awards_separate_player_copies_and_later_auctions(self):
+        import adl_contract_activity as adl
+        from datetime import datetime
+
+        def win(day, club, amount):
+            return dict(
+                type="AUCTION_WON",
+                transaction=f"12345|{amount}|",
+                franchise=club,
+                timestamp=str(
+                    int(datetime(2025, 4, day, 12, tzinfo=adl.ET).timestamp())
+                ),
+            )
+
+        rows = [
+            win(1, "0001", 0),
+            win(1, "0001", 0),
+            win(3, "0017", 1000),
+            win(8, "0001", "25.00"),
+            dict(type="AUCTION_BID"),
+        ]
+        payload = {"transactions": {"transaction": rows}}
+        self.assertEqual(len(adl.future_wins(payload, 2025)), 2)
+        rows.append(win(9, "0002", 5000))
+        with self.assertRaises(ValueError):
+            adl.future_wins(payload, 2025)
+
+    def test_contract_ledger(self):
+        import adl_contract_activity as adl
+
+        summary = [["Club", "ERFA1", "RFA 1", "FT", "5YO", "BR/mEXT 1"]]
+        summary.extend([[t] for t in sorted(adl.MFL_TEAMS)])
+        summary[1].extend(
+            ["A. One", "B. Two (ERFA)", "C. Three (EFT)", "D. Four", "E. Five (mEXT)"]
+        )
+        summary[2].extend(["", "", "A. Six (TT)"])
+        header = ["TENDERED PLAYER", "FRAN", "TAG", "HIGH BIDDER", "DECISION"]
+        ht = ["NFC PLAYER", "GM", "old", "yrs", "EXT YRS", "5YO", "WEEK"]
+        tabs = {
+            "Summary": summary,
+            "FT Auc": [
+                ["name", "FRAN", "TAG"],
+                ["C. Three", "ARI", "EFT"],
+                ["Other", "DEN", "NEFT"],
+            ],
+            "NFC RFA": [header, ["Player", "ARI", "SRFA", "ARI", "Retain"]],
+            "AFC RFA": [header, ["Player", "BAL", "ORFA", "CIN", "Transfer"]],
+            "EXT": [
+                ht + ["AFC PLAYER"] + ht[1:],
+                [],
+                ["F. Six", "ARI", "", "", "1", "", "0"],
+                ["Visual Aid"],
+            ],
+        }
+        rows = adl.read_contracts(tabs)
+        self.assertEqual(len(rows["erfa_signed"]), 2)
+        self.assertEqual(rows["erfa_signed"], rows["erfa_tender"])
+        self.assertEqual(len(rows["franchise"]), 2)
+        self.assertEqual(len(rows["rfa_tender"]), 2)
+        for k in ("extension", "market_designations", "rfa_signed", "option"):
+            self.assertEqual(len(rows[k]), 1)
+        del summary[-1]
+        with self.assertRaises(ValueError):
+            adl.read_contracts(tabs)
+
+    def test_comparison_view(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.deserialize(gzip.decompress(nfl.ARCHIVE.read_bytes()))
+        self.assertEqual(
+            db.execute(
+                "select adl_count from contract_comparison where year=2025 and kind='erfa_signed'"
+            ).fetchone(),
+            (78,),
+        )
+        self.assertEqual(
+            db.execute(
+                "select sum(observed) from adl_annual where year between 2021 and 2025 and kind='future'"
+            ).fetchone(),
+            (1047,),
+        )
+        self.assertEqual(
+            db.execute(
+                "select count(*) from contract_comparison where kind='option_declined' and adl_minus_nfl is not null"
+            ).fetchone(),
+            (0,),
+        )
+        self.assertNotIn('id="adl" type="number"', nfl.PAGE.read_text())

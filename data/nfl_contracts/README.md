@@ -1,12 +1,30 @@
-# NFL contract activity
+# ADL and NFL contract activity
 
-[Open Contract Activity](https://themathninja.github.io/ADL-Commissioner-Dashboard/nfl-contracts.html) from the NFL Realism Report. Enter an ADL count for the same decision and calendar year to display the difference. Browser inputs are temporary. This research does not read or write MFL rosters, evaluate compliance or alter bylaws.
+[Open Contract Activity](https://themathninja.github.io/ADL-Commissioner-Dashboard/nfl-contracts.html) from the NFL Realism Report. Select a year or decision to see ADL counts, observed NFL counts and ADL minus NFL. [Download all comparisons](../../docs/downloads/contract-comparisons.csv). This research does not read or write MFL rosters, evaluate compliance or alter bylaws.
 
-## What a count means
+## ADL sources and interpretation
+
+The comparison starts in 2021. [ADL bylaws](https://docs.google.com/document/d/12l8eriNPrC1aY9LRgPlXQHJtNxSfOzmnfv0zJBUY1jU/edit) sections VIII and X explain why a few categories differ. The dashboard shows player decisions per team using 32 as the denominator for both leagues. Each separately owned conference copy can count. Raw ADL workbooks and transaction responses remain outside this repository. Missing counts and gaps are blank in the CSV.
+
+| Decision | ADL measure |
+| --- | --- |
+| Reserve/future | MFL league 60206 opening spring auction wins, including zero-dollar awards. Deduplicate by franchise and player ID within the first 96 hours of March/April awards. Validate the $0–$100,000 budget and $1,000 increments. Later roster cuts and trades do not change the league count. Team participation reflects the initial award. |
+| ERFA | Count each named Summary ERFA slot plus explicit ERFA markers in RFA slots. Tendering automatically assigns one year. The same action appears under both measures. |
+| Franchise | Combine Summary with FT Auc by franchise. Include EFT and NEFT. Exclude TT. Some exclusive tags skipped auction and some later tags appear only on FT Auc. |
+| RFA tender | Count the AFC and NFC RFA auction ledgers. The 2025 Summary lists one extra Cincinnati RRFA. The ledgers and MFL RFA auction both have 32, so the report uses 32. |
+| RFA signing | Proxy for uncontested tender acceptance using retained players with the tendering franchise as high bidder. Excludes matched offers, transfers and missing high bidders. |
+| Extensions | Standard EXT filings across both conferences, with separate oEXT and iEXT tabs in 2023. Use week zero for offseason. Exclude buyouts and market auction tags. Show mEXT designations separately because the player can transfer. |
+| Options | Named 5YO declarations in Summary. There is no reliable decline ledger. An eligible player without a declaration is not counted as an explicit decline. |
+
+The monthly job reads the current year's Google Sheet with the existing service account and the MFL transactions export through the shared request budget. In January through March it also finalizes the prior year. For new seasons it looks up the exact title `YYYY ADL Contract Admin` among sheets visible to that account. It needs read access to the new annual sheet. Incomplete reads, unrecognized layouts or large count regressions stop publication. Closed years remain frozen in `adl.json`. Its count arrays contain decisions and participating teams, in that order.
+
+For an offline backfill, put private files named `YYYY-admin.json` (tab titles mapped to formatted rows of cells for Summary, FT Auc, AFC RFA, NFC RFA, EXT or oEXT and iEXT) and `YYYY-transactions.json` (MFL export) outside the repository. Run `python scripts/adl_contract_activity.py --archive PATH`, then `python scripts/nfl_contract_events.py --render`. The database stores ADL aggregates in `adl_annual`. The view `contract_comparison` joins them to NFL observations. Only the aggregate JSON, comparison CSV, SQLite archive and rendered page are updated by the scheduled job.
+
+## NFL counting rules
 
 The published measure counts distinct players on a team for a decision in a calendar year. For example, a January 2025 reserve/future deal counts in 2025. A tender and its signing are separate. Repeated reports of the same decision collapse even if reported on different dates. Two separate transactions of the same type for one player and franchise in a year also collapse. See the underlying evidence for dates. Compare years with similar source coverage. Avoid interpreting a missing report as zero or an ADL excess over the observed count as proof of a rules problem.
 
-* ERFA history uses the original NFL.com signings scrape and nflverse FA03 rows, first observed in 1993. The 2,712 historical scrape entries all have a matching league record after normalizing Mike Jackson's name. The initial scrape covers the 1965–2025 search window. Its first reported transaction is from 1966. The original export is kept outside this repository. The archive contains only relevant NFL facts, source row identifiers and provider names.
+* ERFA history uses the original NFL.com signings scrape and nflverse FA03 rows, first observed in 1993. The 2,712 historical scrape entries all have a matching league record after normalizing Mike Jackson's name. The initial scrape covers the 1965–2025 search window. Its first reported transaction is from 1966. The original export is kept outside this repository. The scrape import contains only relevant NFL facts, source row identifiers and provider names.
 * nflverse releases by league season. The collector groups by the actual transaction date. It never treats an ordinary January signing as a reserve/future contract or converts FS01 to a tender. The NFL.com and nflverse reports have substantial overlap.
 * Club transaction logs start in 2021, matching the ADL historical report window. The collector checks all 32 official sites. Dallas has no readable table at the shared URL pattern. Even a readable table can omit classes of transactions. Each club's coverage and player reporting can vary by year. No category has verified league-wide completeness.
 * Only explicit club wording supplies reserve/future signings, designations, extensions and options. Contract extensions include announced agreements. Tender types are classified separately from signatures. Unspecified tender offers, activations, unrecognized names and ambiguous reports can appear in the review queue. A recognized subset of a group can count while its remaining names await review.

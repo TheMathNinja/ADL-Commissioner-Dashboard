@@ -426,7 +426,38 @@ def collect(db, args, today):
         raise ValueError("Futures backfill missing")
 
 
+def comparisons(db):
+    """Join independent league aggregates. No row means unknown, never zero."""
+    adl = json.loads((ROOT / "data/nfl_contracts/adl.json").read_text())
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS adl_annual (
+        year INTEGER, kind TEXT, observed INTEGER CHECK(observed>0),
+        teams INTEGER CHECK(teams BETWEEN 1 AND 32 AND teams<=observed),
+        checked TEXT NOT NULL, PRIMARY KEY(year,kind)
+    );
+    DELETE FROM adl_annual;
+    CREATE VIEW IF NOT EXISTS contract_comparison AS
+      WITH years AS (SELECT DISTINCT year FROM adl_annual UNION SELECT year FROM annual WHERE year >= 2021),
+           kinds AS (SELECT DISTINCT kind FROM annual)
+      SELECT y.year, k.kind, a.observed AS adl_count, n.observed AS nfl_observed,
+             a.observed - n.observed AS adl_minus_nfl, a.teams AS adl_teams,
+             n.teams AS nfl_teams, a.checked AS adl_checked
+      FROM years y CROSS JOIN kinds k
+      LEFT JOIN adl_annual a ON a.year=y.year AND a.kind=k.kind
+      LEFT JOIN annual n ON n.year=y.year AND n.kind=k.kind;
+    """)
+    for year, record in adl.items():
+        for kind, (count, teams) in record["counts"].items():
+            db.execute(
+                "INSERT INTO adl_annual VALUES(?,?,?,?,?)",
+                (int(year), kind, count, teams, record["checked"]),
+            )
+    db.commit()
+    return adl
+
+
 def publish(db, archive=ARCHIVE, page=PAGE):
+    adl = comparisons(db)
     db.execute("VACUUM")
     sources = {
         sid: [provider, url, status, checked, rows]
@@ -436,6 +467,7 @@ def publish(db, archive=ARCHIVE, page=PAGE):
     }
     data = {
         "labels": LABELS,
+        "adl": adl,
         "sources": sources,
         "rows": list(
             db.execute(
@@ -453,6 +485,25 @@ def publish(db, archive=ARCHIVE, page=PAGE):
         "CONTRACT_DATA", json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     )
     archive.parent.mkdir(parents=True, exist_ok=True)
+    with (archive.parent / "contract-comparisons.csv").open("w", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        result = db.execute("SELECT * FROM contract_comparison ORDER BY year DESC,kind")
+        writer.writerow(
+            [col[0] for col in result.description] + ["adl_basis", "nfl_coverage"]
+        )
+        basis = {
+            "future": "R/F auction wins",
+            "erfa_signed": "Automatic one-year ERFA contracts",
+            "erfa_tender": "ERFA designations",
+            "extension": "Standard EXT only",
+            "rfa_signed": "Proxy - original high bidder retained",
+            "rfa_tender": "RFA auction ledger",
+            "franchise": "EFT and NEFT",
+            "option": "5YO declarations",
+            "option_declined": "Not recorded",
+        }
+        for row in result:
+            writer.writerow([*row, basis[row[1]], "Partial"])
     temp = archive.with_suffix(".tmp")
     temp.write_bytes(gzip.compress(db.serialize(), mtime=0))
     temp.replace(archive)

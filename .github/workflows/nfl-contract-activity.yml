@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/nfl-contract-activity.yml'
       - 'scripts/nfl_contract_events.py'
+      - 'scripts/adl_contract_activity.py'
+      - 'data/nfl_contracts/adl.json'
       - 'config/nfl_club_*'
       - 'R/nfl_contracts.html'
       - 'tests/test_nfl_contract_events.py'
@@ -45,16 +47,22 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install beautifulsoup4==4.15.0
+      - run: python -m pip install 'google-auth[requests]>=2.38,<3'
+      - name: Read current ADL contract filings and auction awards
+        env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: python scripts/adl_contract_activity.py
       - run: python scripts/nfl_contract_events.py
       - run: python -m unittest discover -s tests -p test_nfl_contract_events.py -v
       - name: Publish only the contract report and its evidence
         run: |
           set -euo pipefail
-          git add -- docs/nfl-contracts.html docs/downloads/nfl-contracts.sqlite.gz
+          git add -- data/nfl_contracts/adl.json docs/downloads/contract-comparisons.csv docs/nfl-contracts.html docs/downloads/nfl-contracts.sqlite.gz
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Refresh NFL contract activity'
+          git commit -m 'Refresh ADL and NFL contract comparisons'
           for attempt in 1 2 3; do
             git fetch --depth=2 origin main
             git rebase --onto origin/main HEAD~1
