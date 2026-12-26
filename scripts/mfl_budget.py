@@ -80,7 +80,9 @@ def _grant():
     import random
     end = time.monotonic() + 60
     stale = 0
-    for attempt in range({"optional": 4, "routine": 8}.get(_workload(), 32)):
+    lane = _workload()
+    probes = {"optional": 4, "routine": 8}.get(lane, 32)
+    for attempt in range(probes):
         started = time.monotonic()
         if started >= end:
             break
@@ -97,6 +99,8 @@ def _grant():
                     break
                 continue
             return permit
+        if attempt + 1 == probes:
+            break
         # Respect the full refusal window. Early polls spend quota even
         # when the coordinator correctly refuses to issue another grant.
         delay = permit / 1000 + random.uniform(0, .090 / (1 + attempt)**2)
@@ -104,6 +108,10 @@ def _grant():
         # slot. Compensate for latency only in the extra wait.
         if attempt >= 2 and permit <= 1000:
             delay += max(0, 1 - (time.monotonic() - started))
+        # Background readers yield extra slots after repeated contention.
+        # Spread clients across the burst without adding polls or shortening waits.
+        if lane in ("routine", "optional") and attempt >= 2 and permit <= 2000:
+            delay += random.uniform(1, min(6, attempt + 1))
         if time.monotonic() + delay >= end:
             break
         time.sleep(delay)
