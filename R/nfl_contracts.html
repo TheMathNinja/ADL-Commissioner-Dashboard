@@ -52,7 +52,13 @@ td button{border:0;padding:2px 6px;background:transparent;text-decoration:underl
 <div><strong id="perTeam"></strong>Per team · ADL / NFL</div>
 </div>
 <p id="basis"></p>
-<p id="coverage"></p><p class="note" id="note"></p><p id="gaps" class="note"></p>
+<p id="coverage"></p>
+<div id="audit" hidden>
+<h3>How the NFL signing count was built</h3>
+<p id="mix"></p>
+<p class="note">A matched signing pairs ERFA status with a separate re-signing report for the same player and club. The two league feeds overlap. These figures cannot establish league-wide completeness.</p>
+<details id="exceptions"><summary id="outcomes"></summary><p>Excluded from signings. Unresolved means the sources checked do not establish the outcome. Other tenders may be missing altogether.</p><div id="unconfirmed"></div></details>
+</div><p class="note" id="note"></p><p id="gaps" class="note"></p>
 </section>
 <section><div class="heading"><h2 id="comparison"></h2><span><b class="adlText">ADL</b> / <b class="nflText">Observed NFL</b></span></div>
 <p class="note">Choose a year to see all decisions. A dash means there is no usable count. Each bar pair shares a scale.</p>
@@ -66,16 +72,16 @@ td button{border:0;padding:2px 6px;background:transparent;text-decoration:underl
 <label>Team<select id="team"></select></label><button id="save">Download filtered CSV</button><small id="shown"></small></div>
 <div class="scroll"><table><thead><tr><th>Team</th><th>Player</th><th>First report</th><th>Evidence</th></tr></thead><tbody id="players"></tbody></table></div>
 </section>
-<details><summary id="reviewTitle">Source review</summary><p>These excerpts need interpretation or a name check. Only recognized names with a classified decision enter the totals. A review item can be a partial match or an unrelated event.</p>
+<details><summary id="reviewTitle">Source review</summary><p>These excerpts need interpretation or a name check. Unverified ESPN entries and conflicting tender labels are excluded from totals. A review item can be a partial match or an unrelated event.</p>
 <div class="scroll"><table><thead><tr><th>Source</th><th>Date</th><th>Reason</th><th>Report excerpt</th></tr></thead><tbody id="checks"></tbody></table></div></details>
 <details><summary>Counting rules and database</summary>
 <p>Each player counts once per franchise, decision and calendar year. A tender and its signing are separate decisions. January and February reserve/future deals count in the year signed. A player can have several types of decisions. Both leagues have 32 teams. Per-team figures use all 32, including teams without observed activity. NFL coverage is incomplete.</p>
 <p>ADL figures cover 2021 onward. They come from annual Contract Admin filings and MFL auction awards. The same player in different conferences can count twice. ADL player records stay private. <a href="https://github.com/TheMathNinja/ADL-Commissioner-Dashboard/blob/main/data/nfl_contracts/README.md">Read the comparison rules</a>.</p>
-<p>ERFA history combines the original NFL.com archive with nflverse FA03 records and explicit club announcements. The two league feeds overlap. Other categories use official club wording. Extensions include announced agreements. Franchise tags count designations. Fifth-year options separate exercise and decline. Unspecified tender types stay in review.</p>
+<p>ERFA history combines the original NFL.com archive with nflverse FA03 records and club announcements. From 2021, Pro Football Rumors adds signing, tender and option reports. ESPN signing labels require corroboration. Report dates can differ from effective dates. Extensions include announced agreements. Franchise tags count designations. Fifth-year options separate exercise and decline. Unspecified tender types stay in review.</p>
 <p>Club reports vary in detail. Name changes, missing roster IDs and compound announcements can cause omissions or duplicate identities. Team totals count franchises with at least one observed player. Coverage counts readable logs, regardless of which moves a club discloses.</p>
 <a href="downloads/nfl-contracts.sqlite.gz">Download SQLite database with source evidence (.gz)</a></details>
 </main><script>
-const {rows,sources,review,labels,adl}=CONTRACT_DATA;
+const {rows,sources,review,labels,adl,audit}=CONTRACT_DATA;
 const el=id=>document.getElementById(id), year=el('year'), kind=el('kind'), team=el('team');
 const latest=Object.values(sources).map(s=>s[3]).sort().at(-1);
 const years=Array.from({length:Number(latest.slice(0,4))-1992},(_,i)=>Number(latest.slice(0,4))-i);
@@ -84,12 +90,20 @@ options(kind,Object.entries(labels)); options(year,years.map(y=>[y,y===years[0]?
 year.value=years[1];el('stamp').textContent='Monthly benchmarks for bylaw review  ·  Updated '+latest;
 function cell(tr,value){const td=tr.insertCell();td.textContent=value;return td}
 function link(td,id,title){const [provider,url]=sources[id];const a=document.createElement('a');a.href=id==='scrape'?'https://www.nfl.com/transactions/league/signings/'+year.value+'/'+Number(td.parentNode.cells[2].textContent.slice(5,7)):url;a.textContent=title||provider;a.target='_blank';a.rel='noopener';td.append(a)}
-function stats(rs){return [rs.length||'—',new Set(rs.map(r=>r[1])).size||'—',rs.filter(r=>r[5].startsWith('club:')&&!r[5].includes('verse:')&&!r[5].includes('scrape')).length]}
+function stats(rs){return [rs.length||'—',new Set(rs.map(r=>r[1])).size||'—']}
 let subset=[],filtered=[];
 function list(){
  filtered=subset.filter(r=>(!team.value||team.value===r[1])&&r[3].toLowerCase().includes(el('search').value.toLowerCase().trim()));
  el('players').replaceChildren();el('shown').textContent=filtered.length+' of '+subset.length+' records';
- for(const [,t,,name,day,ids] of filtered){const tr=el('players').insertRow();cell(tr,t);cell(tr,name);cell(tr,day);const td=cell(tr,'');for(const id of ids.split(','))link(td,id)}
+ for(const [yr,t,k,name,day,ids] of filtered){const tr=el('players').insertRow();cell(tr,t);cell(tr,name);cell(tr,day);const td=cell(tr,'');for(const id of ids.split(','))link(td,id);
+   if(k==='erfa_signed'){
+     const [basis,tenders]=audit[yr]?.[t+' '+name]||[];
+     if(basis==='matched'){
+       for(const id of tenders?.split(',')||[])link(td,id,'Tender');
+       td.append(' · Matched')
+     }else if(basis==='supplement')td.append(' · Additional report')
+   }
+ }
 }
 const dash='—';
 function gap(a,n){if(a==null||!n)return dash;return (a>n?'+':'')+(a-n)}
@@ -108,13 +122,13 @@ function basis(k,record){
  };
  return notes[k];
 }
-function compare(y,k,count,teams,extra,clubs,missing){
+function compare(y,k,count,teams,clubs,missing){
  const record=adl[y], [a,t]=record?.counts[k]||[], n=Number(count)||null;
  el('adl').textContent=a??dash;
  el('gap').textContent=gap(a,n);
  el('perTeam').textContent=[a,n].map(v=>v==null?dash:(v/32).toFixed(2)).join(' / ');
  el('basis').textContent=(!record?'ADL data unavailable for this year. ':!a&&k!=='option_declined'?'No ADL count recorded. ':'')+basis(k,record)+(record?' ADL checked '+record.checked+'.':'');
- el('coverage').textContent='Teams represented · ADL '+(t??dash)+' / NFL '+teams+(clubs.length?'   ·   NFL logs read '+(clubs.length-missing.length)+'/32':'')+(k==='erfa_signed'&&clubs.length&&n?'   ·   Club-only NFL records '+extra:'');
+ el('coverage').textContent='Teams represented · ADL '+(t??dash)+' / NFL '+teams+(clubs.length?'   ·   NFL logs read '+(clubs.length-missing.length)+'/32':'');
  el('seasonTitle').textContent=y+' · All decisions';
  el('season').replaceChildren();
  for(const [id,label] of Object.entries(labels)){
@@ -126,13 +140,33 @@ function compare(y,k,count,teams,extra,clubs,missing){
    for(const value of [val??dash,obs,gap(val,Number(obs)),teamsA??dash,teamsN])cell(tr,value)
  }
 }
+function evidenceSummary(y,k){
+ const entries=Object.entries(audit[y]||{});
+ const visible=k==='erfa_signed'&&entries.length>0;
+ el('audit').hidden=!visible;
+ if(!visible)return;
+ const count=b=>entries.filter(([,v])=>v[0]===b).length;
+ el('mix').textContent=count('league')+' in NFL.com or nflverse + '+count('supplement')+' additional direct reports + '+count('matched')+' matched signings';
+ el('outcomes').textContent=count('unresolved')+' unresolved tenders · '+count('withdrawn')+' documented withdrawals';
+ el('exceptions').hidden=!count('unresolved')&&!count('withdrawn');
+ el('unconfirmed').replaceChildren();
+ for(const [name,[basis,ids,url]] of entries){
+   if(!['withdrawn','unresolved'].includes(basis))continue;
+   const p=document.createElement('p');p.append(name+' · ');
+   for(const id of ids.split(',')){link(p,id);p.append(' ')}
+   if(url){const a=document.createElement('a');a.href=url;a.textContent='Withdrawal';p.append(' · ',a)}
+   el('unconfirmed').append(p)
+ }
+}
 function render(){
  const y=Number(year.value),k=kind.value,rs=rows.filter(r=>r[2]===k);
- subset=rs.filter(r=>r[0]===y);const [count,teams,extra]=stats(subset);
+ subset=rs.filter(r=>r[0]===y);const [count,teams]=stats(subset);
  const clubs=Object.entries(sources).filter(([id,s])=>s[0]==='club'&&id.endsWith(':'+y));
  const missing=clubs.filter(([,s])=>s[2]!=='read').map(([id,s])=>id.split(':')[1]+' ('+s[2]+')');
- el('total').textContent=count;compare(y,k,count,teams,extra,clubs,missing);
- el('note').textContent=(k==='erfa_signed'?'Club only counts signings absent from the league records available for that year. ':'This category depends on club reports. ')+(missing.length?'Missing or stale logs include '+missing.join(', ')+'. ':'')+(y<2021?'No club logs before 2021. ':'')+(y===years[0]?'Year in progress.':'');
+ el('total').textContent=count;compare(y,k,count,teams,clubs,missing);
+ evidenceSummary(y,k);
+ const espn=Object.entries(sources).filter(([id,s])=>s[0]==='ESPN'&&id.endsWith(':'+y)&&s[2]==='read').length;
+ el('note').textContent=(k==='erfa_signed'&&y>=2021?'ESPN logs read '+espn+'/32. ':'')+(missing.length?'Missing or stale logs include '+missing.join(', ')+'. ':'')+(y<2021?'No club logs before 2021. ':'')+(y===years[0]?'Year in progress.':'');
  const represented=new Set(subset.map(r=>r[1]));
  const silent=clubs.filter(([,s])=>s[2]==='read').map(([id])=>id.split(':')[1]).filter(t=>!represented.has(t));
  el('gaps').textContent=silent.length?'Readable logs without a matching player in the combined data include '+silent.join(', ')+'.':'';
@@ -152,11 +186,14 @@ function render(){
    cell(tr,'').append(bar)
  }
  const pending=review.filter(r=>r[0].endsWith(':'+y));el('reviewTitle').textContent=y+' source review · '+pending.length+' items across all decisions';el('checks').replaceChildren();
- for(const [id,day,reason,detail] of pending){const tr=el('checks').insertRow();link(cell(tr,''),id,id.split(':')[1]);cell(tr,day);cell(tr,reason);cell(tr,detail)}
+ for(const [id,day,reason,detail] of pending){const tr=el('checks').insertRow();link(cell(tr,''),id,id.startsWith('pfr:')?'Pro Football Rumors':id.split(':')[1]);cell(tr,day);cell(tr,reason);cell(tr,detail)}
 }
 el('save').onclick=()=>{
  const quote=s=>'"'+String(s).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
- const csv=[['year','team','decision','player','first_report','sources'],...filtered].map(r=>r.map(quote).join(',')).join('\r\n');
+ const csv=[['year','team','decision','player','first_report','sources','erfa_basis','erfa_tender_sources'],...filtered.map(r=>{
+   const [basis,ids]=r[2]==='erfa_signed'&&audit[r[0]]?.[r[1]+' '+r[3]]||[];
+   return [...r,basis||'',ids||'']
+ })].map(r=>r.map(quote).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=year.value+'-'+kind.value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
 year.onchange=kind.onchange=render;team.onchange=list;el('search').oninput=list;render();

@@ -83,6 +83,88 @@ class ContractEvents(unittest.TestCase):
             self.db.execute("select count(*) from evidence").fetchone()[0], 4
         )
 
+    def test_erfa_report_matching(self):
+        db = self.db
+        # No signing from a tender, an uncorroborated news report or another franchise.
+        nfl.add(
+            db, "club:CHI:2025", "2025-03-01", "CHI", "erfa_tender", "Test Player", ""
+        )
+        nfl.candidate(
+            db, "espn:DET:2025", "2025-03-02", "DET", "Test Player", "ERFA signing"
+        )
+        nfl.candidate(
+            db, "club:CHI:2025", "2025-02-28", "CHI", "Test Player", "Re-signed"
+        )
+        nfl.reconcile(db)
+        self.assertEqual(
+            db.execute("SELECT basis FROM erfa_audit").fetchall(), [("unresolved",)]
+        )
+        nfl.candidate(
+            db, "club:CHI:2025", "2025-03-04", "CHI", "Test Player", "Re-signed"
+        )
+        for _ in range(2):
+            nfl.reconcile(db)
+            self.assertEqual(
+                db.execute("SELECT basis FROM erfa_audit").fetchall(), [("matched",)]
+            )
+        nfl.add(db, "verse:2025", "2025-03-05", "CHI", "erfa_signed", "Test Player", "")
+        nfl.reconcile(db)
+        self.assertEqual(
+            db.execute("SELECT basis FROM erfa_audit").fetchall(), [("league",)]
+        )
+        self.assertEqual(
+            db.execute(
+                "SELECT count(*) FROM events WHERE kind='erfa_signed'"
+            ).fetchone(),
+            (1,),
+        )
+
+    def test_roundup_headings(self):
+        raw = b"""<h1>Transactions</h1><p class="byline">March 2, 2025</p>
+        <div class="entry-content"><h3>ERFAs</h3>
+        <p>Tendered:</p><ul><li>Bears: LB Test One</li></ul>
+        <p>Non-tendered:</p><ul><li>Bears: S Test Two</li></ul>
+        <p>Chicago Bears</p><ul><li>Signed ERFA tender: DL Test Three</li>
+        <li>Withdrew ERFA tender: CB Test Four</li></ul></div>"""
+        day, rows = nfl.reports.report(
+            raw, 2025, {"Bears": "CHI", "Chicago Bears": "CHI"}
+        )
+        self.assertEqual(day, "2025-03-02")
+        self.assertEqual(
+            rows,
+            [
+                ("CHI", "erfa_tender", "LB Test One"),
+                ("CHI", "erfa_signed", "DL Test Three"),
+            ],
+        )
+        with self.assertRaises(ValueError):
+            nfl.reports.report(raw, 2026, {})
+
+    def test_archive_review_cases(self):
+        self.db.deserialize(gzip.decompress(nfl.ARCHIVE.read_bytes()))
+        for year, team, player, expected in [
+            (2022, "BAL", "Ty'Son Williams", "withdrawn"),
+            (2023, "DEN", "Corliss Waitman", "withdrawn"),
+            (2023, "WAS", "Jeremy Reaves", None),
+            (2023, "NYJ", "Blake Hance", None),
+            (2025, "NEP", "Demontrey Jacobs", "supplement"),
+            (2025, "NYG", "Tommy DeVito", "matched"),
+            (2025, "GBP", "Emanuel Wilson", "league"),
+        ]:
+            self.assertEqual(
+                self.db.execute(
+                    "SELECT basis FROM erfa_audit WHERE year=? AND team=? AND player=?",
+                    (year, team, player),
+                ).fetchall(),
+                [(expected,)] if expected else [],
+            )
+        self.assertFalse(
+            self.db.execute("""
+            SELECT year FROM erfa_audit GROUP BY year
+            EXCEPT SELECT year FROM annual WHERE kind='erfa_signed'
+        """).fetchall()
+        )
+
     def test_published_archive(self):
         self.db.deserialize(gzip.decompress(nfl.ARCHIVE.read_bytes()))
         self.assertEqual(self.db.execute("pragma integrity_check").fetchone()[0], "ok")

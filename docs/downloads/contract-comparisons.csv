@@ -1,55 +1,55 @@
-year,kind,adl_count,nfl_observed,adl_minus_nfl,adl_teams,nfl_teams,adl_checked,adl_basis,nfl_coverage
-2026,erfa_signed,66,42,24,26,21,2026-12-26,Automatic one-year ERFA contracts,Partial
-2026,erfa_tender,66,7,59,26,4,2026-12-26,ERFA designations,Partial
-2026,extension,113,66,47,30,20,2026-12-26,Standard EXT only,Partial
-2026,franchise,5,1,4,5,1,2026-12-26,EFT and NEFT,Partial
-2026,future,252,388,-136,32,30,2026-12-26,R/F auction wins,Partial
-2026,option,4,3,1,4,3,2026-12-26,5YO declarations,Partial
-2026,option_declined,,,,,,,Not recorded,Partial
-2026,rfa_signed,17,,,11,,2026-12-26,Proxy - original high bidder retained,Partial
-2026,rfa_tender,26,1,25,15,1,2026-12-26,RFA auction ledger,Partial
-2025,erfa_signed,78,41,37,31,17,2026-12-26,Automatic one-year ERFA contracts,Partial
-2025,erfa_tender,78,12,66,31,5,2026-12-26,ERFA designations,Partial
-2025,extension,93,64,29,25,20,2026-12-26,Standard EXT only,Partial
-2025,franchise,10,2,8,10,2,2026-12-26,EFT and NEFT,Partial
-2025,future,249,386,-137,30,30,2026-12-26,R/F auction wins,Partial
-2025,option,2,7,-5,2,5,2026-12-26,5YO declarations,Partial
-2025,option_declined,,,,,,,Not recorded,Partial
-2025,rfa_signed,20,4,16,17,4,2026-12-26,Proxy - original high bidder retained,Partial
-2025,rfa_tender,32,2,30,25,2,2026-12-26,RFA auction ledger,Partial
-2024,erfa_signed,75,30,45,27,15,2026-12-26,Automatic one-year ERFA contracts,Partial
-2024,erfa_tender,75,6,69,27,4,2026-12-26,ERFA designations,Partial
-2024,extension,133,70,63,30,16,2026-12-26,Standard EXT only,Partial
-2024,franchise,11,6,5,11,6,2026-12-26,EFT and NEFT,Partial
-2024,future,246,354,-108,31,30,2026-12-26,R/F auction wins,Partial
-2024,option,3,9,-6,3,8,2026-12-26,5YO declarations,Partial
-2024,option_declined,,,,,,,Not recorded,Partial
-2024,rfa_signed,17,,,13,,2026-12-26,Proxy - original high bidder retained,Partial
-2024,rfa_tender,23,1,22,16,1,2026-12-26,RFA auction ledger,Partial
-2023,erfa_signed,63,35,28,26,17,2026-12-26,Automatic one-year ERFA contracts,Partial
-2023,erfa_tender,63,9,54,26,4,2026-12-26,ERFA designations,Partial
-2023,extension,112,47,65,29,16,2026-12-26,Standard EXT only,Partial
-2023,franchise,10,2,8,10,2,2026-12-26,EFT and NEFT,Partial
-2023,future,225,316,-91,29,28,2026-12-26,R/F auction wins,Partial
-2023,option,6,2,4,5,2,2026-12-26,5YO declarations,Partial
-2023,option_declined,,,,,,,Not recorded,Partial
-2023,rfa_signed,32,,,19,,2026-12-26,Proxy - original high bidder retained,Partial
-2023,rfa_tender,43,,,25,,2026-12-26,RFA auction ledger,Partial
-2022,erfa_signed,62,64,-2,27,20,2026-12-26,Automatic one-year ERFA contracts,Partial
-2022,erfa_tender,62,15,47,27,2,2026-12-26,ERFA designations,Partial
-2022,extension,56,55,1,18,21,2026-12-26,Standard EXT only,Partial
-2022,franchise,2,4,-2,2,4,2026-12-26,EFT and NEFT,Partial
-2022,future,160,373,-213,30,29,2026-12-26,R/F auction wins,Partial
-2022,option,5,7,-2,5,7,2026-12-26,5YO declarations,Partial
-2022,option_declined,,,,,,,Not recorded,Partial
-2022,rfa_signed,35,7,28,24,4,2026-12-26,Proxy - original high bidder retained,Partial
-2022,rfa_tender,42,3,39,26,2,2026-12-26,RFA auction ledger,Partial
-2021,erfa_signed,46,38,8,25,18,2026-12-26,Automatic one-year ERFA contracts,Partial
-2021,erfa_tender,46,14,32,25,6,2026-12-26,ERFA designations,Partial
-2021,extension,73,61,12,29,17,2026-12-26,Standard EXT only,Partial
-2021,franchise,8,5,3,8,5,2026-12-26,EFT and NEFT,Partial
-2021,future,167,418,-251,30,31,2026-12-26,R/F auction wins,Partial
-2021,option,3,4,-1,2,3,2026-12-26,5YO declarations,Partial
-2021,option_declined,,1,,,1,,Not recorded,Partial
-2021,rfa_signed,29,5,24,22,3,2026-12-26,Proxy - original high bidder retained,Partial
-2021,rfa_tender,43,2,41,26,2,2026-12-26,RFA auction ledger,Partial
+year,kind,adl_count,nfl_observed,adl_minus_nfl,adl_teams,nfl_teams,adl_checked,adl_basis,nfl_coverage,erfa_league,erfa_additional_direct,erfa_matched,erfa_unresolved_tenders,erfa_withdrawn
+2026,erfa_signed,66,45,21,26,22,2026-12-26,Automatic one-year ERFA contracts,Partial,35,7,3,3,0
+2026,erfa_tender,66,32,34,26,17,2026-12-26,ERFA designations,Partial,,,,,
+2026,extension,113,66,47,30,20,2026-12-26,Standard EXT only,Partial,,,,,
+2026,franchise,5,1,4,5,1,2026-12-26,EFT and NEFT,Partial,,,,,
+2026,future,252,388,-136,32,30,2026-12-26,R/F auction wins,Partial,,,,,
+2026,option,4,22,-18,4,19,2026-12-26,5YO declarations,Partial,,,,,
+2026,option_declined,,9,,,9,,Not recorded,Partial,,,,,
+2026,rfa_signed,17,6,11,11,5,2026-12-26,Proxy - original high bidder retained,Partial,,,,,
+2026,rfa_tender,26,7,19,15,6,2026-12-26,RFA auction ledger,Partial,,,,,
+2025,erfa_signed,78,55,23,31,24,2026-12-26,Automatic one-year ERFA contracts,Partial,39,12,4,4,0
+2025,erfa_tender,78,46,32,31,23,2026-12-26,ERFA designations,Partial,,,,,
+2025,extension,93,64,29,25,20,2026-12-26,Standard EXT only,Partial,,,,,
+2025,franchise,10,2,8,10,2,2026-12-26,EFT and NEFT,Partial,,,,,
+2025,future,249,386,-137,30,30,2026-12-26,R/F auction wins,Partial,,,,,
+2025,option,2,19,-17,2,14,2026-12-26,5YO declarations,Partial,,,,,
+2025,option_declined,,11,,,10,,Not recorded,Partial,,,,,
+2025,rfa_signed,20,10,10,17,9,2026-12-26,Proxy - original high bidder retained,Partial,,,,,
+2025,rfa_tender,32,12,20,25,11,2026-12-26,RFA auction ledger,Partial,,,,,
+2024,erfa_signed,75,34,41,27,16,2026-12-26,Automatic one-year ERFA contracts,Partial,30,0,4,0,0
+2024,erfa_tender,75,9,66,27,7,2026-12-26,ERFA designations,Partial,,,,,
+2024,extension,133,70,63,30,16,2026-12-26,Standard EXT only,Partial,,,,,
+2024,franchise,11,6,5,11,6,2026-12-26,EFT and NEFT,Partial,,,,,
+2024,future,246,354,-108,31,30,2026-12-26,R/F auction wins,Partial,,,,,
+2024,option,3,17,-14,3,15,2026-12-26,5YO declarations,Partial,,,,,
+2024,option_declined,,12,,,11,,Not recorded,Partial,,,,,
+2024,rfa_signed,17,1,16,13,1,2026-12-26,Proxy - original high bidder retained,Partial,,,,,
+2024,rfa_tender,23,6,17,16,5,2026-12-26,RFA auction ledger,Partial,,,,,
+2023,erfa_signed,63,36,27,26,17,2026-12-26,Automatic one-year ERFA contracts,Partial,30,5,1,1,1
+2023,erfa_tender,63,22,41,26,10,2026-12-26,ERFA designations,Partial,,,,,
+2023,extension,112,47,65,29,16,2026-12-26,Standard EXT only,Partial,,,,,
+2023,franchise,10,2,8,10,2,2026-12-26,EFT and NEFT,Partial,,,,,
+2023,future,225,316,-91,29,28,2026-12-26,R/F auction wins,Partial,,,,,
+2023,option,6,12,-6,5,12,2026-12-26,5YO declarations,Partial,,,,,
+2023,option_declined,,12,,,11,,Not recorded,Partial,,,,,
+2023,rfa_signed,32,5,27,19,4,2026-12-26,Proxy - original high bidder retained,Partial,,,,,
+2023,rfa_tender,43,8,35,25,7,2026-12-26,RFA auction ledger,Partial,,,,,
+2022,erfa_signed,62,66,-4,27,20,2026-12-26,Automatic one-year ERFA contracts,Partial,63,1,2,1,1
+2022,erfa_tender,62,37,25,27,10,2026-12-26,ERFA designations,Partial,,,,,
+2022,extension,56,55,1,18,21,2026-12-26,Standard EXT only,Partial,,,,,
+2022,franchise,2,4,-2,2,4,2026-12-26,EFT and NEFT,Partial,,,,,
+2022,future,160,373,-213,30,29,2026-12-26,R/F auction wins,Partial,,,,,
+2022,option,5,18,-13,5,17,2026-12-26,5YO declarations,Partial,,,,,
+2022,option_declined,,11,,,9,,Not recorded,Partial,,,,,
+2022,rfa_signed,35,15,20,24,11,2026-12-26,Proxy - original high bidder retained,Partial,,,,,
+2022,rfa_tender,42,18,24,26,14,2026-12-26,RFA auction ledger,Partial,,,,,
+2021,erfa_signed,46,46,0,25,19,2026-12-26,Automatic one-year ERFA contracts,Partial,37,6,3,1,0
+2021,erfa_tender,46,23,23,25,12,2026-12-26,ERFA designations,Partial,,,,,
+2021,extension,73,61,12,29,17,2026-12-26,Standard EXT only,Partial,,,,,
+2021,franchise,8,5,3,8,5,2026-12-26,EFT and NEFT,Partial,,,,,
+2021,future,167,418,-251,30,31,2026-12-26,R/F auction wins,Partial,,,,,
+2021,option,3,15,-12,2,14,2026-12-26,5YO declarations,Partial,,,,,
+2021,option_declined,,2,,,2,,Not recorded,Partial,,,,,
+2021,rfa_signed,29,10,19,22,6,2026-12-26,Proxy - original high bidder retained,Partial,,,,,
+2021,rfa_tender,43,13,30,26,10,2026-12-26,RFA auction ledger,Partial,,,,,

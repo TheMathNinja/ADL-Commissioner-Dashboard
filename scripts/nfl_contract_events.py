@@ -15,6 +15,7 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import nfl_contract_reports as reports
 from bs4 import BeautifulSoup
 from nfl_teams import MFL_TEAMS, mfl_team
 
@@ -44,6 +45,27 @@ CREATE TABLE IF NOT EXISTS evidence(
  UNIQUE(source,day,team,kind,player,detail,ref));
 CREATE TABLE IF NOT EXISTS review(
  source TEXT REFERENCES sources(id), day TEXT, reason TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS candidates(
+ source TEXT REFERENCES sources(id), day TEXT, team TEXT, player TEXT, person TEXT,
+ detail TEXT, PRIMARY KEY(source,day,team,person));
+CREATE TABLE IF NOT EXISTS withdrawals(
+ year INTEGER, team TEXT, person TEXT, reported TEXT, url TEXT,
+ PRIMARY KEY(year, team, person));
+CREATE VIEW IF NOT EXISTS erfa_audit AS
+ WITH counts AS (
+   SELECT CAST(substr(day,1,4) AS INTEGER) AS year,team,person,coalesce(max(CASE WHEN source LIKE 'verse:%' THEN player END),min(CASE WHEN kind='erfa_signed' THEN player END),min(player)) AS player,
+     max(kind='erfa_signed') AS signed,
+     max(kind='erfa_tender') AS tender,
+     max(kind='erfa_signed' AND (source LIKE 'verse:%' OR source='scrape')) AS league,
+     max(kind='erfa_signed' AND ref!='paired') AS direct,
+     group_concat(DISTINCT CASE WHEN kind='erfa_tender' THEN source END) AS tender_sources
+   FROM evidence WHERE kind IN ('erfa_signed','erfa_tender') AND day>='2021'
+   GROUP BY substr(day,1,4),team,person
+ )
+ SELECT counts.*, CASE WHEN league THEN 'league' WHEN direct THEN 'supplement'
+   WHEN signed THEN 'matched' WHEN w.url IS NOT NULL THEN 'withdrawn'
+   ELSE 'unresolved' END AS basis, w.url AS withdrawal_url
+ FROM counts LEFT JOIN withdrawals w USING(year,team,person);
 CREATE VIEW IF NOT EXISTS events AS
  SELECT CAST(substr(day,1,4) AS INTEGER) AS year,team,kind,person,
  coalesce(max(CASE WHEN source LIKE 'verse:%' THEN player END),min(player)) AS player,
@@ -89,6 +111,7 @@ def begin(db, sid, provider, year, team, url, checked, n):
     if not n or (old and n < old[0] * 0.9):
         raise ValueError(f"Unexpected source size for {sid}: {n}")
     db.execute("DELETE FROM evidence WHERE source=?", (sid,))
+    db.execute("DELETE FROM candidates WHERE source=?", (sid,))
     db.execute("DELETE FROM review WHERE source=?", (sid,))
     db.execute(
         "INSERT OR REPLACE INTO sources VALUES(?,?,?,?,?,?,?,?)",
@@ -101,7 +124,7 @@ def add(db, sid, day, team, kind, name, detail, raw="", ref="", esb="", gsis="")
     if team not in MFL_TEAMS or not key(name) or kind not in LABELS:
         raise ValueError((team, name, kind))
     # Verified changes of name / club spellings. The raw wording remains in detail.
-    if kind == "erfa_signed":
+    if kind in ("erfa_signed", "erfa_tender"):
         if (day[:4], team, name) == ("2021", "MIA", "Jamal Perry"):
             name = "Jomal Wiltz"
         if (day[:4], team, name) == ("2026", "NYJ", "Marcelino McCrary-Bal"):
@@ -316,6 +339,16 @@ def club(db, team, year, checked, cache, players):
             raise ValueError("Missing transaction description")
         line = " ".join(desc.get_text(" ", strip=True).split())
         for part in clauses(line):
+            if (
+                md[:2] in ("01", "02", "03", "04", "05")
+                and re.search(r"(?i)\bre-?signed\b", part)
+                and not re.search(
+                    r"(?i)practice squad|extension|futures?|waiver|unrestricted|restricted free|released|trade|draft|tender|exclusive|erfa",
+                    part,
+                )
+            ):
+                for player in names(part, players):
+                    candidate(db, sid, day, team, player, part)
             if not re.search(
                 rf"{FUTURE}|{ERFA}|{RFA}|{TAG}|{OPTION}|\bextensions?\b|{TENDER}",
                 part,
@@ -356,6 +389,213 @@ def club(db, team, year, checked, cache, players):
                     add(db, sid, day, team, kind, player, part)
 
 
+def candidate(db, sid, day, team, player, detail):
+    db.execute(
+        "INSERT OR IGNORE INTO candidates VALUES(?,?,?,?,?,?)",
+        (sid, day, team, player, key(player), detail),
+    )
+
+
+def espn(db, team, year, checked, cache, players):
+    url = reports.espn_url(team, year)
+    sid = f"espn:{team}:{year}"
+    rows = reports.espn_rows(fetch(url, cache, f"espn-{team}-{year}.html"), team, year)
+    begin(db, sid, "ESPN", year, team, url, checked, len(rows))
+    for day, line in rows:
+        if not re.search(ERFA, line, re.IGNORECASE):
+            continue
+        # Seattle reported both RFA and ERFA acceptances in one sentence.
+        for part in clauses(
+            re.sub(r"(?i)restricted tenders, and ", "restricted tenders; ", line)
+        ):
+            if classify(part) != "erfa_signed" or not re.search(
+                r"(?i)\b(?:re-?)?signed\b", part
+            ):
+                continue
+            for player in report_names(part, players):
+                candidate(db, sid, day, team, player, part)
+
+
+def report_names(line, players):
+    # Distinct spellings found in the supplemental reports. Preserve the original in detail.
+    for alias, official in [
+        ("Trystan Colon-Castillo", "Trystan Colon"),
+        ("Jody Fortson", "Joseph Fortson"),
+        ("Joe Fortson", "Joseph Fortson"),
+        ("Cole Van Lenen", "Cole Van Lanen"),
+        ("Daniel Whalen", "Daniel Whelan"),
+        ("Dax Hill", "Daxton Hill"),
+        ("Jon Rattigan", "Jon Rhattigan"),
+        ("Christian Ellis,", "Christian Elliss,"),
+        ("Marcelino McCrary-Bal ", "Marcelino McCrary-Ball "),
+    ]:
+        line = line.replace(alias, official)
+    return names(line, players)
+
+
+def roundup(db, year, checked, cache, players, teams, slug, url):
+    sid = f"pfr:{slug}:{year}"
+    day, items = reports.report(fetch(url, cache, f"r{year}-{slug}"), year, teams)
+    if "fifth-year-option" in slug and len(items) < 10:
+        raise ValueError("Option tracker incomplete")
+    begin(db, sid, "Pro Football Rumors", year, "", url, checked, 1)
+    for team, kind, line in items:
+        people = report_names(line, players)
+        if kind == "re_sign":
+            if team:
+                for player in people:
+                    candidate(db, sid, day, team, player, "Re-signed · " + line)
+            continue
+        if not team or not people or len(people) < len(re.split("[,;]", line)):
+            db.execute(
+                "INSERT INTO review VALUES(?,?,?,?)",
+                (sid, day, "check names", f"{team or '?'} {kind} {line}"),
+            )
+        if not team:
+            continue
+        for player in people:
+            # Conflicting RFA labels against explicit league ERFA records and
+            # the Chiefs' withdrawn exclusive tender for Cole Christiansen.
+            if kind == "rfa_tender" and (
+                slug == "rfa-erfa-tender-decisions-3-12-24"
+                or db.execute(
+                    "SELECT 1 FROM evidence WHERE team=? AND person=? AND day LIKE ? AND kind='erfa_signed' AND source LIKE 'verse:%'",
+                    (team, key(player), f"{year}-%"),
+                ).fetchone()
+            ):
+                db.execute(
+                    "INSERT INTO review VALUES(?,?,?,?)",
+                    (sid, day, "conflicting tender", f"{team} {player}"),
+                )
+                continue
+            add(db, sid, day, team, kind, player, f"{kind} · {line}")
+
+
+def supplement(db, args, today, players):
+    checked = today.isoformat()
+    teams = reports.team_names(fetch(reports.TEAMS, args.cache, "teams.csv"))
+    for year in range(2021 if args.backfill else today.year - 1, today.year + 1):
+        for team in sorted(MFL_TEAMS):
+            sid = f"espn:{team}:{year}"
+            try:
+                espn(db, team, year, checked, args.cache, players)
+            except (OSError, ValueError) as exc:
+                print(f"::warning::{sid} {exc}")
+                db.execute("UPDATE sources SET status='stale' WHERE id=?", (sid,))
+        # Daily reports are snapshots. Discover new articles each run. Refresh
+        # the editable option tracker through June and all reports on backfill.
+        url = f"{reports.PFR}/sitemap-posttype-post.{year}.xml"
+        try:
+            index = fetch(url, args.cache, f"pf{year % 100}")
+            links = list(reports.articles(index, year))
+        except (OSError, ValueError) as exc:
+            print(f"::warning::Pro Football Rumors index {year} {exc}")
+            continue
+        failures = 0
+        for slug, url in links:
+            sid = f"pfr:{slug}:{year}"
+            if (
+                not args.backfill
+                and not ("option" in slug and year == today.year and today.month <= 6)
+                and db.execute(
+                    "SELECT 1 FROM sources WHERE id=? AND status='read'", (sid,)
+                ).fetchone()
+            ):
+                continue
+            if not args.cache:
+                time.sleep(1)
+            try:
+                roundup(db, year, checked, args.cache, players, teams, slug, url)
+            except (OSError, ValueError) as exc:
+                print(f"::warning::{sid} {exc}")
+                db.execute("UPDATE sources SET status='stale' WHERE id=?", (sid,))
+                failures += 1
+                if failures >= 3 and not args.cache:
+                    print(f"::warning::Pausing supplemental reports for {year}")
+                    break
+
+
+def reconcile(db):
+    """Require explicit ERFA wording and a signed contract for the same player."""
+    db.execute("DELETE FROM withdrawals")
+    with (ROOT / "data/nfl_contracts/withdrawals.csv").open() as rows:
+        for day, team, player, url in list(csv.reader(rows))[1:]:
+            db.execute(
+                "INSERT INTO withdrawals VALUES(?,?,?,?,?)",
+                (
+                    date.fromisoformat(day).year,
+                    mfl_team(team, strict=True),
+                    key(player),
+                    day,
+                    url,
+                ),
+            )
+    db.execute("DELETE FROM evidence WHERE ref='paired'")
+    db.execute("DELETE FROM review WHERE reason='unverified ESPN signing'")
+    # Rebuild joins even on offline refresh. A tender alone never creates a signing.
+    signed = set()
+    tenders = defaultdict(list)
+    restricted = {
+        (str(y), t, p)
+        for y, t, p in db.execute("SELECT year,team,person FROM withdrawals")
+    }
+    for day, team, person, kind, sid in db.execute(
+        "SELECT day,team,person,kind,source FROM evidence WHERE day>='2021' AND kind IN ('erfa_signed','erfa_tender','rfa_signed','rfa_tender')"
+    ):
+        ident = day[:4], team, person
+        if kind == "erfa_signed":
+            signed.add(ident)
+        elif kind == "erfa_tender":
+            tenders[ident].append((date.fromisoformat(day), sid))
+        else:
+            restricted.add(ident)
+    secondary = defaultdict(list)
+    for source, day, team, player, person, detail in db.execute(
+        "SELECT * FROM candidates WHERE source LIKE 'espn:%'"
+    ):
+        if (day[:4], team, player) == ("2021", "MIA", "Jamal Perry"):
+            player = "Jomal Wiltz"
+        secondary[day[:4], team, key(player)].append((source, day, player, detail))
+    for source, day, team, player, person, detail in db.execute(
+        "SELECT * FROM candidates WHERE source LIKE 'club:%' OR source LIKE 'pfr:%' ORDER BY source,day"
+    ):
+        ident = day[:4], team, person
+        if ident in signed or ident in restricted:
+            continue
+        when = date.fromisoformat(day)
+        # At least one side of a match must be an official club record.
+        club = source.startswith("club:")
+        tender = any(
+            (club or sid.startswith("club:")) and 0 <= (when - stamp).days <= 60
+            for stamp, sid in tenders[ident]
+        )
+        espn_match = club and any(
+            abs((when - date.fromisoformat(d)).days) <= 7
+            for _, d, _, _ in secondary[ident]
+        )
+        if tender or espn_match:
+            add(db, source, day, team, "erfa_signed", player, detail, ref="paired")
+            signed.add(ident)
+    for ident, observations in secondary.items():
+        for source, day, player, detail in observations:
+            if ident in signed:
+                add(
+                    db,
+                    source,
+                    day,
+                    ident[1],
+                    "erfa_signed",
+                    player,
+                    detail,
+                    ref="paired",
+                )
+            else:
+                db.execute(
+                    "INSERT INTO review VALUES(?,?,?,?)",
+                    (source, day, "unverified ESPN signing", detail),
+                )
+
+
 def collect(db, args, today):
     if set(SITES) != MFL_TEAMS:
         raise ValueError("Expected 32 teams")
@@ -386,11 +626,11 @@ def collect(db, args, today):
             try:
                 db.execute("SAVEPOINT club")
                 before = db.execute(
-                    "SELECT count(*) FROM evidence WHERE source=?", (sid,)
+                    "SELECT count(*) FROM evidence WHERE source=? AND ref!='paired'", (sid,)
                 ).fetchone()[0]
                 club(db, team, year, checked, args.cache, players)
                 after = db.execute(
-                    "SELECT count(*) FROM evidence WHERE source=?", (sid,)
+                    "SELECT count(*) FROM evidence WHERE source=? AND ref!='paired'", (sid,)
                 ).fetchone()[0]
                 if before >= 5 and after < before * 0.8:
                     raise ValueError("Abrupt decrease in recognized player evidence")
@@ -411,6 +651,8 @@ def collect(db, args, today):
                 db.execute("RELEASE club")
         if good < 24 and (year < today.year or today.month > 1):
             raise ValueError("Too many failed clubs. Preserve previous release.")
+    supplement(db, args, today, players)
+    reconcile(db)
     db.commit()
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
         raise ValueError("Database integrity")
@@ -465,7 +707,15 @@ def publish(db, archive=ARCHIVE, page=PAGE):
             "SELECT id,provider,url,status,checked,input_rows FROM sources ORDER BY id"
         )
     }
+    audit = defaultdict(dict)
+    totals = defaultdict(lambda: defaultdict(int))
+    for year, team, name, basis, ids, url in db.execute(
+        "SELECT year,team,player,basis,tender_sources,withdrawal_url FROM erfa_audit ORDER BY year,team,player"
+    ):
+        totals[year][basis] += 1
+        audit[year][team + " " + name] = [basis, ids, url]
     data = {
+        "audit": audit,
         "labels": LABELS,
         "adl": adl,
         "sources": sources,
@@ -489,7 +739,16 @@ def publish(db, archive=ARCHIVE, page=PAGE):
         writer = csv.writer(f, lineterminator="\n")
         result = db.execute("SELECT * FROM contract_comparison ORDER BY year DESC,kind")
         writer.writerow(
-            [col[0] for col in result.description] + ["adl_basis", "nfl_coverage"]
+            [col[0] for col in result.description]
+            + [
+                "adl_basis",
+                "nfl_coverage",
+                "erfa_league",
+                "erfa_additional_direct",
+                "erfa_matched",
+                "erfa_unresolved_tenders",
+                "erfa_withdrawn",
+            ]
         )
         basis = {
             "future": "R/F auction wins",
@@ -503,7 +762,21 @@ def publish(db, archive=ARCHIVE, page=PAGE):
             "option_declined": "Not recorded",
         }
         for row in result:
-            writer.writerow([*row, basis[row[1]], "Partial"])
+            breakdown = [None] * 5
+            if row[1] == "erfa_signed" and row[0] in totals:
+                breakdown = [
+                    totals[row[0]][k]
+                    for k in (
+                        "league",
+                        "supplement",
+                        "matched",
+                        "unresolved",
+                        "withdrawn",
+                    )
+                ]
+                if sum(breakdown[:3]) != row[3]:
+                    raise ValueError("ERFA coverage does not reconcile")
+            writer.writerow([*row, basis[row[1]], "Partial", *breakdown])
     temp = archive.with_suffix(".tmp")
     temp.write_bytes(gzip.compress(db.serialize(), mtime=0))
     temp.replace(archive)

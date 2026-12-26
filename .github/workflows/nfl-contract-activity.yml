@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/nfl-contract-activity.yml'
       - 'scripts/nfl_contract_events.py'
+      - 'scripts/nfl_contract_reports.py'
+      - 'data/nfl_contracts/withdrawals.csv'
       - 'scripts/adl_contract_activity.py'
       - 'data/nfl_contracts/adl.json'
       - 'config/nfl_club_*'
