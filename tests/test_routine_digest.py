@@ -45,3 +45,13 @@ class Digest(unittest.TestCase):
         run=dict(event='push',head_branch='main',conclusion='failure',path='.github/workflows/model_contract_preflight.yml')
         self.assertTrue(m.routine_candidate(m.GUARDIAN,run,['compatibility: Build the current model without publishing or modifying league data']))
         self.assertFalse(m.routine_candidate(m.GUARDIAN,run,['guardian: Run npm run check']))
+
+    def test_chi_schedule_only(self):
+        repo='TheMathNinja/ADL-GM-Dashboard'
+        run=dict(event='schedule',head_branch='main',conclusion='failure',path='.github/workflows/refresh_chi_play_probability.yml',updated_at='2026-12-27T03:52:55Z')
+        steps=['refresh: Refresh the private snapshot']
+        self.assertTrue(m.routine_candidate(repo,run,steps))
+        self.assertFalse(m.routine_candidate(repo,dict(run,event='workflow_dispatch'),steps))
+        self.assertFalse(m.routine_candidate(repo,run,steps+['guardian']))
+        for minutes in (18,74,75):
+            self.assertEqual(m.routine_investigation_pending(repo,run,steps,m.gameday_time(run['updated_at'])+timedelta(minutes=minutes)),minutes<75)

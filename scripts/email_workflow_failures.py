@@ -2586,6 +2586,8 @@ def routine_candidate(repo, run, failed):
         return False
     gm = {'TheMathNinja/ADL-GM-Dashboard', 'TheMathNinja/FAFL-GM-Dashboard'}
     path = run.get('path')
+    if repo == 'TheMathNinja/ADL-GM-Dashboard' and path == '.github/workflows/refresh_chi_play_probability.yml':
+        return failed == ['refresh: Refresh the private snapshot']
     if repo in gm:
         return {
             '.github/workflows/check_ext_rosters.yml': 'compare: Run python3 scripts/check_ext_rosters.py',
@@ -3339,6 +3341,8 @@ def routine_investigation_pending(repo, run, failed, now):
             or run.get('conclusion') != 'failure'):
         return False
     allowed = {
+        ('TheMathNinja/ADL-GM-Dashboard', '.github/workflows/refresh_chi_play_probability.yml'):
+            ['refresh: Refresh the private snapshot'],
         ('TheMathNinja/ADL-GM-Dashboard', '.github/workflows/check_ext_rosters.yml'):
             ['compare: Run python3 scripts/check_ext_rosters.py'],
     }
