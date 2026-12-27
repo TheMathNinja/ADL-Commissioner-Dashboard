@@ -17,6 +17,7 @@ check <- function(timeout, recover, expected) {
     if (timeout) stop(errorCondition("timeout",class="curl_error_operation_timedout"))
     stop("invalid response")
   }
+  next_probe <- 0
   grant <- eval(find_grant(parse("scripts/mfl_actions.R")))
   value <- tryCatch(grant("https://www46.myfantasyleague.com/2026/export"), error=function(e) NULL)
   stopifnot(calls==expected, identical(value, if (timeout && recover) "fresh-token-for-test" else NULL))
@@ -41,6 +42,24 @@ local({
     refused <<- ceiling((1-phase)*1000)
     refused
   }
+  next_probe <- 0
   grant <- eval(find_grant(parse("scripts/mfl_actions.R")))
   stopifnot(grant("https://www46.myfantasyleague.com/2026/export")=="fresh-token-for-test",calls<=4L)
+})
+local({
+  clock <- 10
+  next_probe <- 0
+  polls <- c()
+  now <- function() clock
+  Sys.sleep <- function(delay) clock <<- clock+delay
+  control <- function(...) {
+    polls <<- c(polls, clock)
+    clock <<- clock+.125
+    paste0("fresh-",length(polls))
+  }
+  grant <- eval(find_grant(parse("scripts/mfl_actions.R")))
+  for (n in 1:3) stopifnot(grant("https://api.myfantasyleague.com/2026/export")==paste0("fresh-",n))
+  stopifnot(identical(polls,c(10,11,12)))
+  next_probe <- clock+61
+  stopifnot(inherits(try(grant("https://api.myfantasyleague.com/2026/export"),silent=TRUE),"try-error"),length(polls)==3)
 })

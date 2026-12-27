@@ -65,16 +65,19 @@ def _control(path, data, timeout):
                 sent = time.monotonic()
             response = urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
         except urllib.error.HTTPError as exc:
-            if exc.code != 429 or path != "permit":
+            if exc.code != 429 or path not in ("permit", "read"):
                 exc.close()
                 raise
             response = exc
         with response:
+            if path == "read" and response.status == 200:
+                return response.read()
             obj = json.loads(response.read(2048))
             if response.status == 429:
                 ms = obj["wait"]
                 if type(ms) is int and 0 < ms <= 60000:
-                    _poll_after = time.monotonic() + ms / 1000
+                    if path == "permit":
+                        _poll_after = time.monotonic() + ms / 1000
                     return ms
             elif response.status == 200:
                 if path == "report" and obj.get("accepted") is True:
@@ -87,6 +90,51 @@ def _control(path, data, timeout):
     except Exception:
         pass
     raise CoordinationError("MFL coordinator unavailable; request withheld")
+
+
+def _reference(req):
+    # Only public directory requests already eligible for anonymous caching.
+    p = urllib.parse.urlsplit(req.full_url)
+    if (p.scheme != "https" or p.netloc != "api.myfantasyleague.com"
+            or p.path != "/2026/export" or p.fragment or req.get_method() != "GET"
+            or req.data is not None or any(k.lower() != "user-agent" for k, _ in req.header_items())):
+        return None
+    q = urllib.parse.parse_qs(p.query, keep_blank_values=True)
+    if (q.get("JSON") != ["1"] or q.get("TYPE") not in (["players"], ["nflByeWeeks"])
+            or set(q) - {"JSON", "TYPE", "L", "DETAILS"} or q.get("L") not in (["60206"], ["22686"])):
+        return None
+    data = dict(kind=q["TYPE"][0], league=q["L"][0], season=2026)
+    if "DETAILS" in q:
+        if q["DETAILS"] != ["1"] or data["kind"] != "players":
+            return None
+        data["details"] = True
+    return data
+
+
+def _public_read(spec, timeout):
+    import random
+    end = time.monotonic() + min(timeout, 60)
+    attempts = {"optional": 4, "routine": 8}.get(_workload(), 32)
+    for attempt in range(attempts):
+        left = end - time.monotonic()
+        if left <= 0:
+            break
+        raw = _control("read", spec, left)
+        if isinstance(raw, bytes):
+            data = json.loads(raw)
+            kind = spec["kind"]
+            group = data.get(kind) if isinstance(data, dict) else None
+            rows = group.get("player" if kind == "players" else "team") if isinstance(group, dict) else None
+            if (not isinstance(rows, list) or not rows or data.get("error")
+                    or not all(isinstance(row, dict) and row.get("id") is not None for row in rows)):
+                raise CoordinationError("Invalid public reference")
+            # No local TTL extension of a shared result.
+            return io.BytesIO(raw)
+        delay = raw / 1000 + random.uniform(0, .09)
+        if attempt + 1 == attempts or time.monotonic() + delay >= end:
+            break
+        time.sleep(delay)
+    raise CoordinationError("Public reference deferred")
 
 
 def _grant():
@@ -269,6 +317,11 @@ class Budget:
             hit = self.reserve(key)
         if hit is not None:
             return hit
+        if shared and key and set(kwargs) <= {"timeout"}:
+            spec = _reference(req)
+            timeout = kwargs.get("timeout", 60)
+            if spec and isinstance(timeout, (int, float)) and timeout > 0:
+                return _public_read(spec, timeout)
         try:
             response = (_coordinated_open(opener, url, *args, **kwargs)
                         if shared else opener(url, *args, **kwargs))

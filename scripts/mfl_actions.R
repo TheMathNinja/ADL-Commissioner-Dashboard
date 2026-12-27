@@ -24,12 +24,16 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
       }
       stop("Coordinator unavailable", call.=FALSE)
     }
+    next_probe <- 0
     grant <- function(url) {
       if (!length(url) || !grepl("^https://([a-z0-9-]+\\.)*myfantasyleague\\.com([/:]|$)",url,ignore.case=TRUE)) return(NULL)
       end <- now()+60
       stale <- 0L
       retried_timeout <- FALSE
       for (i in seq_len(32L)) {
+        if (next_probe>=end) break
+        remaining <- next_probe-now()
+        if (remaining>0) Sys.sleep(remaining)
         start <- now()
         if (start>=end) break
         d <- tryCatch(control("permit","{}",min(3,end-start)),
@@ -43,6 +47,7 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
         }
         if (is.null(d)) break
         if (is.character(d)) {
+          next_probe <<- start+1
           received <- now()
           if (received>=end) break
           if (received-start>1) {
