@@ -568,14 +568,15 @@
       "count": 1,
       "observed": "Last league access: Dec 20, 2026 at 12:34 PM EST",
       "detected_at": "2026-12-27T18:09:51.142319+00:00",
-      "status": "watch",
+      "status": "resolved",
       "activity_at": "2026-12-20T17:34:25+00:00",
       "notice": {
         "status": "accepted",
         "attempted_at": "2026-12-27T18:09:59.376500+00:00",
         "issued_at": "2026-12-27T18:09:59.376500+00:00"
       },
-      "deadline": "2027-01-01T18:09:59.376500+00:00"
+      "deadline": "2027-01-01T18:09:59.376500+00:00",
+      "resolved_at": "2026-12-27T20:47:06+00:00"
     }
   },
   "counts": {
@@ -737,7 +738,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-27T20:09:53.490708+00:00",
+  "last_checked_at": "2026-12-27T21:09:53.728532+00:00",
   "digest_signature": "6d7719c92c11a85b9831a98b285e88102622d7d54cc8a8361c28a5a8ad511345",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
