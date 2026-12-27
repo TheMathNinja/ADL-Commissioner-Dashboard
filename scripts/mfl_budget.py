@@ -43,7 +43,14 @@ def _workload():
     return "essential"
 
 
+# Share only the earliest possible poll time within this process. No permits,
+# identities, requests or results are cached. Reports never wait for this lock.
+_permit_lock = threading.Lock()
+_poll_after = 0.0
+
+
 def _control(path, data, timeout):
+    global _poll_after
     token = os.environ.get("MFL_ACTIONS_TOKEN", "")
     if len(token) < 32:
         raise CoordinationError("MFL Actions secret missing; request withheld")
@@ -54,6 +61,8 @@ def _control(path, data, timeout):
         "Content-Type": "application/json", "Authorization": "Bearer " + token})
     try:
         try:
+            if path == "permit":
+                sent = time.monotonic()
             response = urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
         except urllib.error.HTTPError as exc:
             if exc.code != 429 or path != "permit":
@@ -65,11 +74,15 @@ def _control(path, data, timeout):
             if response.status == 429:
                 ms = obj["wait"]
                 if type(ms) is int and 0 < ms <= 60000:
+                    _poll_after = time.monotonic() + ms / 1000
                     return ms
             elif response.status == 200:
                 if path == "report" and obj.get("accepted") is True:
                     return True
                 if path == "permit" and isinstance(obj.get("token"), str) and 16 <= len(obj["token"]) <= 128:
+                    # The coordinator reserves >=1s after it receives the poll.
+                    # Count network and upstream time toward that slot.
+                    _poll_after = sent + 1
                     return obj["token"]
     except Exception:
         pass
@@ -83,10 +96,21 @@ def _grant():
     lane = _workload()
     probes = {"optional": 4, "routine": 8}.get(lane, 32)
     for attempt in range(probes):
-        started = time.monotonic()
-        if started >= end:
+        if not _permit_lock.acquire(blocking=False) and not _permit_lock.acquire(
+                timeout=max(0, end - time.monotonic())):
             break
-        permit = _control("permit", {}, min(3, end-started))
+        try:
+            started = time.monotonic()
+            if _poll_after >= end:
+                break
+            if started < _poll_after:
+                time.sleep(_poll_after - started)
+                started = time.monotonic()
+            if started >= end:
+                break
+            permit = _control("permit", {}, min(3, end-started))
+        finally:
+            _permit_lock.release()
         if isinstance(permit, str):
             received = time.monotonic()
             if received >= end:
