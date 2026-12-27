@@ -577,6 +577,18 @@
       },
       "deadline": "2027-01-01T18:09:59.376500+00:00",
       "resolved_at": "2026-12-27T20:47:06+00:00"
+    },
+    "0009:d40f3b5802ada18c97fc:login:1797806292": {
+      "franchise_id": "0009",
+      "franchise": "Atlanta Falcons",
+      "owner_key": "d40f3b5802ada18c97fc",
+      "rule": "login",
+      "episode": 1797806292,
+      "count": 1,
+      "observed": "Last league access: Dec 20, 2026 at 05:38 PM EST",
+      "detected_at": "2026-12-27T23:09:50.797592+00:00",
+      "status": "pending_notice",
+      "activity_at": "2026-12-20T22:38:12+00:00"
     }
   },
   "counts": {
@@ -594,7 +606,8 @@
     "0025:b38a7bd22c6bcbf43065:lineup": 1,
     "0030:0f7e0214c96c7c7ba49e:lineup": 1,
     "0026:a0f8a79cb898f7212ddd:login": 1,
-    "0016:4936e271de756c7fcbf2:login": 1
+    "0016:4936e271de756c7fcbf2:login": 1,
+    "0009:d40f3b5802ada18c97fc:login": 1
   },
   "audited_weeks": [
     8,
@@ -738,7 +751,7 @@
     }
   },
   "coverage": [],
-  "last_checked_at": "2026-12-27T22:09:51.609749+00:00",
+  "last_checked_at": "2026-12-27T23:09:50.797592+00:00",
   "digest_signature": "6d7719c92c11a85b9831a98b285e88102622d7d54cc8a8361c28a5a8ad511345",
   "delivery_receipts": {
     "fafl-inactivity-action:2ceb3cd93896eb42a27193106444e24a55cdd1f189a22ddbd3f574605ac1e3c8": {
