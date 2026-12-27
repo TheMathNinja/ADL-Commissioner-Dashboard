@@ -369,7 +369,7 @@ dashboard_page <- function(title, body_html) {
 
 <head>
 
-  <meta charset='utf-8' />
+  <meta charset='utf-8' />", if (identical(title, "Commissioner Alerts Clean Runs")) "<base href='../../../' />" else "", "
 
   <meta name='viewport' content='width=device-width,initial-scale=1' />
 
