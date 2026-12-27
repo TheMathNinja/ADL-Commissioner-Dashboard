@@ -568,12 +568,14 @@
       "count": 1,
       "observed": "Last league access: Dec 20, 2026 at 12:34 PM EST",
       "detected_at": "2026-12-27T18:09:51.142319+00:00",
-      "status": "pending_notice",
+      "status": "watch",
       "activity_at": "2026-12-20T17:34:25+00:00",
       "notice": {
-        "status": "sending",
-        "attempted_at": "2026-12-27T18:09:59.376500+00:00"
-      }
+        "status": "accepted",
+        "attempted_at": "2026-12-27T18:09:59.376500+00:00",
+        "issued_at": "2026-12-27T18:09:59.376500+00:00"
+      },
+      "deadline": "2027-01-01T18:09:59.376500+00:00"
     }
   },
   "counts": {
