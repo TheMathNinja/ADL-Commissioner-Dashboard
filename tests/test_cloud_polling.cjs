@@ -141,3 +141,28 @@ assert(dispatchCount>0);assert(!context.testProps.values.CLOUD_SCHEDULER_EXECUTI
 context.testProps.values.CLOUD_SCHEDULER_EXECUTION_LEASE=JSON.stringify({owner:'other',until:Date.now()+60000});dispatchCount=0;
 vm.runInContext('runCloudLeagueScheduler()',context);assert.equal(dispatchCount,0);assert(!lockHeld);
 console.log('Per-scheduler lease prevents overlap without blocking Guardian on long network calls.');
+
+// New York uses whole-hour offsets across both DST transitions. Keep the
+// existing formatter authoritative for every possible matching minute.
+{
+ const ny = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',hourCycle:'h23'});
+ let calls=0;
+ function format(date){
+   const p=Object.fromEntries(ny.formatToParts(date).map(v=>[v.type,v.value]));
+   return [p.year,p.month,p.day,p.hour,p.minute].join(',');
+ }
+ const ctx=vm.createContext({Utilities:{formatDate(d){calls++;return format(d)}}});
+ vm.runInContext(source,ctx);
+ for(const iso of ['2026-03-08T07:59Z','2026-11-01T07:59Z','2027-01-01T06:00Z']){
+   const date=new Date(iso);
+   const expected=(j,d)=>ctx.localJobMatchesParts_(j,...format(d).split(',').map(Number));
+   for(const hour of [0,1,2,3,23]){
+     const job={timezone:'America/New_York',hour,minute:17};
+     assert.equal(ctx.latestDueMinute_(job,date,null,ctx.localJobMatchesDate_)?.getTime(),ctx.latestDueMinute_(job,date,null,expected)?.getTime());
+   }
+ }
+ assert.ok(calls<=81,'avoid formatting impossible minutes');
+ const old=calls;
+ ctx.localJobMatchesDate_({timezone:'Asia/Kathmandu',minute:17,hour:2},new Date('2026-10-01T20:32Z'));
+ assert.equal(calls,old+1);
+}

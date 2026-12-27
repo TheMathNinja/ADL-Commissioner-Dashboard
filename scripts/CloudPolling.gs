@@ -102,6 +102,8 @@ function localJobMatchesParts_(job, year, month, day, hour, minute) {
 }
 
 function localJobMatchesDate_(job, date) {
+  // Both modern New York offsets preserve UTC minutes, including DST folds.
+  if (job.timezone === "America/New_York" && date.getUTCFullYear() >= 2000 && date.getUTCMinutes() !== job.minute) return false;
   const cache = localJobMatchesDate_.cache || (localJobMatchesDate_.cache = Object.create(null));
   const key = job.timezone + '/' + date.getTime();
   const parts = cache[key] || (cache[key] = Utilities.formatDate(date, job.timezone, 'yyyy,M,d,H,m').split(',').map(Number));
