@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {acquire, MflCoordinationError} from '../scripts/actions-shared.mjs';
+process.env.MFL_ACTIONS_TOKEN = 'x'.repeat(32);
+let now = 100;
+const calls = [];
+globalThis.performance = {now:()=>now};
+globalThis.setTimeout = (fn,ms)=>{now+=ms; fn()};
+globalThis.fetch = async ()=>{
+  calls.push(now);
+  return Response.json({token:'test-only-token-'+calls.length});
+};
+const first = await acquire();
+now += 100;
+await assert.rejects(acquire(250), MflCoordinationError);
+assert.notEqual(first, await acquire());
+now += 1200;
+await acquire();
+assert.deepEqual(calls,[100,1100,2300]);
+const pair = await Promise.all([acquire(),acquire()]);
+assert.notEqual(...pair);
+assert.deepEqual(calls.slice(-2),[3300,4300]);
+now+=1200;
+let polls=0;
+globalThis.fetch=async()=>{
+  polls++;
+  return Response.json({wait:3000},{status:429});
+};
+await assert.rejects(acquire(2000), MflCoordinationError);
+await assert.rejects(acquire(2500), MflCoordinationError);
+assert.equal(polls,1);

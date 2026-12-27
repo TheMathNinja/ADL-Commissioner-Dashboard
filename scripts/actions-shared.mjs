@@ -20,12 +20,22 @@ async function post(path, payload, ms) {
   } catch {}
   throw withheld();
 }
+// Remember timing only. A fresh grant remains mandatory for every send.
+let nextProbe=0;
 export async function acquire(ms=15000) {
   const end = performance.now()+ms;
   let stale=0;
   for(let i=0; i<16; i++){
+    // Recheck after waking because another caller may have taken this slot.
+    while(performance.now()<nextProbe){
+      if(nextProbe>=end) throw withheld();
+      await pause(Math.max(1,Math.ceil(nextProbe-performance.now())));
+    }
     const start=performance.now();
     if(start>=end) break;
+    // Claim the local slot before yielding to concurrent readers.
+    const slot=start+1000;
+    nextProbe=slot;
     const value=await post('permit',{},Math.min(3000,end-start));
     if(typeof value==='string'){
       const received=performance.now();
@@ -36,6 +46,8 @@ export async function acquire(ms=15000) {
       }
       return value;
     }
+    const refusedUntil=performance.now()+value;
+    nextProbe=nextProbe===slot ? refusedUntil : Math.max(nextProbe,refusedUntil);
     // Wait the full refusal interval before spending another request.
     const wait=Math.max(5,value+Math.random()*90/(1+i)**2);
     if(performance.now()+wait>=end) break;
