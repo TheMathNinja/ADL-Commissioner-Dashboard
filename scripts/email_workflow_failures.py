@@ -689,6 +689,11 @@ def failure_evidence(repo,run,job_list):
                 codes[job['name']] = 'postseason-matchup-missing'
                 diagnoses[job['name']] = 'postseason-matchup-missing'
                 continue
+            if (repo == COMMISSIONER and run.get('path') == WATCH_PATH and job['name'] == 'check'
+                    and 'in read_complete_lineups' in log and '"mode":' not in log
+                    and re.search(r'mfl_budget\.CoordinationError: (?:MFL requires HTTPS|MFL (?:coordinator unavailable|permit deadline exceeded); request withheld)\s*$', log, re.M)):
+                codes['check'] = diagnoses['check'] = 'inactivity-source-read'
+                continue
             for line in log.splitlines():
                 line=re.split(r'\d{4}-\d\d-\d\dT[\d:.]+Z\s+',line,maxsplit=1)[-1].strip()
                 if not re.match(r'^(?:##\[error\]|HTTP 403: API rate limit exceeded for installation\b|(?:[\w.]*Error|collect_live_bonus\.MFLReadExhausted|fatal|error):)',line,re.I):continue
@@ -1834,6 +1839,50 @@ def weekly_mail_replacement(repo, run, job_list, history, at, *, repair_state=No
     return None, ('pending' if at < ended + WEEKLY_MAIL_GRACE else 'retry_deadline')
 
 
+WATCH_PATH = '.github/workflows/fafl-inactivity-watch.yml'
+WATCH_STEP = 'check: Check FAFL inactivity and deliver scoped notifications'
+REPAIR_WINDOW = timedelta(minutes=75)
+
+
+def watch_ledger():
+    from fafl_inactivity import ROOT, STATE_PATH
+    return json.loads((ROOT / STATE_PATH).read_text(encoding='utf8'))
+
+
+def watch_read_pending(repo, run, failed, diagnoses, now):
+    if (repo != COMMISSIONER or run.get('path') != WATCH_PATH or failed != [WATCH_STEP]
+            or run.get('event') not in ('schedule', 'workflow_dispatch')
+            or run.get('head_branch') != 'main' or run.get('conclusion') != 'failure'
+            or run.get('display_title') != 'FAFL Inactivity Watch'
+            or diagnoses.get('check') not in ('github-installation-rate-limit','inactivity-source-read')):
+        return False
+    ended = gameday_time(run['updated_at'])
+    until = ended + REPAIR_WINDOW
+    if not ended <= now < until:
+        return False
+    try:
+        ledger = watch_ledger()
+        # Do not restart the timer on consecutive failures, or wait through
+        # an active deadline, incomplete coverage or uncertain delivery.
+        if ledger['coverage'] != [] or not ended - REPAIR_WINDOW <= gameday_time(ledger['last_checked_at']) <= now:
+            return False
+        if any(r['status'] != 'accepted' for r in ledger['delivery_receipts'].values()):
+            return False
+        for item in ledger['incidents'].values():
+            if item['status'] in ('watch', 'review', 'overdue') and 'notice' not in item:
+                return False
+            if item.get('notice', {}).get('status', 'accepted') != 'accepted':
+                return False
+            if item['status'] == 'watch':
+                if gameday_time(item['deadline']) <= until + timedelta(minutes=30):
+                    return False
+            elif item['status'] not in ('resolved','resolved_late','retired_owner','review','overdue'):
+                return False
+        return True
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def inactivity_watch_replacement(repo, run, later, original, completed):
     from weekly_refresh_reliability import fetch_job_log
     check = 'Check FAFL inactivity and deliver scoped notifications'
@@ -2103,6 +2152,18 @@ def verified_recovery(repo, run, job_list, history):
             continue
         if verified_push_recheck(repo, run, job_list, later):
             return later
+        # A scheduled backup can exit successfully without doing any work.
+        # Require live evidence even across midnight for the next hourly cycle.
+        if repo == COMMISSIONER and run.get('path') == WATCH_PATH and WATCH_STEP in failures(run, job_list):
+            if (recovery_scope(repo, later) != recovery_scope(repo, run)
+                    and gameday_time(later['created_at']) > gameday_time(run['updated_at']) + REPAIR_WINDOW):
+                continue
+            try:
+                if inactivity_watch_replacement(repo, run, later, job_list, jobs(repo, later)):
+                    return later
+            except (OSError, RuntimeError, ValueError, KeyError):
+                pass
+            continue
         if recovery_scope(repo, later) != recovery_scope(repo, run):
             continue
         try:
@@ -2110,8 +2171,6 @@ def verified_recovery(repo, run, job_list, history):
         except (OSError, RuntimeError, ValueError, KeyError):
             continue  # Unavailable recovery evidence must not hide the failure.
         if saladj_preflight_recovered(repo, run, later, job_list, completed):
-            return later
-        if inactivity_watch_replacement(repo, run, later, job_list, completed):
             return later
         if not retry and ((repo == DAILY_REPO and run.get('path') == GM_DASHBOARD_DEPLOY_PATH
                            and run.get('conclusion') == 'cancelled' and not job_list)
@@ -2615,7 +2674,16 @@ def routine_digest(state, batch, now, dry, errors):
         return
     subject = '[League automation] Unverified routine work — ' + str(local.date())
     lines = ['Automatic recovery could not be verified for these scheduled checks.']
+    grouped = {}
     for k,v in sorted(due.items()):
+        cause = v.get('cause_codes', {}).get(v['failed_steps'][0].split(': ', 1)[0])
+        identity = (v.get('incident_key'), v['failed_steps'][0], cause)
+        group = identity if identity[0] and cause and cause != 'unclassified' else k
+        grouped.setdefault(group, []).append((k,v))
+    for members in grouped.values():
+        k,v = max(members, key=lambda pair: pair[1]['failed_at'])
+        if len(members) > 1:
+            lines.append(f'{len(members)} matching failures, latest run below')
         repo, number, attempt = k.split(':')
         lines.extend(['', repo.split('/')[-1] + ' / ' + v['failed_steps'][0],
                       f'https://github.com/{repo}/actions/runs/{number}/attempts/{attempt}'])
@@ -3144,11 +3212,8 @@ def main():
                     if verified:
                         state['checked'][key] = 'resolved before notification; verified recovery: ' + verified['html_url']
                         continue
-                if (repo == COMMISSIONER and run.get('path') == '.github/workflows/fafl-inactivity-watch.yml'
-                        and run.get('head_branch') == 'main' and run.get('display_title') == 'FAFL Inactivity Watch'
-                        and diagnoses.get('check') == 'github-installation-rate-limit'
-                        and datetime.now(timezone.utc) - gameday_time(run['updated_at']) < timedelta(minutes=75)):
-                    continue  # The hourly live check can recover after the installation quota resets.
+                if watch_read_pending(repo, run, failed, diagnoses, datetime.now(timezone.utc)):
+                    continue  # Leave open for the next hourly live check. Never replay delivery.
                 if pages_service_recovery_pending(run, failed, diagnoses, datetime.now(timezone.utc)):
                     continue  # Wait for publication evidence, not another dispatched deploy.
                 live_repair = live_watch_read_recovery(repo, run, failed, diagnoses, datetime.now(timezone.utc))
@@ -3337,17 +3402,8 @@ def routine_investigation_pending(repo, run, failed, now):
         return now < gameday_time(run['updated_at']) + timedelta(minutes=105)
     # Give the hourly investigator one pass after automatic repairs. Never
     # extend the window on each scan or defer live / safety checks.
-    if (run.get('head_branch') != 'main' or run.get('event') != 'schedule'
-            or run.get('conclusion') != 'failure'):
-        return False
-    allowed = {
-        ('TheMathNinja/ADL-GM-Dashboard', '.github/workflows/refresh_chi_play_probability.yml'):
-            ['refresh: Refresh the private snapshot'],
-        ('TheMathNinja/ADL-GM-Dashboard', '.github/workflows/check_ext_rosters.yml'):
-            ['compare: Run python3 scripts/check_ext_rosters.py'],
-    }
-    return (bool(failed) and allowed.get((repo, run.get('path'))) == failed
-            and now < gameday_time(run['updated_at']) + timedelta(minutes=75))
+    return (run.get('event') == 'schedule' and routine_candidate(repo, run, failed)
+            and now < gameday_time(run['updated_at']) + REPAIR_WINDOW)
 
 
 def notification_pending(repo, run, now):
