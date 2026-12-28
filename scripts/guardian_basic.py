@@ -7,6 +7,7 @@ central reporter, not this checker. A warning is a completed check, not a crash.
 import copy
 import hashlib
 import re
+from time import monotonic
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from http.client import IncompleteRead
@@ -245,9 +246,27 @@ def record_warnings(previous, league, week, issues, now):
 def check(ledger, warnings, mode, now, read=feed):
     validate(ledger, now)
     result = copy.deepcopy(ledger)
+    # Within this single pass reuse only public NFL references from a
+    # completed inspection. Rosters, lineups, rules and injuries stay live.
+    verified = {}
+    def reference(year, kind, **params):
+        if not ((kind == 'players' and not params) or
+                (kind in ('nflSchedule', 'nflByeWeeks') and set(params) == {'W'})):
+            return read(year, kind, **params)
+        key = year, kind, params.get('W')
+        at = monotonic()
+        if key in verified and at - verified[key][0] < 30:
+            return verified[key][1]
+        data = read(year, kind, **params)
+        if isinstance(data, dict) and not data.get('error'):
+            pending[key] = at, data
+        return data
+
     for league in ledger['leagues']:
         try:
-            week, issues = inspect(league, now, read)
+            pending = {}
+            week, issues = inspect(league, now, reference)
+            verified.update(pending)
         except (OSError, IncompleteRead, ValueError, KeyError, TypeError) as error:
             print(f'Guardian check could not verify {league["key"]} ({type(error).__name__}); no receipt issued.')
             continue  # No receipt and no warning resolution after an incomplete read.

@@ -37,6 +37,28 @@ class Basic(unittest.TestCase):
         }
         self.read = Mock(side_effect=lambda year, kind, **kw: copy.deepcopy(self.fixtures[kind]))
 
+    def test_one_validated_public_reference_per_pass(self):
+        for n in (1,2):
+            result, _ = basic.check(self.ledger, {}, 'monitor', self.now, self.read)
+            self.assertEqual(len(result['checks']), 2)
+            for kind in basic.FEEDS:
+                count = sum(c.args[1] == kind for c in self.read.call_args_list)
+                self.assertEqual(count, n if kind in ('players','nflByeWeeks','nflSchedule') else 2*n, kind)
+
+    def test_bad_schedule_does_not_break_second_league(self):
+        def read(year,kind,**kw):
+            value = self.read(year,kind,**kw)
+            if kind == 'nflSchedule' and len(self.read.call_args_list)==7:
+                value[kind]['week']='11'
+            return value
+        result, _ = basic.check(self.ledger, {}, 'monitor', self.now, read)
+        self.assertEqual([r['league'] for r in result['checks']], ['FAFL'])
+
+    def test_expired_reference_requires_fresh_read(self):
+        with patch.object(basic,'monotonic',side_effect=range(0,1000,31),create=True):
+            basic.check(self.ledger, {}, 'monitor', self.now, self.read)
+        self.assertEqual(len(self.read.call_args_list),14)
+
     def test_healthy_receipts_use_only_public_feeds_and_no_scores(self):
         ledger, warning = basic.check(self.ledger, {}, 'monitor', self.now, self.read)
         self.assertEqual(len(ledger['checks']), 2)
