@@ -57,6 +57,7 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
           }
           return(d)
         }
+        next_probe <<- max(next_probe,now()+d/1000)
         # Wait the full refusal interval before spending another request.
         delay <- d/1000+stats::runif(1,0,.090/i^2)
         # Skip a contested slot without shortening the required wait.
@@ -71,6 +72,11 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
       tryCatch({
         code <- if (inherits(r,"response")) as.integer(r$status_code) else 599L
         retry <- if (inherits(r,"response")) r$headers[["retry-after"]] else NULL
+        # Remember the coordinator's minimum cooldown even on lost feedback.
+        if (code==429L || (code==503L && length(retry)>0 && nzchar(retry[1]))) {
+          seconds <- if (length(retry) && grepl("^[0-9]+$",retry[1])) as.numeric(retry[1]) else 0
+          next_probe <<- max(next_probe,now()+max(6,if (is.finite(seconds)) seconds else 0))
+        }
         control("report",jsonlite::toJSON(list(token=id,status=code,
           retry=if (length(retry)) substr(as.character(retry[1]),1,64) else ""), auto_unbox=TRUE),2)
       }, error=function(e) message("::warning::MFL feedback unavailable; preserve original outcome"))

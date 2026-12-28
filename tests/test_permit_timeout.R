@@ -1,9 +1,9 @@
 # Exercise the production permit loop without MFL, credentials or real sleeps.
-find_grant <- function(x) {
+find_grant <- function(x, target=quote(grant)) {
   if (!is.call(x) && !is.expression(x)) return(NULL)
-  if (is.call(x) && identical(x[[1]], quote(`<-`)) && identical(x[[2]], quote(grant))) return(x[[3]])
+  if (is.call(x) && identical(x[[1]], quote(`<-`)) && identical(x[[2]], target)) return(x[[3]])
   for (item in as.list(x)) {
-    found <- find_grant(item)
+    found <- find_grant(item,target)
     if (!is.null(found)) return(found)
   }
 }
@@ -62,4 +62,17 @@ local({
   stopifnot(identical(polls,c(10,11,12)))
   next_probe <- clock+61
   stopifnot(inherits(try(grant("https://api.myfantasyleague.com/2026/export"),silent=TRUE),"try-error"),length(polls)==3)
+})
+local({
+  # Extract the report closure from the same source without activating httr.
+  expr <- parse("scripts/mfl_actions.R")
+  clock <- 10
+  now <- function() clock
+  next_probe <- 0
+  posts <- character()
+  control <- function(path,...) posts <<- c(posts,path)
+  report <- eval(find_grant(expr, quote(report)))
+  report("test",structure(list(status_code=503L,headers=list("retry-after"="90")),class="response"))
+  grant <- eval(find_grant(expr))
+  stopifnot(next_probe==100, inherits(try(grant("https://www46.myfantasyleague.com/2026/export"),silent=TRUE),"try-error"),identical(posts,"report"))
 })

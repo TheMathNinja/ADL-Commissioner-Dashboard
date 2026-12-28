@@ -56,6 +56,11 @@ export async function acquire(ms=15000) {
   throw withheld();
 }
 export async function report(token,status,retry='') {
+  // Avoid a guaranteed refusal after upstream throttling, even if feedback fails.
+  if(status===429 || (status===503 && retry)){
+    const ms=/^[0-9]+$/.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now();
+    nextProbe=Math.max(nextProbe,performance.now()+Math.max(6000,Number.isFinite(ms)?ms:0));
+  }
   try {await post('report',{token,status,retry:String(retry||'').slice(0,64)},2000);}
   catch {console.warn('::warning::MFL feedback unavailable; preserve the original outcome');}
 }
