@@ -1,0 +1,118 @@
+import io
+import os
+import sys
+import unittest
+import urllib.request as http
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import mfl_budget as m
+
+
+class PublicPacing(unittest.TestCase):
+    url = 'https://api.myfantasyleague.com/2026/export?TYPE=liveScoring&JSON=1&L=60206&DETAILS=1&W=16&_=1'
+
+    def setUp(self):
+        self.t = 0
+        self.starts = []
+        self.b = m.Budget(clock=lambda:self.t, sleep=self.wait)
+        self.addCleanup(self.b.db.close)
+        for ctx in (patch.dict(os.environ,MFL_ACTIONS_TOKEN='x'*32,GITHUB_WORKFLOW='Live Bonus Game Watch'),
+                    patch.object(m,'_remote',return_value=True),
+                    patch.object(m,'_control',side_effect=AssertionError('unexpected Cloudflare call')),
+                    patch.object(http.HTTPSHandler,'https_open',side_effect=self.send)):
+            ctx.start()
+            self.addCleanup(ctx.stop)
+
+    def wait(self, delay):
+        self.t += delay
+
+    def send(self, req):
+        self.starts.append(self.t)
+        r=io.BytesIO(b'{}')
+        r.code=r.status=200
+        r.headers={}
+        r.info=lambda:r.headers
+        r.msg='ok'
+        return r
+
+    def test_two_leagues_fresh_reads_and_local_spacing(self):
+        for league in ('60206','22686')*4:
+            self.b.open(http.urlopen,self.url.replace('60206',league)).close()
+        self.assertEqual(self.starts,list(range(8)))
+        with patch.object(m,'_grant',side_effect=m.CoordinationError('shared')) as grant:
+            with self.assertRaises(m.CoordinationError):
+                self.b.open(http.urlopen,self.url)
+            grant.assert_called_once()
+
+    def test_private_and_unrecognized_stay_shared(self):
+        for req in [http.Request(self.url,data=b'post'),http.Request(self.url,headers={'Cookie':'private'}),
+                    http.Request(self.url,headers={'Authorization':'private'}), self.url+'&APIKEY=secret',
+                    self.url+'&W=4', self.url.replace('liveScoring','submitLineup'),
+                    self.url.replace('api.','www46.'),self.url.replace('60206','99999')]:
+            with patch.object(m,'_grant',side_effect=m.CoordinationError('shared')) as grant:
+                with self.assertRaises(m.CoordinationError):
+                    self.b.open(http.urlopen,req)
+                grant.assert_called_once()
+        self.assertFalse(self.starts)
+
+    def test_throttle_never_replays_or_escapes_via_burst(self):
+        with patch.object(http.HTTPSHandler,'https_open',side_effect=m.urllib.error.HTTPError(
+                self.url,429,'busy',{'Retry-After':'90'},None)) as send:
+            with self.assertRaises(m.urllib.error.HTTPError):
+                self.b.open(http.urlopen,self.url)
+            with self.assertRaises(RuntimeError):
+                self.b.open(http.urlopen,self.url)
+            send.assert_called_once()
+
+    def test_redirect_is_separately_guarded(self):
+        from email.message import Message
+        r=self.send(None)
+        r.status=r.code=302
+        r.headers=Message()
+        r.headers['Location']=self.url+'&_=2'
+        with patch.object(http.HTTPSHandler,'https_open',return_value=r),patch.object(m,'_grant',side_effect=m.CoordinationError('shared')) as grant:
+            with self.assertRaises(m.CoordinationError):
+                self.b.open(http.urlopen,self.url)
+            grant.assert_called_once()
+
+    def test_missing_secret_and_insecure_urls(self):
+        with patch.dict(os.environ,MFL_ACTIONS_TOKEN=''):
+            with self.assertRaises(m.CoordinationError):
+                self.b.open(http.urlopen,self.url)
+        with self.assertRaises(m.CoordinationError):
+            self.b.open(http.urlopen,self.url.replace('https:', 'http:'))
+        self.assertFalse(self.starts)
+
+    @patch.dict(os.environ,GITHUB_WORKFLOW="Background refresh")
+    def test_game_and_quiet_windows(self):
+        with patch.object(m,'_kickoffs',return_value=(10,50000,100000)):
+            self.assertEqual(m._read_spacing(40000),1)
+            self.assertEqual(m._read_spacing(46400),1.5)
+            self.assertEqual(m._read_spacing(66199),1.5)
+            self.assertEqual(m._read_spacing(66200),1)
+        with patch.object(m,'_kickoffs',return_value=()):
+            self.assertEqual(m._read_spacing(40000),1.5)
+
+    def test_sparse_job_and_rolling_boundary(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            a,b=[m.Budget(d+'/clock',clock=lambda:self.t,sleep=self.wait) for _ in range(2)]
+            try:
+                for client in (a,b)*4:
+                    self.assertTrue(client.reserve_public())
+                self.assertFalse(a.reserve_public())
+                self.t=60
+                self.assertTrue(b.reserve_public())
+                self.assertEqual(self.t,60)
+            finally:
+                a.db.close()
+                b.db.close()
+
+    def test_scheduled_optional_work_preserves_quota_gate(self):
+        with patch.dict(os.environ,GITHUB_EVENT_NAME='schedule',GITHUB_WORKFLOW='Refresh matchup editorial selection'), patch.object(m,'_grant',side_effect=m.CoordinationError('held')) as grant:
+            with self.assertRaises(m.CoordinationError):
+                self.b.open(http.urlopen,self.url)
+            grant.assert_called_once()
+        self.assertFalse(self.starts)

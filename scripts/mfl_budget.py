@@ -1,6 +1,10 @@
 """Shared job-local MFL budget. Only anonymous directory exports can be reused."""
+import atexit
+import collections
+import re
 import email.utils
 import hashlib
+import functools
 import io
 import json
 import os
@@ -49,7 +53,45 @@ _permit_lock = threading.Lock()
 _poll_after = 0.0
 
 
+# Aggregate counts in the existing Actions log only. Never log URLs, tokens or IDs.
+_counts = collections.Counter()
+
+
+@atexit.register
+def _summary():
+    if _counts and os.getenv("GITHUB_ACTIONS") == "true" and _remote():
+        print("MFL_PACING_V1 " + json.dumps(dict(_counts), sort_keys=True), file=sys.stderr)
+
+
+def _anonymous(req):
+    p = urllib.parse.urlsplit(req.full_url)
+    if (p.scheme != "https" or p.netloc != "api.myfantasyleague.com" or p.fragment
+            or req.get_method() != "GET" or req.data is not None
+            or any(k.lower() not in ("user-agent", "accept") for k, _ in req.header_items())):
+        return False
+    if not p.query and re.fullmatch(r"/fflnetdynamic[0-9]{4}/(?:nfl_sched\.json|live_stats_idp_[0-9]{2}\.txt)", p.path):
+        return True
+    if not re.fullmatch(r"/[0-9]{4}/export", p.path):
+        return False
+    fields = urllib.parse.parse_qs(p.query, keep_blank_values=True)
+    if any(len(values) != 1 for values in fields.values()):
+        return False
+    if fields.pop("JSON", None) != ["1"]:
+        return False
+    kind = fields.pop("TYPE", [""])[0]
+    if kind not in ("nflSchedule", "injuries", "liveScoring", "rules", "league", "rosters",
+                    "weeklyResults", "playerScores", "projectedScores", "players", "nflByeWeeks"):
+        return False
+    league = fields.pop("L", None)
+    if league not in (["60206"], ["22686"]) and (
+            league is not None or kind not in ("nflSchedule", "injuries", "players", "nflByeWeeks")):
+        return False
+    return all(k in ("W", "COUNT", "DETAILS", "_", "FRANCHISE") and re.fullmatch("[0-9]{1,15}", v[0])
+               for k, v in fields.items())
+
+
 def _control(path, data, timeout):
+    _counts["coordinator_" + path] += 1
     global _poll_after
     token = os.environ.get("MFL_ACTIONS_TOKEN", "")
     if len(token) < 32:
@@ -74,6 +116,7 @@ def _control(path, data, timeout):
                 return response.read()
             obj = json.loads(response.read(2048))
             if response.status == 429:
+                _counts["coordinator_wait"] += 1
                 ms = obj["wait"]
                 if type(ms) is int and 0 < ms <= 60000:
                     if path == "permit":
@@ -196,6 +239,8 @@ def _send_once(send):
     try:
         response = send()
         status = response.status
+        if status == 429:
+            _counts["upstream_429"] += 1
         retry = (response.headers or {}).get("Retry-After", "")
         return response
     finally:
@@ -219,6 +264,14 @@ class _ActionsHTTPS(urllib.request.HTTPSHandler):
         host = urllib.parse.urlsplit(req.full_url).hostname or ""
         if host != "myfantasyleague.com" and not host.endswith(".myfantasyleague.com"):
             return super().https_open(req)
+        if req is getattr(self, "public_request", None) and not hasattr(req, "redirect_dict"):
+            self.public_request = None  # Only the first hop. Redirects need independent permits.
+            if self.budget.reserve_public():
+                _counts["local_reads"] += 1
+                response = super().https_open(req)
+                if response.status == 429:
+                    _counts["upstream_429"] += 1
+                return response
         direct = super().https_open
         return _send_once(lambda: direct(req))
 
@@ -239,6 +292,35 @@ def _coordinated_open(opener, url, *args, **kwargs):
             if not any(isinstance(h, _ActionsHTTPS) for h in client.handlers):
                 client.add_handler(_ActionsHTTPS())
     return client.open(url, *args, **kwargs)
+
+
+@functools.lru_cache(maxsize=2)
+def _kickoffs(year):
+    import csv
+    from datetime import datetime
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "data" / f"nfl_schedule_{year}.csv"
+    try:
+        with path.open(encoding="utf8") as source:
+            return tuple(sorted({datetime.fromisoformat(row["kickoff_et"].replace("Z", "+00:00")).timestamp()
+                                 for row in csv.DictReader(source) if row["kickoff_et"].endswith("Z")}))
+    except (OSError, ValueError, KeyError, AttributeError):
+        return ()
+
+
+def _read_spacing(now):
+    # Live publication and Guardian must keep their existing one-second floor.
+    if os.environ.get("GITHUB_WORKFLOW") in (
+            "Live Bonus Game Watch", "Guardian required-check coverage",
+            "Guardian backup scheduling gate", "Email league workflow failures",
+            "Chicago Bears Lineup Guardian", "Chicago Bears Initial Lineup Safety Net"):
+        return 1.0
+    # Published schedule for pacing only. Sparse checkouts use game spacing.
+    times = _kickoffs(time.gmtime(now).tm_year)
+    if (times and times[0] <= now <= times[-1]
+            and not any(k-3600 <= now < k+16200 for k in times)):
+        return 1.0
+    return 1.5
 
 
 class Budget:
@@ -270,6 +352,26 @@ class Budget:
                     return None
             if ready-now > 60:
                 raise RuntimeError("MFL cooldown exceeds 60s; deferring request")
+            self.sleep(ready-now)
+
+    def reserve_public(self):
+        # Eight anonymous starts per rolling minute per job. This is a local
+        # cutoff for shared coordination, not a claim about MFL capacity.
+        end = self.clock() + 60
+        while True:
+            with self.transaction() as db:
+                now = self.clock()
+                ready, gap = db.execute("SELECT ready,gap FROM pace").fetchone()
+                if ready <= now:
+                    db.execute("CREATE TABLE IF NOT EXISTS public_reads(at REAL)")
+                    db.execute("DELETE FROM public_reads WHERE at<=?", (now-60,))
+                    if db.execute("SELECT count(*) FROM public_reads").fetchone()[0] >= 8:
+                        return False
+                    db.execute("INSERT INTO public_reads VALUES(?)", (now,))
+                    db.execute("UPDATE pace SET ready=?", (now + max(gap, _read_spacing(now)),))
+                    return True
+            if ready > end:
+                raise CoordinationError("MFL cooldown exceeds local read window")
             self.sleep(ready-now)
 
     def feedback(self, status, header=None):
@@ -316,6 +418,7 @@ class Budget:
         else:
             hit = self.reserve(key)
         if hit is not None:
+            _counts["directory_hit"] += 1
             return hit
         if shared and key and set(kwargs) <= {"timeout"}:
             spec = _reference(req)
@@ -323,8 +426,17 @@ class Budget:
             if spec and isinstance(timeout, (int, float)) and timeout > 0:
                 return _public_read(spec, timeout)
         try:
-            response = (_coordinated_open(opener, url, *args, **kwargs)
-                        if shared else opener(url, *args, **kwargs))
+            if (shared and opener is urllib.request.urlopen and not args and set(kwargs) <= {"timeout"}
+                    and _anonymous(req) and _workload() == "essential"):
+                if len(os.getenv("MFL_ACTIONS_TOKEN", "")) < 32:
+                    raise CoordinationError("MFL Actions secret missing; request withheld")
+                handler = _ActionsHTTPS()
+                handler.public_request, handler.budget = req, self
+                response = urllib.request.build_opener(handler).open(req, **kwargs)
+            elif shared:
+                response = _coordinated_open(opener, url, *args, **kwargs)
+            else:
+                response = opener(url, *args, **kwargs)
         except urllib.error.HTTPError as error:
             self.feedback(error.code,(error.headers or {}).get("Retry-After"))
             raise
