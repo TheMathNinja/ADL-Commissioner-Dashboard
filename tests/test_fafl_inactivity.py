@@ -231,6 +231,41 @@ class ParsingTests(unittest.TestCase):
         self.assertNotEqual(bye, real)
         self.assertEqual(m.parse_lineups(real + bye * 4, 2026, 8),
                          m.parse_lineups(real, 2026, 8))
+    def test_lineup_downgrade_restarts_only_original_secure_get(self):
+        url='https://www46.myfantasyleague.com/2026/options?L=22686&O=06&W=8'
+        client=m.MFL()
+        response=Mock()
+        response.read.return_value=self.html('No lineup submitted').encode()
+        from unittest.mock import MagicMock
+        ok=MagicMock()
+        ok.__enter__.return_value=response
+        def reject(opener,req,**kwargs):
+            req.redirect_dict={'http://www46.myfantasyleague.com/unsafe':1}
+            raise m.CoordinationError('MFL requires HTTPS')
+        sleep=Mock()
+        with patch.object(m,'guarded_open',side_effect=[m.CoordinationError('MFL requires HTTPS'),ok]) as gate:
+            report=m.read_complete_lineups(client,url,2026,8,{'0001'},sleep)
+        self.assertEqual(set(report),{'0001'})
+        sleep.assert_called_once_with(15)
+        self.assertEqual(gate.call_count,2)
+        for call in gate.call_args_list:
+            req=call.args[1]
+            self.assertEqual(req.get_method(),'GET')
+            self.assertEqual(req.full_url.split('&_inactivity_retry=')[0],url)
+        with patch.object(m,'guarded_open',side_effect=reject) as gate:
+            with self.assertRaises(m.CoordinationError):
+                m.read_complete_lineups(m.MFL(),url,2026,8,{'0001'},Mock())
+            self.assertEqual(gate.call_count,2)
+
+    def test_no_lineup_restart_on_other_errors_or_hosts(self):
+        for url,reason in [('https://example.com/','MFL requires HTTPS'),
+                           ('https://www46.myfantasyleague.com/2026/options?L=22686&O=06&W=8','MFL denied')]:
+            client=Mock()
+            client.read.side_effect=m.CoordinationError(reason)
+            with self.assertRaises(m.CoordinationError):
+                m.read_complete_lineups(client,url,2026,8,{'0001'},Mock())
+            self.assertEqual(client.read.call_count,1)
+
     def test_incomplete_http_success_retries_then_recovers(self):
         client=Mock();client.read.side_effect=['<html>Temporarily unavailable</html>',self.html('No lineup submitted')]
         sleep=Mock()

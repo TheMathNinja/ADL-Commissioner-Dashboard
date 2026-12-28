@@ -107,7 +107,20 @@ def read_complete_lineups(client,url,season,week,expected,sleep=time.sleep):
     for attempt in range(len(delays)+1):
         # Retry incomplete successful HTTP responses, not just transport errors.
         target=url if not attempt else url+'&_inactivity_retry='+str(time.time_ns())
-        parsed=parse_lineups(client.read(target),season,week)
+        try:
+            page=client.read(target)
+        except CoordinationError as error:
+            # Never follow a downgrade. Use one existing report attempt for a
+            # new coordinated GET of the original league URL, before delivery.
+            if (str(error) != 'MFL requires HTTPS' or attempt == len(delays)
+                    or not re.fullmatch(rf'https://[a-zA-Z0-9-]+\.myfantasyleague\.com/{season}/options\?L=22686&O=06&W={week}',url)
+                    or client.lineup_restart_used):
+                raise
+            client.lineup_restart_used=True
+            print('Blocked insecure lineup redirect. Waiting for a fresh HTTPS read.',flush=True)
+            sleep(max(15,delays[attempt]))
+            continue
+        parsed=parse_lineups(page,season,week)
         if set(parsed)==expected:return parsed
         missing=sorted(expected-set(parsed));unexpected=sorted(set(parsed)-expected)
         print(f'Week {week} lineup coverage attempt {attempt+1}: {len(parsed)}/{len(expected)} teams; missing={missing}; unexpected={unexpected}')
@@ -253,6 +266,7 @@ class MFL:
     def __init__(self,season=2026):
         self.season=season;self.cookie=None;self.host='api.myfantasyleague.com'
         self.permit_retried = False
+        self.lineup_restart_used = False
 
     def read(self,url,data=None,*,retry_safe=False):
         headers={'User-Agent':'FAFL-Inactivity-Watch/1.0'}
