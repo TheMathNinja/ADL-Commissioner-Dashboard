@@ -55,3 +55,36 @@ local({
   stopifnot(result=="reversed",!length(actual$cents))
 })
 message("Waiver award replay and isolated write tests passed")
+# Read-only iEXT review. Exercise the full caller with a trap on any write.
+local({
+  at <- as.POSIXct("2026-12-22 10:00:00", tz="UTC")
+  claim <- data.frame(player_id="14247", player="Dre Greenlaw", claiming_franchise_id="0008",
+    conference="NFC", salary=2.1, years=1, contract="2026 UFA", verified_source=TRUE,
+    claimed_at_utc="2026-12-22 10:00:00")
+  p <- list(id="14247", salary="2.49", contractYear="2", contractInfo="2026 iEXT")
+  league <- list(id="60206",playerLimitUnit="CONFERENCE",
+    conferences=list(conference=list(list(id="00",name="NFC"))),
+    franchises=list(franchise=list(list(id="0008",abbrev="MIN"))))
+  grid <- matrix("",2,51)
+  grid[1,c(1:5,7,24,25)] <- c("NFC PLAYER","GM","PREV SAL","PREV YRS","EXT YRS","WEEK","NEW SAL","NEW YRS")
+  grid[2,c(1:5,7,24,25)] <- c("D. Greenlaw","MIN","$2.10","1","1","15","$2.49","2")
+  env <- environment()
+  award_ext_grid <- function() grid
+  environment(award_extension_matches) <- env
+  environment(repair_award_contracts) <- env
+  saladj_mfl_json <- function(conn,season,type) switch(type,
+    league=league, rosters=list(franchise=list(list(id="0008",player=list(p)))),
+    salaries=list(leagueUnit=list(list(unit="CONFERENCE00",player=list(p)))))
+  writes <- 0L
+  check <- function() repair_award_contracts(NULL,2026,claim,at,function(...) {writes <<- writes+1L;stop("write")},identity)
+  stopifnot(!length(check()))
+  for (j in c(1:5,7,24,25)) {
+    bad <- grid
+    bad[2,j] <- "invalid"
+    stopifnot(!award_extension_matches(p,claim,2026,league,bad))
+  }
+  stopifnot(!award_extension_matches(p,claim,2026,league,rbind(grid,grid[2,])),
+            !award_extension_matches(p,transform(claim,verified_source=FALSE),2026,league,grid))
+  p$salary <- "2.50"
+  stopifnot(length(check())==1L,writes==0L)
+})

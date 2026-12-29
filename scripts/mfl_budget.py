@@ -24,6 +24,10 @@ class CoordinationError(RuntimeError):
     pass
 
 
+class _PermitUnavailable(CoordinationError):
+    """Transient pre-send failure. Never used for feedback, reads or denials."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
@@ -114,6 +118,11 @@ def _control(path, data, timeout):
                 sent = time.monotonic()
             response = urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
         except urllib.error.HTTPError as exc:
+            if path == "permit":
+                _counts["permit_http_" + str(exc.code)] += 1
+                if exc.code in (502, 503, 504) and (exc.headers or {}).get("Retry-After") is None:
+                    exc.close()
+                    raise _PermitUnavailable("Permit service temporarily unavailable") from None
             if exc.code != 429 or path not in ("permit", "read"):
                 exc.close()
                 raise
@@ -141,8 +150,15 @@ def _control(path, data, timeout):
                     # Count network and upstream time toward that slot.
                     _poll_after = sent + 1
                     return obj["token"]
-    except Exception:
-        pass
+    except _PermitUnavailable:
+        raise
+    except Exception as exc:
+        if path == "permit":
+            reason = getattr(exc, "reason", exc)
+            if isinstance(reason, (TimeoutError, ConnectionResetError)):
+                _counts["permit_transport"] += 1
+                raise _PermitUnavailable("Permit transport unavailable") from None
+            _counts["permit_unverified"] += 1
     raise CoordinationError("MFL coordinator unavailable; request withheld")
 
 
@@ -196,6 +212,7 @@ def _grant():
     import random
     end = time.monotonic() + 60
     stale = 0
+    retried = False
     lane = _workload()
     probes = {"optional": 4, "routine": 8}.get(lane, 32)
     for attempt in range(probes):
@@ -211,7 +228,15 @@ def _grant():
                 started = time.monotonic()
             if started >= end:
                 break
-            permit = _control("permit", {}, min(3, end-started))
+            try:
+                permit = _control("permit", {}, min(3, end-started))
+            except _PermitUnavailable:
+                # One fresh poll from the existing background allowance. An
+                # unknown grant expires before this client can poll again.
+                if retried or lane not in ("optional", "routine") or attempt + 1 >= probes:
+                    raise
+                retried = True
+                permit = 2000
         finally:
             _permit_lock.release()
         if isinstance(permit, str):

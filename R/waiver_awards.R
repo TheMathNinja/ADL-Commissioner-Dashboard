@@ -1,3 +1,39 @@
+# An extension after pickup supersedes the original award for comparison only.
+# Never infer an extension from the MFL label alone, or use it to authorize a write.
+award_ext_grid <- function() {
+  credentials <- get_google_service_account_path()
+  stopifnot(nzchar(credentials))
+  googlesheets4::gs4_auth(path = credentials)
+  id <- Sys.getenv("CONTRACT_ADMIN_SHEET_ID", "1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw")
+  as.matrix(googlesheets4::read_sheet(ss = id, sheet = "EXT", range = "A1:AY",
+    col_names = FALSE, col_types = "c", .name_repair = "minimal"))
+}
+
+award_extension_matches <- function(p, a, season, league, grid = award_ext_grid()) {
+  if (!isTRUE(season == 2026 && a$verified_source &&
+              identical(p$id, a$player_id) && identical(p$contractInfo, paste(season, "iEXT")) &&
+              identical(a$contract, paste(season, "UFA")) && a$years == 1 &&
+              is.finite(a$salary) && a$salary > 0 && nzchar(p$salary))) return(FALSE)
+  team <- Filter(function(f) identical(f$id, a$claiming_franchise_id), league$franchises$franchise)
+  if (length(team) != 1L || !isTRUE(grepl("^[A-Z]{2,3}$", team[[1]]$abbrev))) return(FALSE)
+  if (!isTRUE(grepl("^[A-Za-z'-]+ .+$", a$player))) return(FALSE)
+  name <- paste0(substr(a$player, 1, 1), ". ", sub("^[^ ]+ ", "", a$player))
+  offset <- switch(a$conference, NFC = 0L, AFC = 26L, stop("Unknown conference"))
+  block <- grid[,offset + c(1,2,3,4,5,7,24,25),drop=FALSE]
+  if (!identical(unname(block[1,]), c(paste(a$conference,"PLAYER"),"GM","PREV SAL",
+      "PREV YRS","EXT YRS","WEEK","NEW SAL","NEW YRS"))) return(FALSE)
+  hit <- which(block[,1] == name & block[,2] == team[[1]]$abbrev)
+  if (length(hit) != 1L) return(FALSE)
+  row <- unname(block[hit,])
+  money <- function(x) {
+    if (!isTRUE(grepl("^[$]?[0-9]+([.][0-9]{1,2})?$", x))) return(NA_real_)
+    as.numeric(sub("^[$]", "", x))
+  }
+  isTRUE(money(row[3]) == a$salary && row[4] == "1" && row[5] %in% as.character(1:5) &&
+         row[6] %in% as.character(1:18) && money(row[7]) > 0 && money(row[7]) == money(p$salary) &&
+         row[8] == as.character(1L + as.integer(row[5])) && identical(p$contractYear, row[8]))
+}
+
 # A scheduled time estimates clearance. The next ownership event determines
 # whether a drop actually ended with a waiver award, including delayed runs.
 match_waiver_awards <- function(drops, arrivals) {
@@ -67,14 +103,15 @@ repair_award_contracts <- function(conn, season, claims, now = Sys.time(),
     unit <- Filter(function(x) identical(toupper(x$name), a$conference), league$conferences$conference)
     stopifnot(length(unit) == 1L, grepl("^[0-9]{2}$", unit[[1]]$id), grepl("^[0-9]+$", a$player_id))
     target <- paste0("CONFERENCE", unit[[1]]$id)
-    read <- function(source = get("salaries")) {
+    read <- function(source = get("salaries"), review = FALSE) {
       u <- Filter(function(x) identical(x$unit, target), source$leagueUnit)
       stopifnot(length(u) == 1L)
       p <- Filter(function(x) identical(x$id, a$player_id), u[[1]]$player)
       stopifnot(length(p) == 1L)
+      if (review && award_extension_matches(p[[1]], a, season, league)) return("extended")
       award_contract_state(p[[1]], a, season)
     }
-    if (read(salaries) == "verified") next
+    if (read(salaries, review = TRUE) %in% c("verified", "extended")) next
     if (!isTRUE(a$verified_source)) stop("Missing original franchise snapshot")
     auth <- saladj_prepare_mfl_adjustment(conn, season, a$drop_franchise_id, 1, "Verify commissioner access")
     tx <- get("transactions")$transaction

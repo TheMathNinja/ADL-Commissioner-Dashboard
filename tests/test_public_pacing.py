@@ -134,3 +134,24 @@ class PublicPacing(unittest.TestCase):
                 self.b.open(http.urlopen,self.url)
             grant.assert_called_once()
         self.assertFalse(self.starts)
+
+
+class PermitOutage(unittest.TestCase):
+
+    def test_transient_permit_only(self):
+        import urllib.error as errors
+        for code, expected in [(502,2),(503,2),(504,2),(403,1),(401,1),(429,1),(503,1)]:
+            denial=errors.HTTPError("https://example.invalid",code,"fixture",{"Retry-After":"30"} if code==503 and expected==1 else {},io.BytesIO(b'{}'))
+            with patch.dict(os.environ,MFL_ACTIONS_TOKEN="x"*32,GITHUB_EVENT_NAME='schedule',GITHUB_WORKFLOW='Check EXT rosters'), \
+                 patch.object(m,'_poll_after',0), patch.object(m.time,'sleep'), \
+                 patch.object(http,'build_opener') as opener:
+                reply=opener.return_value.open.return_value
+                reply.status=200
+                reply.read.return_value=b'{"token":"0123456789abcdef"}'
+                opener.return_value.open.side_effect=[denial,reply]
+                if expected==1:
+                    with self.assertRaises(m.CoordinationError):
+                        m._grant()
+                else:
+                    self.assertEqual(m._grant(),'0123456789abcdef')
+                self.assertEqual(opener.return_value.open.call_count,expected)
