@@ -54,7 +54,17 @@ def review(api, now, dry, report, site=exchange, launch=dispatch):
     if current['status'] == 'queued' and current.get('reason') != 'manual' and paused(api):
         print('Automatic CHI sync intentionally deferred; explicit owner refreshes remain eligible.')
         return current
-    due = now >= stamp(current['requestedAt']) + timedelta(minutes=25)
+    age = now - stamp(current['requestedAt'])
+    due = age >= timedelta(minutes=25)
+    # A confirmed dispatch may not yet appear under its request title while
+    # GitHub is waiting for a runner. Only automatic opens get queue grace.
+    accepted_open = current['status'] == 'dispatched' and current.get('reason') == 'open'
+
+    def still_pending():
+        latest = site().get('current')
+        return latest and all(latest.get(k) == current.get(k)
+                              for k in ('id', 'episode', 'requestedAt', 'status', 'reason'))
+
     if current['status'] in ('claimed', 'dispatched'):
         # A failed/completed worker has its own reporter. Never create a second
         # missed-start incident or resend an ambiguously accepted dispatch.
@@ -64,7 +74,7 @@ def review(api, now, dry, report, site=exchange, launch=dispatch):
         if run and run.get('status') == 'completed':
             if run.get('conclusion') != 'success' and not dry:
                 site({'action': 'finish', 'id': request_id, 'outcome': 'failure'})
-            elif due and run.get('conclusion') == 'success':
+            elif due and run.get('conclusion') == 'success' and still_pending():
                 # A successful run without its fresh receipt is not recovery.
                 report(current)
             return current
@@ -72,6 +82,12 @@ def review(api, now, dry, report, site=exchange, launch=dispatch):
             # The existing workflow reporter owns worker timeouts/failures.
             return current
     if due:
+        if accepted_open and age < timedelta(hours=1):
+            print('CHI background sync accepted, awaiting run visibility or completion receipt.')
+            return current
+        # A completion or replacement may have raced the workflow lookup.
+        if not still_pending():
+            return current
         report(current)
         if not dry:
             site({'action': 'finish', 'id': request_id, 'outcome': 'failure'})

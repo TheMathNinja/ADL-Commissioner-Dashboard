@@ -76,6 +76,53 @@ class Requests(unittest.TestCase):
         self.report.assert_not_called()
         self.assertEqual(self.writes[-1]['outcome'], 'failure')
 
+    def test_accepted_background_request_survives_late_runner(self):
+        self.current.update(status='dispatched',reason='open',
+                            requestedAt=(self.now-timedelta(minutes=27)).isoformat())
+        self.review()
+        self.assertEqual(self.writes, [])
+        self.report.assert_not_called()
+        self.launch.assert_not_called()
+        self.current.update(status='completed')
+        self.now += timedelta(minutes=22)
+        self.review()
+        self.report.assert_not_called()
+
+    def test_manual_and_unaccepted_requests_keep_deadline(self):
+        for status, reason in [('claimed','open'), ('queued','open'), ('dispatched','manual')]:
+            self.current.update(status=status,reason=reason,
+                                requestedAt=(self.now-timedelta(minutes=25)).isoformat())
+            self.review()
+            self.report.assert_called_once()
+            self.report.reset_mock()
+            self.launch.assert_not_called()
+
+    def test_still_unverified_after_grace_alerts_without_replay(self):
+        self.current.update(status='dispatched',reason='open',
+                            requestedAt=(self.now-timedelta(hours=1)).isoformat())
+        self.review()
+        self.report.assert_called_once()
+        self.launch.assert_not_called()
+
+    def test_late_receipt_or_replacement_wins_before_failure(self):
+        self.current.update(status='dispatched',reason='open',
+                            requestedAt=(self.now-timedelta(hours=1)).isoformat())
+        for change in [dict(status='completed'),dict(id='different')]:
+            site = Mock(side_effect=[{'current':dict(self.current)},
+                                     {'current':dict(self.current,**change)}])
+            monitor.review(self.api,self.now,False,self.report,site,self.launch)
+            self.report.assert_not_called()
+            self.assertEqual(site.call_count,2)
+
+    def test_success_without_receipt_is_not_recovery(self):
+        self.current.update(status='dispatched',reason='open',
+                            requestedAt=(self.now-timedelta(minutes=27)).isoformat())
+        self.api.return_value = {'workflow_runs':[dict(status='completed',conclusion='success',
+            display_title='Sync private CHI Team Tools trades - request '+self.current['id'])]}
+        self.review()
+        self.report.assert_called_once()
+        self.assertEqual(self.writes, [])
+
     def test_dry_run_never_claims_or_launches(self):
         self.review(True)
         self.assertEqual(self.writes, [])
