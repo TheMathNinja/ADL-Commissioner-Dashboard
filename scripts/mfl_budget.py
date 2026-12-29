@@ -67,6 +67,14 @@ def _summary():
         print("MFL_PACING_V1 " + json.dumps(dict(_counts), sort_keys=True), file=sys.stderr)
 
 
+def _paced_comparison(req):
+    # The scheduled EXT diff reads only two anonymous ADL feeds. Use the
+    # live Watch's per-job clock. The downstream rebuild stays coordinated.
+    return (_workload() == "routine" and re.fullmatch(
+        r"https://(?:api|www46)\.myfantasyleague\.com/[0-9]{4}/export\?TYPE=(?:league|rosters)&L=60206&JSON=1",
+        req.full_url) is not None)
+
+
 def _anonymous(req):
     p = urllib.parse.urlsplit(req.full_url)
     if (p.scheme != "https" or p.netloc not in ("api.myfantasyleague.com", "www46.myfantasyleague.com", "www43.myfantasyleague.com") or p.fragment
@@ -466,7 +474,7 @@ class Budget:
                 return result
         try:
             if (shared and opener is urllib.request.urlopen and not args and set(kwargs) <= {"timeout"}
-                    and _anonymous(req) and _workload() == "essential"):
+                    and _anonymous(req) and (_workload() == "essential" or _paced_comparison(req))):
                 if len(os.getenv("MFL_ACTIONS_TOKEN", "")) < 32:
                     raise CoordinationError("MFL Actions secret missing; request withheld")
                 handler = _ActionsHTTPS()

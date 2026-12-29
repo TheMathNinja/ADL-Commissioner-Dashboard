@@ -2728,7 +2728,13 @@ def routine_digest(state, batch, now, dry, errors):
         if len(members) > 1:
             lines.append(f'{len(members)} matching failures, latest run below')
         repo, number, attempt = k.split(':')
-        lines.extend(['', repo.split('/')[-1] + ' / ' + v['failed_steps'][0],
+        label = v['failed_steps'][0]
+        if repo == 'TheMathNinja/ADL-GM-Dashboard' and label == 'compare: Run python3 scripts/check_ext_rosters.py':
+            label = 'EXT Calculator roster check incomplete. Roster and contract data may be out of date.'
+            reason = markers.get(v.get('cause_codes', {}).get('compare'))
+            if reason:
+                label += f' MFL {reason}. The comparison could not finish. The next scheduled check will try again.'
+        lines.extend(['', repo.split('/')[-1] + ' / ' + label,
                       f'https://github.com/{repo}/actions/runs/{number}/attempts/{attempt}'])
     state['routine_delivery'] = {'key':key, 'members':sorted(due)}
     def persist():

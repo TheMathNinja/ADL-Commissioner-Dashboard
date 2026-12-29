@@ -109,3 +109,16 @@ class OfflineInvestigation(unittest.TestCase):
                       (self.curl, self.exit22.replace('22.', '1.'))]:
             codes, _ = self.evidence(*lines)
             self.assertNotEqual(codes.get('investigate'), 'investigation-download-transient')
+
+class RosterDigest(unittest.TestCase):
+    def test_coordinator_outage_explains_ext_impact(self):
+        key='TheMathNinja/ADL-GM-Dashboard:52274690867:1'
+        entry=dict(failed_at='2026-12-28T10:21:47Z',
+                   failed_steps=['compare: Run python3 scripts/check_ext_rosters.py'],
+                   cause_codes={'compare':m.fingerprint(['mfl_budget.CoordinationError: MFL coordinator unavailable; request withheld'])})
+        with patch.object(m,'save'),patch.object(m.mail,'send_email') as send:
+            m.routine_digest(dict(sent={},checked={}),{key:entry},datetime(2026,12,28,14,11,tzinfo=timezone.utc),False,[])
+            body=send.call_args.args[1]
+            self.assertIn('EXT Calculator',body)
+            self.assertIn('coordinator unavailable',body)
+            self.assertIn('/52274690867/attempts/1',body)
