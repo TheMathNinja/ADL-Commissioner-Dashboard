@@ -623,7 +623,11 @@
       "observed": "No owner-submitted Week 16 lineup; MFL may have inherited a lineup",
       "detected_at": "2026-12-29T04:09:52.133431+00:00",
       "status": "pending_notice",
-      "activity_at": null
+      "activity_at": null,
+      "notice": {
+        "status": "sending",
+        "attempted_at": "2026-12-29T04:10:07.058487+00:00"
+      }
     },
     "0016:4936e271de756c7fcbf2:lineup:16": {
       "franchise_id": "0016",
