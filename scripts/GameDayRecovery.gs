@@ -1,5 +1,5 @@
 // Shared between the free scheduler and browser. Never extrapolate a live clock.
-function settledForecast(base,feed,lookup,now){
+function settledForecast(base,feed,lookup,now,live=null){
  const age=now-Date.parse(base.fetchedAt),m=base.liveProbabilityModel.parameters;
  if(!(age>=0&&age<86400000)||base.league!==feed.league||base.week!==feed.week||base.season!==feed.season||
     base.teams.length!==32||feed.teams.length!==32||base.unverifiedFinalScores||
@@ -21,16 +21,47 @@ function settledForecast(base,feed,lookup,now){
   for(const p of starters)counts[p.id]=(counts[p.id]||0)+1;
  }
  const dot=(x,w)=>x.reduce((s,v,i)=>s+v*w[i],0);
+ // Local estimate only. MFL supplies one consistent clock and scoring sample.
+ function liveMoments(p,row){
+  const f=row.gameSecondsRemaining/3600,a=1-f,mu=p.calibratedPregameProjection??p.pregameProjection??0;
+  const spec=m.conditionalPositions[p.position],ot=m.conditionalOT;
+  const inactive=['O','I','S','H','IR','PUP','NFI'].includes(feed.profiles[p.id].injuryStatus);
+  const player={...p,seconds:row.gameSecondsRemaining,score:row.score,projectionSeconds:inactive?0:row.gameSecondsRemaining,
+   gameStatus:'Live',liveProjection:row.score,calibratedPregameProjection:mu,f};
+  if(inactive)return player;
+  if(!spec||p.pregameProjection==null)return {...player,liveProjection:row.score+mu*f};
+  // Match the server's neutral default if the NFL score is unavailable.
+  const lead=live.leads?.[p.nflGame]?.[p.nflTeam]??0;
+  const g=Math.min(5,Math.abs(lead)/7),ll=Math.max(-3,Math.min(3,lead/14));
+  const pot=1/(1+Math.exp(-Math.log(ot.p0/(1-ot.p0))-dot([a,a*a,g,g*g,g*a,g*a*a,g===0?a:0,g<=3/7?a*a:0,g<=8/7?a*a:0],ot.coef)));
+  const knots=[0,1/30,1/12,1/6,1/3,.5,2/3,5/6,1];
+  const tents=knots.slice(1,-1).map((k,i)=>Math.max(0,Math.min((f-knots[i])/(k-knots[i]),(knots[i+2]-f)/(knots[i+2]-k))));
+  const surprise=row.score-a*mu,x=[...tents,...tents.map(v=>v*mu)];
+  if(spec.full)x.push(f*surprise,f*a*ll*mu,f*a**3*ll*mu);
+  const mean=mu*(1-spec.rho)*f+dot(x.map((v,i)=>v/spec.scale[i]),spec.coef)+spec.beta*mu*pot;
+  const q=(mu/spec.ref)**2;
+  const sd=Math.sqrt(Math.max(.0025,spec.ref**2*dot([f,f*f,q*f,q*f*f,(surprise/spec.ref)**2*f*f,pot,pot*q],spec.var)));
+  return {...player,sd,liveProjection:row.score+mean};
+ }
  const changed=new Set();
  for(const old of base.teams){
   const current=teams[old.id],known=new Map([...old.starters,...old.bench].map(p=>[p.id,p]));
   const was=new Set(old.starters.map(p=>p.id));
   const players=[];
-  if(old.score!==current.score||old.starters.length!==current.starters.length)changed.add(old.id);
+  if(live?.grid||old.score!==current.score||old.starters.length!==current.starters.length)changed.add(old.id);
   for(const row of current.starters){
    const p=known.get(row.id),meta=feed.profiles[row.id];
    if(!p||!meta||meta.team!==p.nflTeam||meta.position!==p.position)throw Error('Changed roster');
    if(!was.has(p.id)||p.score!==row.score)changed.add(old.id);
+   if(live&&p.nflGame&&p.kickoff>0&&p.kickoff*1000<=now){
+    const seconds=row.gameSecondsRemaining;
+    if(Number.isInteger(seconds)&&seconds>0&&seconds<3600&&p.gameStatus!=='Final'){
+     changed.add(old.id);players.push(liveMoments(p,row));continue;
+    }
+    if(seconds===0&&live.finals.includes(p.nflGame)){
+     changed.add(old.id);players.push({...p,gameStatus:'Final',seconds:0,score:row.score,liveProjection:row.score});continue;
+    }
+   }
    if(p.gameStatus==='Final'&&row.gameSecondsRemaining===0){
     players.push({...p,score:row.score,liveProjection:row.score});continue;
    }
@@ -86,11 +117,18 @@ function settledForecast(base,feed,lookup,now){
    const mu=p.calibratedPregameProjection,pos=p.position,spec=m.conditionalPositions[pos],pot=m.conditionalOT.p0;
    const fallback=!spec||p.pregameProjection==null,variance=m.positions[pos]||m.fallback;
    const x=fallback?0:(mu/spec.ref)**2;
-   const sd=fallback?Math.sqrt(variance.floorVariance*level**2+variance.projectionVariance*Math.max(mu,0)**2):
+   const sd=fallback?Math.sqrt((p.f??1)*(variance.floorVariance*level**2+variance.projectionVariance*Math.max(mu,0)**2)):p.sd??
      Math.sqrt(Math.max(.0025,spec.ref**2*dot([1,1,x,x,0,pot,pot*x],spec.var)));
    const z=stream('p'+p.id),g=stream('g'+p.nflGame),h=stream('h'+p.nflGame);
    const a=Math.sqrt(1-m.paceVariance-m.advantageVariance),b=Math.sqrt(m.paceVariance),c=p.gameSide*Math.sqrt(m.advantageVariance);
-   const table=lookup.tables[pos];
+   let table=lookup.tables[pos];
+   if(p.f&&!fallback){
+    const grid=live.grid;
+    if(!grid||['g0','skew','power'].some(k=>grid.shapes[pos][k]!==m.continuousShapes[pos][k]))throw Error('Missing live shape');
+    const i=Math.max(1,grid.fractions.findIndex(v=>v>=p.f));
+    const w=Math.log(p.f/grid.fractions[i-1])/Math.log(grid.fractions[i]/grid.fractions[i-1]);
+    table=grid.tables[pos][i].map((v,k)=>w*v+(1-w)*grid.tables[pos][i-1][k]);
+   }
    if(!fallback&&(!table||['g0','skew','power'].some(k=>lookup.shapes[pos][k]!==m.continuousShapes[pos][k])))throw Error('Shape mismatch');
    for(let i=0;i<N;i++){
     const v=a*z[i]+b*g[i]+c*h[i],idx=Math.min(599.999999,Math.max(0,300+50*v)),k=Math.floor(idx);
@@ -101,7 +139,7 @@ function settledForecast(base,feed,lookup,now){
  }
  for(const t of base.teams){
   if(!needed.has(t.id))continue;
-  const patch=updates[t.id]={score:teams[t.id].score,total:teams[t.id].total,players:teams[t.id].players.map(p=>[p.id,p.score,p.liveProjection]),liveMatchups:{}};
+  const patch=updates[t.id]={score:teams[t.id].score,total:teams[t.id].total,players:teams[t.id].players.map(p=>[p.id,p.score,p.liveProjection,...(live?[p.seconds]:[])]),liveMatchups:{}};
   const own=samples[t.id];
   for(const id of t.opponentIds){
    let win=0,tie=0;

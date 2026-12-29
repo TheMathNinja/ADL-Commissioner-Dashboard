@@ -45,6 +45,18 @@ for(const league of ['ADL','FAFL']){
  vm.runInNewContext(code+watchdog,ctx);
  assert.equal(ctx.checkGameDay_(league,'test',checked).status,'recovered');
  assert.equal(writes,1);
+ // A real live clock needs the browser's time-dependent shapes.
+ const moving=structuredClone(base);
+ const player=moving.teams.find(a=>a.id===t.id).starters.find(p=>p.id===q.id);
+ player.gameStatus='2Q 1:00';player.seconds=960;player.kickoff=Math.floor(checked/1000)-3000;
+ q.gameSecondsRemaining=900;
+ const grid=JSON.parse(read(assets+'live-nig.json'));
+ const live=api(moving,feed,tables,checked,{grid,finals:[]});
+ assert.equal(Object.keys(live.updates).length,32);
+ const recovered=live.updates[t.id].players.find(r=>r[0]===q.id);
+ assert.equal(recovered[3],900);
+ assert(Number.isFinite(recovered[2]));
+ assert.throws(()=>api(moving,feed,tables,checked+120000,{grid,finals:[]}));
  q.gameSecondsRemaining=1800;
  assert.throws(()=>ctx.checkGameDay_(league,'test',checked));
  assert.equal(writes,1);

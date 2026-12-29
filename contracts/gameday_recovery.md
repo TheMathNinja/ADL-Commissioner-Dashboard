@@ -1,7 +1,14 @@
 # GameDay recovery contract
 
 Both GM repositories share the implementation in scripts/GameDayRecovery.gs.
-The JavaScript file in each dashboard appends only a web worker entry point.
+The JavaScript file in each dashboard appends a web worker entry point.
+When both Watch files stall, a visible GameDay tab can use a single fresh
+MFL lineup, roster, score and clock sample. The worker uses the conditional
+remaining mean and variance with ESPN score margins when available, otherwise
+a neutral margin. It interpolates NIG shapes on a 16-point log time grid
+from live-nig.json. Rebuild both tables using build_settled_table.py.
+The estimates stay in the tab. Closing it stops this backup and does not write
+any archive records. The Google trigger remains a separate between-game tool.
 The recovery file is separate from live.json, gameday.json and archive records.
 A match requires the same league, season, week, source publication, starter IDs,
 scores and a recent check. A currently running game or an unknown player stops
