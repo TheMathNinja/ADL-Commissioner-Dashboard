@@ -40,6 +40,24 @@ def usable(report):
             and any(map(scored, report['rows'])))
 
 
+def lineup_complete(reports, league):
+    lineup, pool = (reports.get(league + suffix) for suffix in ('_lineup','_allproj'))
+    if not usable(lineup) or not usable(pool):
+        return False
+    # A populated table can still have a blank projection column for one
+    # rostered player. Bench/waiver pool entries are not all expected to score.
+    seen = set()
+    for row in lineup['rows']:
+        if not scored(row):
+            return False
+        player = str(row.get('mfl_id') or '').strip()
+        if not player.isdigit() or player in seen:
+            return False
+        seen.add(player)
+    available = {str(r.get('mfl_id') or '').strip() for r in pool['rows'] if scored(r)}
+    return seen <= available
+
+
 def missing(data, week, now):
     snapshot = data.get('snapshot') or {}
     generated = timestamp(snapshot.get('generatedAt'))
@@ -49,5 +67,4 @@ def missing(data, week, now):
             or snapshot['week'] != week or not generated or not active[1] <= generated <= now):
         return list(LEAGUES)
     reports = snapshot.get('reports') or {}
-    return [lg for lg in LEAGUES if not all(usable(reports.get(lg + suffix))
-                                           for suffix in ('_lineup', '_allproj'))]
+    return [lg for lg in LEAGUES if not lineup_complete(reports, lg)]
