@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import http.client
 import json
 import math
+import smtplib
 import os
 import re
 import urllib.request
@@ -2979,6 +2980,25 @@ def main():
             coverage_errors.append('Private sync request monitoring unavailable')
     private_since = os.environ.get('PRIVATE_FAILURE_REPORTING_SINCE','')
     forecast_request = None
+    if args.deadlines and not args.dry_run and os.environ.get('CHI_FORECAST_REQUEST_MONITOR') == 'true':
+        try:
+            from lineup_publication import review as review_lineup
+            def report_lineup(week, leagues, phase):
+                key = 'chi-lineup-2026:' + str(week) + ':' + state['lineup_publication']['opened']
+                if key in state['sent']:
+                    return
+                problem = 'verification unavailable' if phase == 'unavailable' else 'forecasts missing or incomplete'
+                subject = f'[CHI Tools] Lineup Pro — Week {week} {problem}'
+                body = (f'Week {week} lineup projections remain unverified for {", ".join(leagues)}. '
+                        f'Weekly report job status: {phase}. Injury probabilities are checked separately.\n'
+                        'Check Weekly Projections before relying on forecast points. You can still edit your lineup.\n'
+                        'https://chi-team-tools.fili-mikey.chatgpt.site/lineup-pro')
+                mail.deliver_once(state, key, lambda: mail.send_email(subject, body, key), lambda: save(state))
+                state['sent'][key] = {'subject':subject}
+                save(state)
+            review_lineup(state, datetime.now(timezone.utc), report_lineup)
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError, smtplib.SMTPException):
+            coverage_errors.append('Lineup Pro publication monitoring unavailable')
     if os.environ.get('CHI_FORECAST_REQUEST_MONITOR') == 'true':
         try:
             from forecast_request_monitor import review as review_forecast
@@ -2986,7 +3006,7 @@ def main():
                 key = 'chi-forecast:' + request['episode']
                 if key in state['sent']:
                     return
-                subject = '[CHI Tools needs attention] Forecast refresh remains unverified'
+                subject = f'[CHI Tools needs attention] Week {request["week"] + 1} personal forecast and acquisition verification incomplete'
                 body = (f'Personal forecasts and matching acquisition values through Week {request["week"]} '
                         'have not been verified within their required deadline, or their verifier did not start.\n'
                         'Please review CHI Tools manually. Guardian continues checking lineups and will not use unverified acquisition values.\n'
