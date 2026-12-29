@@ -2285,7 +2285,7 @@ GAMEDAY_CONFIRMATION = timedelta(minutes=15)
 GAMEDAY_AFTER_REPAIR = timedelta(minutes=5)
 GAMEDAY_MAX_SAMPLE_GAP = timedelta(minutes=30)
 
-def read_gameday_snapshot(league, now):
+def read_gameday_snapshot(league, now, *, exact=False):
     repo = {'ADL': DAILY_REPO, 'FAFL': FAFL_REPO}[league]
 
     def read(path):
@@ -2297,6 +2297,12 @@ def read_gameday_snapshot(league, now):
         if not isinstance(value, dict) or value.get('league') != league:
             raise ValueError('Unexpected Gameday league')
         return value
+
+    if exact:
+        sha = api(repo, 'git/ref/heads/live-bonus-watch')['object']['sha']
+        if not re.fullmatch('[0-9a-f]{40}', sha):
+            raise ValueError('Invalid Watch revision')
+        return read(f'{sha}/live.json')
 
     # A branch URL can still serve a previous minute's manual scores-only
     # refresh. Recheck the exact published revision before starting a repair.
@@ -2512,9 +2518,106 @@ def request_idle_watch(league, state, record, snapshot, now, *, final=False):
           f'Requested continuous {league} Watch; awaiting a fresh publication.')
 
 
+def injury_schedule(teams):
+    return sorted(t['id'] + ':' + other for t in teams for other in t['opponentIds'])
+
+
+def verified_injury_forecast(snapshot, after, now, schedule):
+    """A newer score timestamp alone cannot close a forecast incident."""
+    fetched = gameday_time(snapshot['fetchedAt'])
+    if (not after < fetched <= now or now - fetched > timedelta(hours=2)
+            or any(snapshot.get(k) for k in ('pregameInjuryRefreshPending','forecastsPending',
+                                              'liveProbabilityUnavailable','unverifiedFinalScores'))
+            or not snapshot.get('liveProbabilityModel')
+            or not after < gameday_time(snapshot['injuriesCheckedAt']) <= fetched):
+        return False
+    teams = snapshot['teams']
+    ids = {f'{i:04}' for i in range(1,33)}
+    if len(teams) != 32 or {t['id'] for t in teams} != ids:
+        return False
+    pairs = set()
+    for team in teams:
+        score, opponents, odds = team.get('projectedScore'), team.get('opponentIds'), team.get('liveMatchups')
+        if (type(score) not in (int,float) or not math.isfinite(score)
+                or not isinstance(opponents,list) or not isinstance(odds,dict)
+                or len(opponents) != len(odds) or set(opponents) != set(odds)
+                or (not opponents and snapshot['week'] <= 12)):
+            return False
+        for other,row in odds.items():
+            if (other not in ids or other == team['id'] or not isinstance(row,dict)
+                    or not all(type(row.get(k)) in (float,int) and 0 <= row[k] <= 1
+                               for k in ('win','loss','tie'))):
+                return False
+            pairs.add((team['id'],other))
+    return (bool(pairs) and all((b,a) in pairs for a,b in pairs)
+            and injury_schedule(teams) == schedule)
+
+
+def pregame_injury_watch(league, state, receipt, now):
+    repo = {'ADL': DAILY_REPO, 'FAFL': FAFL_REPO}[league]
+    prior = state.get('pregame_injury_watch',{}).get(league,{})
+    pending = prior.get('requested') and not prior.get('verified')
+    current = (receipt and receipt.get('league') == league
+               and receipt.get('error') == 'Could not refresh pregame forecasts after a change in MFL injury status.'
+               and gameday_failed_repair(receipt,None,None,now)
+               and now - gameday_time(receipt['openedAt']) >= GAMEDAY_AFTER_REPAIR)
+    if not current and not (pending and now - gameday_time(prior['requested']) < timedelta(hours=2)):
+        return
+    if (current and prior.get('opened') == receipt['openedAt']
+            and (prior.get('verified') or now - gameday_time(prior['requested']) >= timedelta(hours=2))):
+        return
+    snapshot = read_gameday_snapshot(league, now, exact=True)
+    year, week = snapshot['season'], snapshot['week']
+    fetched = gameday_time(snapshot['fetchedAt'])
+    if (snapshot.get('league') != league or type(week) is not int or not 1 <= week <= 17
+            or year != now.year - int(now.month == 1) or snapshot.get('complete')):
+        return
+    if pending and (year,week)==(prior['season'],prior['week']):
+        if verified_injury_forecast(snapshot,gameday_time(prior['requested']),now,prior['schedule']):
+            prior['verified'] = fetched.isoformat()
+            save(state)
+            return
+    if (not current or (year,week) != (receipt['season'],receipt['week'])
+            or prior.get('opened') == receipt['openedAt']
+            or (prior.get('requested') and now-gameday_time(prior['requested']) < timedelta(hours=1))
+            or not gameday_time(receipt['openedAt']) <= fetched <= gameday_time(receipt['checkedAt'])
+            or now-fetched > timedelta(hours=2) or not os.environ.get('PRIVATE_REPORT_TOKEN')
+            or snapshot.get('pregameInjuryRefreshPending') is not True
+            or snapshot.get('forecastsPending') is not True
+            or snapshot.get('liveProbabilityUnavailable') is not True):
+        return
+    teams = snapshot['teams']
+    if (len(teams)!=32 or {t['id'] for t in teams}!={f'{i:04}' for i in range(1,33)}
+            or not any(t.get('opponentIds') for t in teams)
+            or any(not t.get('starters') or t.get('liveMatchups') or t.get('projectedScore') is not None
+                   for t in teams)
+            or not all(p.get('gameStatus')=='Pregame' and p['kickoff'] > now.timestamp()
+                       for t in teams for p in t['starters'])):
+        return
+    runs = api(repo,'actions/workflows/live_bonus_watch.yml/runs?branch=main&per_page=10')['workflow_runs']
+    if any(r.get('status')!='completed' or gameday_time(r['updated_at']) >= fetched for r in runs):
+        return
+    # Claim before dispatch. An ambiguous response must never cause another run.
+    state.setdefault('pregame_injury_watch',{})[league] = dict(
+        season=year,week=week,opened=receipt['openedAt'],requested=now.isoformat(),
+        schedule=injury_schedule(teams))
+    save(state)
+    subprocess.run(['gh','workflow','run','live_bonus_watch.yml','--repo',repo,
+                    '--ref','main','-f','once=true'],
+                   env={**os.environ,'GH_TOKEN':os.environ['PRIVATE_REPORT_TOKEN']},
+                   capture_output=True,timeout=20,check=True)
+
+
 def check_gameday_direct(state, dry_run, receipts, coverage_errors, *, now=None):
     now = now or datetime.now(timezone.utc)
     local = now.astimezone(GAMEDAY_EASTERN)
+    if not dry_run:
+        for league in ('ADL','FAFL'):
+            try:
+                pregame_injury_watch(league,state,receipts.get(league),now)
+            except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError,
+                    http.client.IncompleteRead, subprocess.SubprocessError) as error:
+                print(f'::warning::{league} pregame injury recovery unverified ({type(error).__name__})')
     if inspect_gameday('ADL', {}, now) is None:
         return
     records = state.setdefault('gameday_direct', {})
@@ -2787,8 +2890,14 @@ def main():
             raise RuntimeError('; '.join(coverage_errors))
         return  # The independent ordinary reporter receipt cannot be stamped here.
     now = datetime.now(timezone.utc)
-    if inspect_gameday('ADL', {}, now) is not None:
-        receipts = read_gameday_incidents(coverage_errors)
+    live_window = inspect_gameday('ADL', {}, now) is not None
+    if live_window or (args.deadlines and not args.dry_run and now.month in (9,10,11,12,1)):
+        # Pregame recovery uses small existing health receipts. Keep failures
+        # of this extra off-hours read separate from critical live alerts.
+        warnings = []
+        receipts = read_gameday_incidents(coverage_errors if live_window else warnings)
+        for warning in warnings:
+            print('::warning::'+warning)
         check_gameday_direct(state, args.dry_run, receipts, coverage_errors, now=now)
     if os.environ.get('MFL_POTENTIAL_WARNING') == 'true':
         try:
