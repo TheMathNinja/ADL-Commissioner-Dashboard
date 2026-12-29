@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from email_delivery_state import deliver_once
 
 ROOT=Path(__file__).resolve().parents[1]
+LAST_WEEK=13
 EASTERN=ZoneInfo('America/New_York')
 CONFIG=ROOT/'data/fafl_inactivity/config_2026.json'
 STATE_PATH='data/fafl_inactivity/state_2026.json'
@@ -132,14 +133,14 @@ def week_windows(schedule):
     result={}
     for row in rows(schedule['fullNflSchedule']['nflSchedule']):
         week=int(row['week'])
-        if not 1<=week<=17:continue
+        if not 1<=week<=LAST_WEEK:continue
         starts=[moment(game['kickoff'])for game in rows(row.get('matchup'))if str(game.get('kickoff','')).isdigit()]
         if not starts:raise ValueError('Missing kickoff times for Week '+str(week))
         first=min(starts);day=first.astimezone(EASTERN).date()
         monday=day+timedelta(days=(7-day.weekday())%7)
         close=datetime(monday.year,monday.month,monday.day,23,tzinfo=EASTERN)
         result[week]={'first':first,'close':max(close,max(starts)+timedelta(seconds=1))}
-    if set(result)!=set(range(1,18)):raise ValueError('NFL schedule must cover all 17 monitored weeks')
+    if set(result)!=set(range(1,LAST_WEEK+1)):raise ValueError(f'NFL schedule must cover all {LAST_WEEK} monitored weeks')
     return result
 
 def owner_key(franchise):
@@ -165,8 +166,8 @@ def commissioner_addresses(franchises):
 def evaluate(state,franchises,lineups,windows,bids,config,now):
     state=copy.deepcopy(state);state.setdefault('schema',1);state.setdefault('incidents',{});state.setdefault('counts',{});state.setdefault('audited_weeks',[])
     state.setdefault('activated_at',iso(now));state.setdefault('owners',{});coverage=[]
-    current=next((week for week in sorted(windows)if now<windows[week]['close']),17)
-    active_season=windows[1]['first']<=now<=windows[17]['close']
+    current=next((week for week in sorted(windows)if now<windows[week]['close']),LAST_WEEK)
+    active_season=windows[1]['first']<=now<=windows[LAST_WEEK]['close']
     auction=config['initial_auction'];auction_active=bool(auction.get('starts_at') and auction.get('ends_at') and moment(auction['starts_at'])<=now<moment(auction['ends_at']))
     def issue(f,rule,episode,observed,activity_at=None):
         key=f['id']+':'+owner_key(f)+':'+rule+':'+str(episode)
@@ -390,8 +391,20 @@ def main():
     if auction.get('starts_at') and moment(auction['starts_at'])>=moment(auction['ends_at']):raise ValueError('Invalid initial-auction window')
     import email_weekly_completion as mail
     repo=os.environ.get('GITHUB_REPOSITORY','TheMathNinja/ADL-Commissioner-Dashboard')
-    state={} if args.probe else mail.document(repo,STATE_PATH)or{}
     now=datetime.now(timezone.utc)
+    auction_active=auction.get('starts_at') and moment(auction['starts_at'])<=now<moment(auction['ends_at'])
+    # Week 13 must first close and be audited. A completed season needs no
+    # more login checks, owner reminders or commissioner action digests.
+    def finished(ledger):
+        return not args.probe and not auction_active and LAST_WEEK in ledger.get('audited_weeks',[])
+    local_state=ROOT/STATE_PATH
+    if local_state.is_file() and finished(json.loads(local_state.read_text())):
+        print(f'FAFL inactivity complete through Week {LAST_WEEK}.')
+        return
+    state={} if args.probe else mail.document(repo,STATE_PATH)or{}
+    if finished(state):
+        print(f'FAFL inactivity complete through Week {LAST_WEEK}.')
+        return
     if os.environ.get('EVENT_NAME')=='schedule' and not args.dry_run and state.get('last_checked_at') and now-moment(state['last_checked_at'])<timedelta(minutes=50):
         print('Hourly cloud check completed recently; independent GitHub backup has nothing to recover');return
     client=MFL(config['season']);client.login();league=client.export('league')
@@ -406,14 +419,14 @@ def main():
                           'numeric_login_timestamps':sum(str(row.get('lastVisit','')).isdigit()for row in franchises),'commissioner_recipients_verified':len(commissioners),
                           'commissioner_name_matches':[{'id':row['id'],'owner':row.get('owner_name','')}for row in franchises if any(word in row.get('owner_name','').lower()for word in ['russ','tim','filicicchia'])]}));return
     schedule=json.loads(client.read(f'https://api.myfantasyleague.com/fflnetdynamic{config["season"]}/nfl_sched.json'))
-    windows=week_windows(schedule);current=next((week for week in sorted(windows)if now<windows[week]['close']),17)
+    windows=week_windows(schedule);current=next((week for week in sorted(windows)if now<windows[week]['close']),LAST_WEEK)
     needed={current}|{week for week in windows if week>=config['lineup_tracking_from_week'] and windows[week]['close']<=now and week not in state.get('audited_weeks',[])}
     lineups={}
     for week in sorted(needed):
         lineups[week]=read_complete_lineups(client,f'https://{host}/{config["season"]}/options?L=22686&O=06&W={week}',config['season'],week,{f['id']for f in franchises})
         time.sleep(1)
     bids=None
-    if auction.get('starts_at') and moment(auction['starts_at'])<=now<moment(auction['ends_at']):
+    if auction_active:
         feed=client.export('transactions',TRANS_TYPE='AUCTION_INIT,AUCTION_BID',DAYS=999)
         bids=rows(feed.get('transaction'))
         if any(t.get('type')not in ('AUCTION_INIT','AUCTION_BID')or t.get('franchise')not in {f['id']for f in franchises}or not str(t.get('timestamp','')).isdigit()for t in bids):raise ValueError('Auction bid history cannot be verified')

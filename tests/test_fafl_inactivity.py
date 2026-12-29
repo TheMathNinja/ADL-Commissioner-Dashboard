@@ -74,11 +74,34 @@ class InactivityTests(unittest.TestCase):
         self.now=datetime.fromisoformat('2026-10-30T00:00:00+00:00')
         self.f={'id':'0001','name':'Test Franchise','owner_name':'Test Owner','username':'owner','email':'owner@example.com','lastVisit':str(int((self.now-timedelta(hours=1)).timestamp()))}
         self.config={'season':2026,'lineup_tracking_from_week':8,'initial_auction':{'starts_at':None,'ends_at':None}}
-        self.windows={1:{'first':self.now-timedelta(days=50),'close':self.now-timedelta(days=45)},8:{'first':self.now-timedelta(hours=1),'close':self.now+timedelta(days=4)},17:{'first':self.now+timedelta(days=60),'close':self.now+timedelta(days=65)}}
+        self.windows={1:{'first':self.now-timedelta(days=50),'close':self.now-timedelta(days=45)},8:{'first':self.now-timedelta(hours=1),'close':self.now+timedelta(days=4)},13:{'first':self.now+timedelta(days=60),'close':self.now+timedelta(days=65)}}
         self.lineups={8:{'0001':{'status':'submitted','submitted_at':m.iso(self.now-timedelta(minutes=30))}}}
     def run_check(self,state=None,now=None,bids=None):
         return m.evaluate(state or{},[self.f],self.lineups,self.windows,bids,self.config,now or self.now)
     def stale(self):self.f['lastVisit']=str(int((self.now-timedelta(days=7)).timestamp()))
+    def test_final_lineup_audit_includes_13_but_no_postseason(self):
+        schedule={'fullNflSchedule':{'nflSchedule':[
+            {'week':w,'matchup':{'kickoff':str(int((self.now+timedelta(weeks=w-8)).timestamp()))}}
+            for w in range(1,18)]}}
+        self.windows=m.week_windows(schedule)
+        self.assertEqual(set(self.windows),set(range(1,14)))
+        self.lineups={13:{'0001':{'status':'missing'}}}
+        state=self.run_check({'audited_weeks':list(range(8,13))},now=self.windows[13]['close']+timedelta(hours=1))
+        self.assertIn(13,state['audited_weeks'])
+        self.assertEqual([(i['rule'],i['episode']) for i in state['incidents'].values()],[('lineup',13)])
+
+    def test_after_final_audit_no_mfl_or_delivery_for_either_trigger(self):
+        import email_weekly_completion as mail
+        for event in ('schedule','workflow_dispatch'):
+            with patch.dict(m.os.environ,{'EVENT_NAME':event}),patch.object(sys,'argv',['watch']), \
+                 patch.object(m,'STATE_PATH','data/fixture-absent.json'), \
+                 patch.object(mail,'document',return_value={'audited_weeks':[13,14,15,16]}), \
+                 patch.object(m,'MFL',side_effect=AssertionError('postseason login')), \
+                 patch.object(mail,'send_email') as send,patch.object(m,'save_watch_state') as save:
+                m.main()
+                send.assert_not_called()
+                save.assert_not_called()
+
     def test_seven_days_exact_threshold_and_no_early_violation(self):
         self.f['lastVisit']=str(int((self.now-timedelta(days=7)+timedelta(seconds=1)).timestamp()))
         self.assertFalse(self.run_check()['incidents']);self.stale()
@@ -124,7 +147,7 @@ class InactivityTests(unittest.TestCase):
         self.lineups[9]={'0001':{'status':'missing','submitted_at':None}}
         state=self.run_check(state,self.now+timedelta(days=12));second=next(i for i in state['incidents'].values()if i['rule']=='lineup'and i['count']==2)
         self.assertEqual(second['status'],'review')
-        self.lineups[17]={'0001':{'status':'submitted','submitted_at':m.iso(self.now+timedelta(days=12,minutes=1))}}
+        self.lineups[13]={'0001':{'status':'submitted','submitted_at':m.iso(self.now+timedelta(days=12,minutes=1))}}
         state=self.run_check(state,self.now+timedelta(days=12,minutes=2));self.assertTrue(any(i['count']==2 and i['status']=='review'for i in state['incidents'].values()))
     def test_missing_source_is_unknown_not_a_violation(self):
         self.f['lastVisit']='0';self.lineups={}
