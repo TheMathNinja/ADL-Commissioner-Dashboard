@@ -65,11 +65,11 @@ def _summary():
 
 def _anonymous(req):
     p = urllib.parse.urlsplit(req.full_url)
-    if (p.scheme != "https" or p.netloc != "api.myfantasyleague.com" or p.fragment
+    if (p.scheme != "https" or p.netloc not in ("api.myfantasyleague.com", "www46.myfantasyleague.com", "www43.myfantasyleague.com") or p.fragment
             or req.get_method() != "GET" or req.data is not None
             or any(k.lower() not in ("user-agent", "accept") for k, _ in req.header_items())):
         return False
-    if not p.query and re.fullmatch(r"/fflnetdynamic[0-9]{4}/(?:nfl_sched\.json|live_stats_idp_[0-9]{2}\.txt)", p.path):
+    if p.netloc == "api.myfantasyleague.com" and not p.query and re.fullmatch(r"/fflnetdynamic[0-9]{4}/(?:nfl_sched\.json|live_stats_idp_[0-9]{2}\.txt)", p.path):
         return True
     if not re.fullmatch(r"/[0-9]{4}/export", p.path):
         return False
@@ -83,11 +83,18 @@ def _anonymous(req):
                     "weeklyResults", "playerScores", "projectedScores", "players", "nflByeWeeks"):
         return False
     league = fields.pop("L", None)
+    if p.netloc != "api.myfantasyleague.com" and league != (
+            ["60206"] if p.hostname.startswith("www46.") else ["22686"]):
+        return False
     if league not in (["60206"], ["22686"]) and (
             league is not None or kind not in ("nflSchedule", "injuries", "players", "nflByeWeeks")):
         return False
     return all(k in ("W", "COUNT", "DETAILS", "_", "FRANCHISE") and re.fullmatch("[0-9]{1,15}", v[0])
                for k, v in fields.items())
+
+
+class _ReferenceBytes(bytes):
+    expires = 0
 
 
 def _control(path, data, timeout):
@@ -113,7 +120,11 @@ def _control(path, data, timeout):
             response = exc
         with response:
             if path == "read" and response.status == 200:
-                return response.read()
+                raw = _ReferenceBytes(response.read())
+                expiry = response.headers.get("X-Reference-Until", "")
+                if re.fullmatch(r"[0-9]{13}", expiry):
+                    raw.expires = int(expiry)/1000
+                return raw
             obj = json.loads(response.read(2048))
             if response.status == 429:
                 _counts["coordinator_wait"] += 1
@@ -171,8 +182,9 @@ def _public_read(spec, timeout):
             if (not isinstance(rows, list) or not rows or data.get("error")
                     or not all(isinstance(row, dict) and row.get("id") is not None for row in rows)):
                 raise CoordinationError("Invalid public reference")
-            # No local TTL extension of a shared result.
-            return io.BytesIO(raw)
+            result = io.BytesIO(raw)
+            result.expires = getattr(raw, "expires", 0)
+            return result
         delay = raw / 1000 + random.uniform(0, .09)
         if attempt + 1 == attempts or time.monotonic() + delay >= end:
             break
@@ -355,19 +367,14 @@ class Budget:
             self.sleep(ready-now)
 
     def reserve_public(self):
-        # Eight anonymous starts per rolling minute per job. This is a local
-        # cutoff for shared coordination, not a claim about MFL capacity.
+        # Pace every eligible start on the existing job clock, even after
+        # eight reads. Throttle feedback still controls the next available slot.
         end = self.clock() + 60
         while True:
             with self.transaction() as db:
                 now = self.clock()
                 ready, gap = db.execute("SELECT ready,gap FROM pace").fetchone()
                 if ready <= now:
-                    db.execute("CREATE TABLE IF NOT EXISTS public_reads(at REAL)")
-                    db.execute("DELETE FROM public_reads WHERE at<=?", (now-60,))
-                    if db.execute("SELECT count(*) FROM public_reads").fetchone()[0] >= 8:
-                        return False
-                    db.execute("INSERT INTO public_reads VALUES(?)", (now,))
                     db.execute("UPDATE pace SET ready=?", (now + max(gap, _read_spacing(now)),))
                     return True
             if ready > end:
@@ -424,7 +431,14 @@ class Budget:
             spec = _reference(req)
             timeout = kwargs.get("timeout", 60)
             if spec and isinstance(timeout, (int, float)) and timeout > 0:
-                return _public_read(spec, timeout)
+                result = _public_read(spec, timeout)
+                now = self.clock()
+                if now < result.expires <= now+21600 and result.getbuffer().nbytes <= 8000000:
+                    with self.transaction() as db:
+                        db.execute("DELETE FROM directory WHERE expires<=?", (now,))
+                        db.execute("INSERT OR REPLACE INTO directory VALUES(?,?,?)",
+                                   (key,result.expires,result.getvalue()))
+                return result
         try:
             if (shared and opener is urllib.request.urlopen and not args and set(kwargs) <= {"timeout"}
                     and _anonymous(req) and _workload() == "essential"):

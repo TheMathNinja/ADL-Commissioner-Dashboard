@@ -41,16 +41,33 @@ class PublicPacing(unittest.TestCase):
         for league in ('60206','22686')*4:
             self.b.open(http.urlopen,self.url.replace('60206',league)).close()
         self.assertEqual(self.starts,list(range(8)))
-        with patch.object(m,'_grant',side_effect=m.CoordinationError('shared')) as grant:
-            with self.assertRaises(m.CoordinationError):
-                self.b.open(http.urlopen,self.url)
-            grant.assert_called_once()
+        for league in ('60206','22686')*26:
+            self.b.open(http.urlopen,self.url.replace('60206',league)).close()
+        self.assertEqual(self.starts,list(range(60)))
+
+    def test_fallback_host_bound_to_league(self):
+        for league,host in [('60206','www46'),('22686','www43')]:
+            self.b.open(http.urlopen,self.url.replace('60206',league).replace('api.',host+'.')).close()
+        self.assertEqual(self.starts,[0,1])
+
+    def test_public_directory_keeps_only_original_expiry(self):
+        url='https://api.myfantasyleague.com/2026/export?TYPE=players&JSON=1&L='
+        raw=m._ReferenceBytes(b'{"players":{"player":[{"id":"1"}]}}')
+        raw.expires=10
+        with patch.object(m,'_control',return_value=raw) as read:
+            for league in ('60206','22686')*2:
+                self.assertEqual(self.b.open(http.urlopen,url+league).read(),raw)
+            self.assertEqual(read.call_count,2)
+            self.t=10
+            self.b.open(http.urlopen,url+'60206')
+            self.b.open(http.urlopen,url+'60206')
+            self.assertEqual(read.call_count,4)
 
     def test_private_and_unrecognized_stay_shared(self):
         for req in [http.Request(self.url,data=b'post'),http.Request(self.url,headers={'Cookie':'private'}),
                     http.Request(self.url,headers={'Authorization':'private'}), self.url+'&APIKEY=secret',
                     self.url+'&W=4', self.url.replace('liveScoring','submitLineup'),
-                    self.url.replace('api.','www46.'),self.url.replace('60206','99999')]:
+                    self.url.replace('api.','www43.'),self.url.replace('60206','99999')]:
             with patch.object(m,'_grant',side_effect=m.CoordinationError('shared')) as grant:
                 with self.assertRaises(m.CoordinationError):
                     self.b.open(http.urlopen,req)
@@ -102,7 +119,8 @@ class PublicPacing(unittest.TestCase):
             try:
                 for client in (a,b)*4:
                     self.assertTrue(client.reserve_public())
-                self.assertFalse(a.reserve_public())
+                self.assertTrue(a.reserve_public())
+                self.assertEqual(self.t,8)
                 self.t=60
                 self.assertTrue(b.reserve_public())
                 self.assertEqual(self.t,60)

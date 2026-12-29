@@ -61,6 +61,7 @@ export async function report(token,status,retry='') {
     const ms=/^[0-9]+$/.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now();
     nextProbe=Math.max(nextProbe,performance.now()+Math.max(6000,Number.isFinite(ms)?ms:0));
   }
+  if(token===null)return;
   try {await post('report',{token,status,retry:String(retry||'').slice(0,64)},2000);}
   catch {console.warn('::warning::MFL feedback unavailable; preserve the original outcome');}
 }
@@ -68,10 +69,41 @@ export function isMfl(url){
   const u=new URL(url);
   return u.protocol==='https:' && /(^|\.)myfantasyleague\.com$/i.test(u.hostname);
 }
+function publicExport(url,options){
+  if((options.method||'GET')!=='GET'||options.body!=null||
+     Object.keys(options).some(k=>!['method','body','signal','redirect','headers'].includes(k))||
+     [...new Headers(options.headers).keys()].some(k=>!['accept','user-agent'].includes(k)))return false;
+  const u=new URL(url),q=u.searchParams;
+  if(u.origin!=='https://api.myfantasyleague.com'||u.username||u.password||u.hash||
+     !/^\/[0-9]{4}\/export$/.test(u.pathname)||q.get('JSON')!=='1')return false;
+  const kind=q.get('TYPE');
+  if(!['league','rosters','nflSchedule','injuries','players','nflByeWeeks','liveScoring','weeklyResults','rules'].includes(kind))return false;
+  if(!['60206','22686'].includes(q.get('L')) &&
+     (q.has('L')||!['nflSchedule','injuries','players','nflByeWeeks'].includes(kind)))return false;
+  for(const [k,v] of q){
+    if(q.getAll(k).length!==1)return false;
+    if(!['TYPE','JSON','L'].includes(k)&&(!['W','FRANCHISE','DETAILS'].includes(k)||!/^\d{1,5}$/.test(v)))return false;
+  }
+  return true;
+}
+
+async function localSlot(signal){
+  const end=performance.now()+15000;
+  while(performance.now()<nextProbe){
+    signal?.throwIfAborted();
+    if(nextProbe>=end)throw withheld();
+    await pause(Math.max(1,Math.ceil(nextProbe-performance.now())));
+  }
+  signal?.throwIfAborted();
+  nextProbe=performance.now()+1000;
+  return null;
+}
+
 export async function coordinatedFetch(url,options={}) {
   if(!isMfl(url))return fetch(url,options);
   for(let hop=0;hop<6;hop++){
-    const token=await acquire();
+    if((process.env.MFL_ACTIONS_TOKEN||'').length<32)throw withheld();
+    const token=hop===0 && publicExport(url,options) ? await localSlot(options.signal) : await acquire();
     let r;
     try{
       options.signal?.throwIfAborted();
