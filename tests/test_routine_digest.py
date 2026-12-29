@@ -55,3 +55,20 @@ class Digest(unittest.TestCase):
         self.assertFalse(m.routine_candidate(repo,run,steps+['guardian']))
         for minutes in (18,74,75):
             self.assertEqual(m.routine_investigation_pending(repo,run,steps,m.gameday_time(run['updated_at'])+timedelta(minutes=minutes)),minutes<75)
+
+class Outage(unittest.TestCase):
+    def test_related_only_and_keep_every_link(self):
+        code=m.fingerprint(['mfl_budget.CoordinationError: MFL coordinator unavailable; request withheld'])
+        batch={}
+        for i,(league,minute,cause) in enumerate([('ADL',0,code),('FAFL',14,code),('ADL',16,code),('FAFL',10,'unclassified')]):
+            batch[f'TheMathNinja/{league}-GM-Dashboard:{100+i}:1']=dict(
+                failed_at=f'2026-12-25T07:{minute:02d}:00Z',failed_steps=['refresh: test'],
+                incident_key=str(i),cause_codes={'refresh':cause})
+        state=dict(sent={},checked={})
+        with patch.object(m,'save'),patch.object(m.mail,'send_email') as send:
+            m.routine_digest(state,batch,datetime(2026,12,25,14,tzinfo=timezone.utc),False,[])
+            body=send.call_args.args[1]
+            self.assertIn('2 checks reported the same MFL coordinator error',body)
+            for i in range(4):
+                self.assertEqual(body.count(f'/runs/{100+i}/attempts/1'),1)
+            self.assertEqual(set(state['sent']),set(batch))

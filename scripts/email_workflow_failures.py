@@ -2680,6 +2680,25 @@ def routine_digest(state, batch, now, dry, errors):
         identity = (v.get('incident_key'), v['failed_steps'][0], cause)
         group = identity if identity[0] and cause and cause != 'unclassified' else k
         grouped.setdefault(group, []).append((k,v))
+    # Summarize only already-due routine entries. Leave all delivery keys,
+    # member links, eligibility, escalation and verification independent.
+    markers = {fingerprint([f'mfl_budget.CoordinationError: MFL {reason}; request withheld']): reason
+               for reason in ('coordinator unavailable', 'permit deadline exceeded')}
+    windows = {}
+    for member_key, item in sorted(due.items(), key=lambda pair: gameday_time(pair[1]['failed_at'])):
+        job = item['failed_steps'][0].split(': ', 1)[0]
+        code = item.get('cause_codes', {}).get(job)
+        when = gameday_time(item['failed_at']).astimezone(timezone.utc)
+        if code in markers and when:
+            periods = windows.setdefault(code, [])
+            if not periods or when - periods[-1][0] > timedelta(minutes=15):
+                periods.append((when, set()))
+            periods[-1][1].add((member_key.split(':')[0], item['failed_steps'][0]))
+    for code, periods in windows.items():
+        for start, checks in periods:
+            if len(checks) > 1:
+                lines.append(f"{len(checks)} checks reported the same MFL coordinator error "
+                             f"({markers[code]}) within 15 minutes of {start:%Y-%m-%d %H:%M UTC}.")
     for members in grouped.values():
         k,v = max(members, key=lambda pair: pair[1]['failed_at'])
         if len(members) > 1:
