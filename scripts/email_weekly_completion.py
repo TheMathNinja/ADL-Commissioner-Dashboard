@@ -366,6 +366,11 @@ def postseason_gotw_candidates(league, season, through, projections, elo, bracke
             a_seed=matchup['teams'][0].get('seed'), b_seed=matchup['teams'][1].get('seed'),
             bracket_title=matchup.get('title'), bracket_category=matchup.get('category'),
             a_projected_points=points[a], b_projected_points=points[b]))
+    if target == 17:
+        candidates = [r for r in candidates if r['bracket_category'] == 'championship'
+                      and r['bracket_title'] == 'Super Bowl']
+        if len(candidates) != 1:
+            raise ValueError(f'{league} Week 17 requires exactly one Super Bowl matchup')
     return rank_postseason_gotw(candidates)
 
 
@@ -661,6 +666,9 @@ def gotw_message(season, target_week, candidates, seeds, history=None, postseaso
         return '[' + '; '.join(teams) + ']'
     subject = f'{season} Week {target_week}: ADL & FAFL Game of the Week suggestions'
     template = GOTW_PLAYOFF_TEMPLATE if postseason else GOTW_REGULAR_SEASON_TEMPLATE
+    if target_week == 17:
+        subject = f'{season} Week 17: ADL & FAFL Game of the Week — Super Bowls'
+        template = ('Each league’s Super Bowl is the automatic Week 17 selection.', GOTW_PLAYOFF_TEMPLATE[1])
     lines = [subject, '', *template, '']
     if not postseason and target_week in (4, 7, 10, 13):
         lines += [f'* Records include unofficial Q{(target_week - 1)//3} Bonus Game results.', '']
@@ -675,6 +683,9 @@ def gotw_message(season, target_week, candidates, seeds, history=None, postseaso
                 f'{r["team_b"]} ({r["b_record"]} | #{r["b_elo_rank"]} Elo: {r["b_elo"]:.0f} | Seed #{seeds[league][r["team_b_id"]]} | Streak: {r.get("b_streak", "unavailable")})',
                 'Blurb: ' + (r.get('blurb') or make_blurb(league, r)['text']),
             ]
+            if target_week == 17:
+                lines += [f'Projected Points: {r["a_projected_points"]:.1f}/{r["b_projected_points"]:.1f}', '']
+                continue
             if postseason:
                 lines += [
                     f'Average Elo: {r["combined_elo"]/2:.0f}; Combined Elo: {r["combined_elo"]:.1f} (#{r["combined_elo_rank"]} of {total}); Elo Difference: {r["elo_difference"]:.1f} (#{r["elo_difference_rank"]} of {total}, closest first)',

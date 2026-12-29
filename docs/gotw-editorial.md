@@ -1,9 +1,10 @@
 # Game of the Week Blurb Policy
 
 Applies to both leagues' recurring suggestion email. Display `Blurb:` directly
-below each matchup heading, not `Rationale:`. These are proposed banner captions,
-not automatically selected games or published artwork. Ranking weights, delivery
-schedule, and recipients are unchanged.
+below each matchup heading, not `Rationale:`. Week 17 automatically selects each league's
+Super Bowl from the published bracket. Exclude placement and consolation games.
+If the final is missing or ambiguous, stop and verify the bracket. Other weeks
+retain their usual rankings. Banner publication remains a separate step.
 
 ## Michael's Style
 

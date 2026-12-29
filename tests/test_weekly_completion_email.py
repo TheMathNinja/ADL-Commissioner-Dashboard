@@ -531,6 +531,24 @@ class CompletionEmailTest(unittest.TestCase):
             self.assertEqual(m.gotw_elo('example/repo', 6), current)
             rows.assert_called_once_with('example/repo', 'data/elo_ratings.csv')
 
+    def test_week_17_only_selects_verified_super_bowl(self):
+        teams = [dict(id=f'{i:04d}', name=f'Team {i}') for i in range(1, 33)]
+        projections = [dict(season=2026, through_week=16, target_week=17,
+                            franchise_id=t['id'], projected_points=200-i) for i,t in enumerate(teams)]
+        elo = [dict(season=2026, week=16, franchise_name=t['name'], elo=1600-i)
+               for i,t in enumerate(teams)]
+        final = dict(week=17, category='championship', title='Super Bowl', teams=teams[-2:])
+        other = dict(week=17, category='placement', title='2nd Place', teams=teams[:2])
+        for league in ('ADL', 'FAFL'):
+            bracket = dict(league=league, season=2026, completedWeek=16, games=[other, final])
+            args = (league, 2026, 16, projections, elo, bracket, teams)
+            result = m.postseason_gotw_candidates(*args)
+            self.assertEqual([r['team_a_id'] for r in result], ['0031'])
+            for games in ([other], [final, dict(final, teams=teams[:2])]):
+                bracket['games'] = games
+                with self.assertRaisesRegex(ValueError, 'exactly one Super Bowl'):
+                    m.postseason_gotw_candidates(*args)
+
     def test_postseason_gotw_uses_four_factors_and_no_swing(self):
         teams = [dict(id=f'{i:04d}', name=f'Team {i}') for i in range(1, 33)]
         projections = [dict(season='2026', through_week='12', target_week='13',
