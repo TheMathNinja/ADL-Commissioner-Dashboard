@@ -75,3 +75,15 @@ class Publication(unittest.TestCase):
         self.assertEqual(m.missing(data,17,NOW),[])
         reports['ADL_lineup']['rows'].append(row.copy())
         self.assertEqual(m.missing(data,17,NOW),['ADL'])
+
+    def test_export_timeout_is_actionable_even_before_notification(self):
+        state, report, data = {}, Mock(), sample(16)
+        data['job'].update(status='failed',error='Week 17 projection export failed after three attempts: TimeoutExpired')
+        m.review(state,NOW,report,lambda:data)
+        self.assertEqual(state['lineup_publication']['cause'],'weekly-export-timeout')
+        self.assertEqual(state['lineup_publication']['affected'],['ADL','FAFL'])
+        report.assert_not_called()
+        data['job']['error']='PRIVATE'
+        m.review(state,NOW+timedelta(minutes=21),report,lambda:data)
+        self.assertNotIn('cause',state['lineup_publication'])
+        self.assertNotIn('PRIVATE',str(state))

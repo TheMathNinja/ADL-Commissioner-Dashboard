@@ -34,6 +34,7 @@ def review(state, now, report, fetch=read):
     interval = timedelta(minutes=20 if prior.get('gap') else 240)
     if last and timedelta(0) <= now-last < interval:
         return
+    export_timeout = False
     try:
         data = fetch()
         absent = missing(data, week, now)
@@ -41,6 +42,11 @@ def review(state, now, report, fetch=read):
         phase = job.get('status') if job.get('week') == week else None
         if phase not in ('queued','running','failed','completed'):
             phase = 'unconfirmed'
+        # Never persist job text, paths or player data in public monitor state.
+        error = job.get('error')
+        export_timeout = (phase == 'failed' and isinstance(error, str)
+                          and error.startswith(f'Week {week} projection export failed')
+                          and error.endswith(': TimeoutExpired'))
     except (HTTPException, OSError, KeyError, ValueError, TypeError, AttributeError):
         absent, phase = list(LEAGUES), 'unavailable'
     record = {'week':week, 'checked':now.isoformat(), 'gap':bool(absent)}
@@ -49,6 +55,10 @@ def review(state, now, report, fetch=read):
         return
     opened = timestamp(prior.get('opened')) or now
     record['opened'] = opened.isoformat()
+    record.update(affected=list(absent), phase=phase)
+    if export_timeout:
+        record['cause'] = 'weekly-export-timeout'
+        phase = 'failed during projection export (timeout). Verify saved reports before rebuilding'
     print(f'::warning::Lineup Pro Week {week} publication unverified. Recheck required.')
     # Allow the normal rollover and hourly repair cycle. No private job dispatch.
     if now-start >= timedelta(minutes=105) and now-opened >= timedelta(minutes=65):
