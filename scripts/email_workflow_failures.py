@@ -671,6 +671,21 @@ def save(state):
     mail.save_state(state, path=STATE_PATH)
 
 
+INVESTIGATION_PATH = '.github/workflows/private-investigation.yml'
+DOWNLOAD_OUTAGE = 'investigation-download-transient'
+
+
+def offline_download_outage(log):
+    # A prior retry warning alone cannot identify the terminal failure.
+    lines = [re.split(r'\d{4}-\d\d-\d\dT[\d:.]+Z\s+', line, maxsplit=1)[-1].strip()
+             for line in log.splitlines() if line.strip()]
+    return (len(lines) >= 2 and lines[-1] == '##[error]Process completed with exit code 22.'
+            and lines[-2].startswith('curl: ')
+            and all(re.fullmatch(r'curl: \(22\) The requested URL returned error: 50[234]', line)
+                    for line in lines if line.startswith('curl: '))
+            and not any('FAILED' in line or 'Traceback' in line for line in lines))
+
+
 def failure_evidence(repo,run,job_list):
     codes, diagnoses = {}, {}
     for job in job_list:
@@ -700,6 +715,11 @@ def failure_evidence(repo,run,job_list):
                 if 'process completed with exit code' in line.lower():continue
                 line=re.sub(r'actions/runs/\d+|\b[0-9a-f]{32,64}\b','<revision>',line)
                 errors.append(line)
+            if (not errors and repo == GUARDIAN and run.get('path') == INVESTIGATION_PATH
+                    and job['name'] == 'investigate' and offline_download_outage(log)):
+                codes['investigate'] = DOWNLOAD_OUTAGE
+                diagnoses['investigate'] = 'unclassified'  # Digest only, never authorize replay.
+                continue
         except (OSError,subprocess.SubprocessError):pass
         codes[job['name']] = fingerprint(errors)
         diagnoses[job['name']] = diagnose(errors)[0]
@@ -2639,7 +2659,11 @@ def guardian_phase(state, dry, coverage_errors, *, deliver_alerts):
     return coverage
 
 
-def routine_candidate(repo, run, failed):
+def routine_candidate(repo, run, failed, codes=None):
+    if repo == GUARDIAN and run.get('path') == INVESTIGATION_PATH:
+        return (run.get('event') == 'workflow_dispatch' and run.get('head_branch') == 'main'
+                and run.get('conclusion') == 'failure' and codes == {'investigate': DOWNLOAD_OUTAGE}
+                and failed == ['investigate: Investigate offline and prepare a private candidate'])
     if (run.get('event') != ('push' if repo == GUARDIAN else 'schedule') or run.get('head_branch') != 'main'
             or run.get('conclusion') != 'failure' or len(failed) != 1):
         return False
@@ -3298,7 +3322,8 @@ def main():
                     repair = replay or repair
                 if repair == 'pending':
                     continue  # Re-evaluate completed work and exact recovery on the next scan.
-                if routine_investigation_pending(repo, run, failed, datetime.now(timezone.utc)):
+                routine_codes = None if any(j.get('conclusion') == 'skipped' for j in job_list) else codes
+                if routine_investigation_pending(repo, run, failed, datetime.now(timezone.utc), routine_codes):
                     continue
                 if child and DAILY_REPO in ordered:
                     group = permit_parent(run, failed, codes, datetime.now(timezone.utc))
@@ -3348,7 +3373,7 @@ def main():
                                      f'\nhttps://github.com/{COMMISSIONER}/actions/runs/{number}')
                 if skipped:body+='\n\nSkipped jobs: '+', '.join(skipped)
                 if (not child and not audit_parent and not skipped
-                        and routine_candidate(repo, run, failed)
+                        and routine_candidate(repo, run, failed, codes)
                         and 'failure:' + key not in state.get('delivery_receipts', {})):
                     routine_batch[key] = dict(incident_key=incident, scope=scope, failed_steps=failed,
                                               cause_codes=codes, affected_jobs=affected,
@@ -3415,13 +3440,13 @@ def main():
     print('Production failure scan complete.')
 
 
-def routine_investigation_pending(repo, run, failed, now):
+def routine_investigation_pending(repo, run, failed, now, codes=None):
     if acquisition_failure(repo, run, failed):
         # One hourly pass, a 30-minute build, and 15 minutes for scheduling.
         return now < gameday_time(run['updated_at']) + timedelta(minutes=105)
     # Give the hourly investigator one pass after automatic repairs. Never
     # extend the window on each scan or defer live / safety checks.
-    return (run.get('event') == 'schedule' and routine_candidate(repo, run, failed)
+    return (run.get('event') in ('schedule', 'workflow_dispatch') and routine_candidate(repo, run, failed, codes)
             and now < gameday_time(run['updated_at']) + REPAIR_WINDOW)
 
 

@@ -72,3 +72,40 @@ class Outage(unittest.TestCase):
             for i in range(4):
                 self.assertEqual(body.count(f'/runs/{100+i}/attempts/1'),1)
             self.assertEqual(set(state['sent']),set(batch))
+
+class OfflineInvestigation(unittest.TestCase):
+    run_info = dict(id=52437959866, event='workflow_dispatch', head_branch='main',
+                    path='.github/workflows/private-investigation.yml', conclusion='failure',
+                    updated_at='2026-12-29T03:03:57Z')
+    failed = ['investigate: Investigate offline and prepare a private candidate']
+    curl = 'curl: (22) The requested URL returned error: 502'
+    exit22 = '##[error]Process completed with exit code 22.'
+
+    def evidence(self, *lines):
+        job = dict(id=162213623743, name='investigate', conclusion='failure')
+        with patch.object(m.subprocess, 'run') as command:
+            command.return_value.stdout = ''.join(
+                f'investigate\tstep\t2026-12-29T03:03:54.8237562Z {line}\n' for line in lines)
+            return m.failure_evidence(m.GUARDIAN, self.run_info, [job])
+
+    def test_offline_download_waits_then_goes_to_digest(self):
+        codes, diagnoses = self.evidence(self.curl, self.curl, self.exit22)
+        self.assertEqual(codes, {'investigate': 'investigation-download-transient'})
+        self.assertEqual(diagnoses['investigate'], 'unclassified')  # no private replay
+        args = (m.GUARDIAN, self.run_info, self.failed)
+        end = m.gameday_time(self.run_info['updated_at'])
+        for minutes, expected in [(15, True), (74, True), (75, False)]:
+            self.assertEqual(m.routine_investigation_pending(*args, end+timedelta(minutes=minutes), codes), expected)
+        self.assertTrue(m.routine_candidate(*args, codes))
+        self.assertFalse(m.routine_candidate(*args, None))
+        self.assertFalse(m.routine_candidate(m.GUARDIAN, self.run_info, self.failed+['other'], codes))
+        for change in [dict(path='.github/workflows/guardian.yml'),dict(head_branch='test'),dict(event='push')]:
+            self.assertFalse(m.routine_candidate(m.GUARDIAN, dict(self.run_info, **change), self.failed, codes))
+
+    def test_uncertain_or_other_errors_keep_normal_alert(self):
+        for lines in [(), (self.curl,), (self.curl.replace('502','403'), self.exit22),
+                      (self.curl,'model.gguf: FAILED', self.exit22),
+                      ('Error: other', self.curl, self.exit22),
+                      (self.curl, self.exit22.replace('22.', '1.'))]:
+            codes, _ = self.evidence(*lines)
+            self.assertNotEqual(codes.get('investigate'), 'investigation-download-transient')
