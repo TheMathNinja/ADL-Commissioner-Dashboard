@@ -1,6 +1,90 @@
-The Commissioner Error Checker found salary-adjustment discrepancies.
+The Commissioner Error Checker found a message-board acceleration requiring League Office verification.
 
-DEN | Chris Rodriguez | Drop 2026-12-22 22:38:28
-Required: Review automatic posting result: write_unverified: Service Unavailable (HTTP 503). Failed to GET www46.myfantasyleague.com/2026/logout MFL commissioner editor session.
+Error Type: Incorrect ACC WK setting in NFC Sal Adj tab (Contract Admin Sheet)
+Entry: NOS | Jeremiah Owusu-Koramoah
+ACC WK setting: blank; expected 17
+
+2026 Sheet penalty: $3.93; expected $70.74
+2027 Sheet penalty: $3.93; expected $0.00
+
+
+Original transaction/drop: Dec 29, 2026 at 5:16:22 PM ET
+
+Required: Set Contract Admin ACC WK to '17'.
+
+Error Type: Incorrect Next-year penalty setting in NFC Sal Adj tab (Contract Admin Sheet)
+Entry: NOS | Jeremiah Owusu-Koramoah
+Next-year penalty setting: 3.93; expected 0
+
+2026 Sheet penalty: $3.93; expected $70.74
+2027 Sheet penalty: $3.93; expected $0.00
+
+
+Original transaction/drop: Dec 29, 2026 at 5:16:22 PM ET
+
+Required: Review the next-year penalty formula and its input controls against the Curator calculation.
+
+NOS | Jeremiah Owusu-Koramoah — Message-board acceleration without a matching ACC flag in the latest export
+Dropped: Dec 29, 2026 at 5:16:22 PM ET
+If accepted, the penalties would change from $3.93 to $70.74 in 2026 and from $3.93 to $0.00 in 2027.
+Check League Office for a newer receipt. If none exists and the window is open, ask NOS to submit Accelerate Cap Hit in League Office. A message-board post alone does not file it. If the window has closed, refer it for review. Leave Contract Admin and MFL unchanged.
+
+Error Type: Incorrect ACC WK setting in NFC Sal Adj tab (Contract Admin Sheet)
+Entry: ARI | Justin Reid
+ACC WK setting: blank; expected 17
+
+2026 Sheet penalty: $2.17; expected $39.06
+2027 Sheet penalty: $2.17; expected $0.00
+
+
+Original transaction/drop: Dec 29, 2026 at 7:03:56 PM ET
+
+Required: Set Contract Admin ACC WK to '17'.
+
+Error Type: Incorrect Next-year penalty setting in NFC Sal Adj tab (Contract Admin Sheet)
+Entry: ARI | Justin Reid
+Next-year penalty setting: 2.17; expected 0
+
+2026 Sheet penalty: $2.17; expected $39.06
+2027 Sheet penalty: $2.17; expected $0.00
+
+
+Original transaction/drop: Dec 29, 2026 at 7:03:56 PM ET
+
+Required: Review the next-year penalty formula and its input controls against the Curator calculation.
+
+ARI | Justin Reid — Message-board acceleration without a matching ACC flag in the latest export
+Dropped: Dec 29, 2026 at 7:03:56 PM ET
+If accepted, the penalties would change from $2.17 to $39.06 in 2026 and from $2.17 to $0.00 in 2027.
+Check League Office for a newer receipt. If none exists and the window is open, ask ARI to submit Accelerate Cap Hit in League Office. A message-board post alone does not file it. If the window has closed, refer it for review. Leave Contract Admin and MFL unchanged.
+
+Error Type: Incorrect ACC WK setting in NFC Sal Adj tab (Contract Admin Sheet)
+Entry: ARI | Rashod Bateman
+ACC WK setting: blank; expected 17
+
+2026 Sheet penalty: $3.00; expected $54.00
+2027 Sheet penalty: $3.00; expected $0.00
+
+
+Original transaction/drop: Dec 29, 2026 at 7:03:56 PM ET
+
+Required: Set Contract Admin ACC WK to '17'.
+
+Error Type: Incorrect Next-year penalty setting in NFC Sal Adj tab (Contract Admin Sheet)
+Entry: ARI | Rashod Bateman
+Next-year penalty setting: 3; expected 0
+
+2026 Sheet penalty: $3.00; expected $54.00
+2027 Sheet penalty: $3.00; expected $0.00
+
+
+Original transaction/drop: Dec 29, 2026 at 7:03:56 PM ET
+
+Required: Review the next-year penalty formula and its input controls against the Curator calculation.
+
+ARI | Rashod Bateman — Message-board acceleration without a matching ACC flag in the latest export
+Dropped: Dec 29, 2026 at 7:03:56 PM ET
+If accepted, the penalties would change from $3.00 to $54.00 in 2026 and from $3.00 to $0.00 in 2027.
+Check League Office for a newer receipt. If none exists and the window is open, ask ARI to submit Accelerate Cap Hit in League Office. A message-board post alone does not file it. If the window has closed, refer it for review. Leave Contract Admin and MFL unchanged.
 
 This checker is read-only. No Contract Admin or MFL entries were changed automatically.
