@@ -3713,6 +3713,12 @@ send_commissioner_alert_email <- function(
       if (!is.null(week) && !is.na(week)) paste0(" Week ", week) else ""
     )
     status <- send_alert_mail(subject = gm_subject_line, body = gm_body, to = gm_to, cc = gm_cc)
+    if (isTRUE(status$sent) && nzchar(Sys.getenv("INACTIVITY_OUTBOX"))) {
+      tryCatch({
+        source("R/inactivity_slack.R", local = TRUE)
+        queue_adl_inactivity(franchise_alerts, gm_to, gm_body, season, checked_date)
+      }, error = function(e) message("::warning::ADL Slack notice could not be staged. Check the owner notice separately."))
+    }
 
     tibble(
       franchise = franchise,

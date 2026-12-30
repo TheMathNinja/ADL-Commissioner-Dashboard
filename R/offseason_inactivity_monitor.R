@@ -1356,6 +1356,12 @@ send_offseason_inactivity_email <- function(alerts, season = get_current_season(
     gm_outbox <- write_commissioner_alert_outbox(gm_body, season = season, name = paste0("email_outbox_offseason_inactivity_gm_", safe_file_slug(franchise)))
     if (!length(gm_to)) return(tibble(franchise = franchise, sent = FALSE, reason = "offender_email_not_found", outbox_path = gm_outbox, recipients = "", cc = gm_cc))
     status <- send_alert_mail(subject = paste0("ADL Offseason Inactivity Violation ", commissioner_alert_date_label()), body = gm_body, to = gm_to, cc = gm_cc)
+    if (isTRUE(status$sent) && nzchar(Sys.getenv("INACTIVITY_OUTBOX"))) {
+      tryCatch({
+        source("R/inactivity_slack.R", local = TRUE)
+        queue_adl_inactivity(franchise_alerts, gm_to, gm_body, season)
+      }, error = function(e) message("::warning::ADL Slack notice could not be staged. Check the owner notice separately."))
+    }
     tibble(franchise = franchise, sent = isTRUE(status$sent), reason = status$reason, outbox_path = gm_outbox, recipients = paste(gm_to, collapse = ", "), cc = gm_cc)
   }))
   write_csv(gm_status, offseason_inactivity_path("email_gm_status", season), na = "")

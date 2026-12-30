@@ -85,6 +85,7 @@ jobs:
 
       - name: Run offseason inactivity monitor
         env:
+          INACTIVITY_OUTBOX: ${{ github.ref == 'refs/heads/main' && secrets.ADL_BYLAWS_BOT_TOKEN != '' && format('{0}/inactivity-{1}-{2}', runner.temp, github.run_id, github.run_attempt) || '' }}
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
         run: |
@@ -111,6 +112,14 @@ jobs:
 
           echo "Failed to push offseason inactivity monitor outputs after 3 attempts."
           exit 1
+
+      - name: Deliver private ADL inactivity reminders
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        env:
+          INACTIVITY_OUTBOX: ${{ format('{0}/inactivity-{1}-{2}', runner.temp, github.run_id, github.run_attempt) }}
+          BYLAWS_BOT_TOKEN: ${{ secrets.ADL_BYLAWS_BOT_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/inactivity_slack.py ADL
 
       - name: Upload inactivity results
         if: always()

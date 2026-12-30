@@ -329,6 +329,9 @@ def deliver_owner_notices(updated,franchises,send,save,clock=lambda:datetime.now
         incident['notice'].update(status='accepted',issued_at=iso(issued))
         if incident['status']!='review':incident.update(status='watch',deadline=deadline)
         save()
+        if os.getenv('INACTIVITY_OUTBOX'):
+            from inactivity_slack import queue_fafl
+            queue_fafl(incident,recipients,key)
     for incident in updated['incidents'].values():
         if incident.get('notice',{}).get('status')in('sending','delivery_uncertain'):problems.append(incident['franchise']+': owner notice requires delivery review; no grace deadline is running')
     return sorted(set(problems))
