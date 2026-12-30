@@ -1,0 +1,30 @@
+name: Read-only inactivity directory audit
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: slack-directory-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify workspace and owner matches without sending messages
+        env:
+          ADL_BYLAWS_BOT_TOKEN: ${{ secrets.ADL_BYLAWS_BOT_TOKEN }}
+          FAFL_BYLAWS_BOT_TOKEN: ${{ secrets.FAFL_BYLAWS_BOT_TOKEN }}
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+          MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+        run: python3 -B scripts/slack_directory_audit.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sealed-directory
+          path: ${{ runner.temp }}/directory.cms
+          retention-days: 1
+          if-no-files-found: error
