@@ -1,6 +1,55 @@
 [
   {
     "season": 2026,
+    "date": "2026-12-29",
+    "cycle": "2026-12-29",
+    "captured_at": "2026-12-30T00:57:26.138327+00:00",
+    "base_cap": 301200000,
+    "roster_feed": "weekly",
+    "sources": {
+      "teams": {
+        "url": "https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv",
+        "sha256": "4eab559fcf89cb4eaf61cb63a88abc47b01b6c9049187c59f3efe95888c3d048"
+      },
+      "nflpa": {
+        "url": "https://nflpa.com/reports/public-salary-cap-report",
+        "sha256": "164848c05130c22b3bd320f8869a8540964d5ce9a850c961ae0815bc280a3422"
+      },
+      "contracts": {
+        "url": "https://github.com/nflverse/nflverse-data/releases/download/contracts/historical_contracts.parquet",
+        "sha256": "87a017d01abb7eaa8be6473425a4ead83166ab65c8b06f97a3c9564270c78c1a",
+        "as_of": "2026-12-29 02:02:03 EST"
+      },
+      "roster": {
+        "url": "https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2026.parquet",
+        "sha256": "7309ff353526aa41a314f200aa337efa5b5846c447ad39e0059bebd5db9bf033",
+        "as_of": "2026-12-29 12:04:18 EST"
+      }
+    },
+    "clubs": 32,
+    "players": 2590,
+    "matched": 2529,
+    "squad_missing": 49,
+    "warnings": [
+      "NFLPA reports two rows. Higher charge shown, both saved.",
+      "46 contract rows outside the matched roster excluded from subtotals."
+    ],
+    "means": {
+      "team_charge": 305838790.53,
+      "adjusted_limit": 317822188.59,
+      "room": 11983398.07,
+      "carryover": 11281751.47,
+      "roster_cap": 244756372.75,
+      "unreconciled": 61082417.78,
+      "practice_squad": 3159329.75,
+      "OL": 46690049.62,
+      "LS": 1310092.94,
+      "eligible": 193596900.44,
+      "reserves": 37134403.16
+    }
+  },
+  {
+    "season": 2026,
     "date": "2026-12-24",
     "cycle": "2026-12-22",
     "captured_at": "2026-12-24T06:29:38.194855+00:00",
