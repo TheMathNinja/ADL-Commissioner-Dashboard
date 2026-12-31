@@ -91,6 +91,8 @@ Bowls and revisions. Include them in the image brief and verify the final export
   floodlighting. Keep team colors visible through natural variation in clothing.
   Avoid oversized fans, repeated cutouts and shallow ten-row stands.
 
+Use the [ADL Week 17 stadium template](https://raw.githubusercontent.com/TheMathNinja/ADL-GM-Dashboard/6d67533f7295396acdedbba338d165dba8c03acf/docs/gotw/2026/week-17.png) as the starting image for **both leagues**. Keep the same camera angle, four visible floodlight banks, seating tiers, tunnels, turf horizon and helmet scale. Change team details, colors and lettering for the matchup. Compare the final crops side by side and reject any crop that loses the lights.
+
 ## Banner review before publication
 
 - Export both leagues at **2170 × 388 pixels**. Match the tight ADL Week 17
