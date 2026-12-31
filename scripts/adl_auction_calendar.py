@@ -1,6 +1,9 @@
 """Limit the 2026 ADL in-season auctions to 17 openings, including September 8."""
 import os
 from collections import Counter
+from urllib.request import Request, urlopen
+from bs4 import BeautifulSoup
+from mfl_budget import guarded_open
 import re
 from urllib.parse import urljoin, urlsplit, parse_qs
 from adl_home_calendar import BASE, HOME, Editor, check, label, links
@@ -50,6 +53,17 @@ def series(page):
 REPORT = BASE+'options?L=60206&O=137'
 
 
+def published_calendar():
+    req = Request(REPORT,headers={'User-Agent':'ADL-Homepage-Calendar/1.0','Cache-Control':'no-cache'})
+    with guarded_open(urlopen, req, timeout=25) as response:
+        page = BeautifulSoup(response.read().decode('utf-8'), 'html.parser')
+    events = calendar(page)
+    print('Public calendar:',sum(events.values()),'events',
+          [e for e in events if e[0]=='Jan 2027' and e[1] in ('4','5','11')
+           and re.match('Auction|Process Waivers',e[2])])
+    return events
+
+
 def calendar(page):
     events = Counter()
     for month in page.select('table#monthly_calendar'):
@@ -88,7 +102,7 @@ def payload(page, conference, event_id):
         key = node['name']
         check(key not in data,'Duplicate event field')
         if node.name == 'select':
-            option, = node.select('option[selected]')
+            option = node.select_one('option[selected]') or node.select_one('option')
             data[key] = option.get('value',label(option))
             if key == 'TIMES_HAPPENS':
                 check(any(opt.get('value', label(opt)) == '16' and label(opt)=='16'
@@ -105,6 +119,8 @@ def payload(page, conference, event_id):
         'EVENT_END_HOUR':'11','EVENT_END_MINUTES':'00','EVENT_END_AM_PM':'PM',
         'ENABLE_HAPPENS':'Yes','TIMES_HAPPENS':'17'
     }
+    print('Event fields differing from reviewed values:',
+          [k for k in expected if expected[k]!=data.get(k)],set(data)-set(expected))
     check('ORIG_TIME' in data and {k:v for k,v in data.items() if k!='ORIG_TIME'} == expected,
           'Event differs from reviewed recurrence')
     data['TIMES_HAPPENS'] = '16'
@@ -115,14 +131,15 @@ def main():
     publish = os.environ.get('PUBLISH')=='true'
     client = commissioner()
     rows = series(client.load(SETUP))
-    expected = calendar(client.load(REPORT))
+    expected = published_calendar()
     changes = {}
     for conference, (url, event_id, repeats) in rows.items():
-        verify(expected, conference, repeats)
         if repeats == 17:
             check(event_id == {'AFC':'8333533','NFC':'8333532'}[conference],'Series ID changed')
             changes[conference] = payload(client.load(url), conference, event_id)
             print(conference,'verified proposed change from 17 to 16 repeats')
+    for conference, (_, _, repeats) in rows.items():
+        verify(expected, conference, repeats)
     if not publish:
         return
     for conference, data in changes.items():
@@ -131,7 +148,7 @@ def main():
         check(series(client.load(SETUP))[conference][2] == 16, 'MFL did not save repeat count')
         expected -= extra(conference)
         print(conference,'verified 16 saved repeats')
-    events = calendar(client.load(REPORT))
+    events = published_calendar()
     check(expected == events,'Unexpected calendar changes')
     for conference in rows:
         verify(events,conference,16)
