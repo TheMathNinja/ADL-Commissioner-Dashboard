@@ -38,7 +38,7 @@ saladj_contract_grid <- function(sheet_id, conference, season) {
   base <- paste0("https://sheets.googleapis.com/v4/spreadsheets/", sheet_id)
   response <- saladj_http("GET", base, function() httr::GET(base, googlesheets4::gs4_token(),
     query = list(ranges = paste0("'", tab, "'!A1:T"),
-                 fields = "sheets(properties(title),data(rowData(values(userEnteredValue,effectiveValue))))"),
+                 fields = "sheets(properties(title,sheetId),data(rowData(values(note,userEnteredValue,effectiveValue))))"),
     httr::timeout(25)), paste("Contract Admin grid", conference))
   result <- httr::content(response, as = "parsed")$sheets
   if (length(result) != 1L || !identical(result[[1]]$properties$title, tab)) stop("Unexpected SalAdj sheet")
@@ -58,7 +58,8 @@ saladj_contract_grid <- function(sheet_id, conference, season) {
                  c("ACC", "ENTD?", "RVSD?"))) stop("Unexpected Contract Admin SalAdj column layout")
   if (length(rows_data) < 2L) stop("SalAdj grid has no data rows")
   rows <- saladj_present_rows(vapply(seq_along(rows_data), function(i) as.character(field(i, 1)), ""))
-  list(tab = tab, rows = rows, week_header = identical(field(1, 3), "WEEK"),
+  list(tab = tab, sheet_gid = result[[1]]$properties$sheetId,
+       reversal_note = function(row) read_value(row, 20, "note"), rows = rows, week_header = identical(field(1, 3), "WEEK"),
        value = function(row, col) field(row, col),
        year_one = function(row) as.character(read_value(row, 9, "userEnteredValue")),
        has_formulas = function(row) all(vapply(c(3, 9, 10, 18), function(col) startsWith(as.character(read_value(row, col, "userEnteredValue")), "="), TRUE)),
@@ -106,17 +107,18 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
     values <- data.frame(DATE = saladj_sheet_day(cells[[1]]), FRAN = as.character(cells[[2]]),
                          PLAYER = as.character(cells[[3]]), SALARY = suppressWarnings(as.numeric(cells[[4]])),
                          YEARS = suppressWarnings(as.integer(cells[[5]])), CONTRACT = as.character(cells[[6]]))
-    list(tab = tab, verified_schema = identical(tab, x$tab), inputs = values, empty_inputs = x$empty(row),
+    list(tab = tab, sheet_gid = x$sheet_gid, reversal_note = x$reversal_note(row),
+         verified_schema = identical(tab, x$tab), inputs = values, empty_inputs = x$empty(row),
          penalty_formulas = x$has_formulas(row), current = x$value(row, 9), future = x$value(row, 10),
          acc_week = x$value(row, 3), week_header = x$week_header,
          flags = setNames(lapply(c(16, 19, 20), function(col) as.character(x$value(row, col))), c("ACC", "ENTD?", "RVSD?")))
   }
   index <- NA_integer_
   read <- function() slot(saladj_sheet_tab(conference), index)
-  mark <- function(flag) {
+  mark <- function(flag, reason = NULL) {
     current <- read()
     if (!saladj_same_drop_inputs(current$inputs, input)) stop("Contract Admin drop terms changed")
-    saladj_write_sheet_flag(sheet_id, conference, index, flag, current$inputs, slot)
+    saladj_write_sheet_flag(sheet_id, conference, index, flag, current$inputs, slot, reason = reason)
   }
   list(
     stage = function() {
@@ -170,7 +172,12 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
     },
     reverse = function() {
       # ENTD? records historical posting. RVSD? excludes it from both totals.
-      mark("RVSD?")
+      reason <- "Claimed on waivers"
+      notes <- as.character(drop$NOTES)
+      prefix <- "WAIVER CLAIM - REVERSE PENALTY; CLAIMED BY "
+      if (length(notes) == 1L && isTRUE(grepl(paste0("^", prefix, "[A-Z]{2,3}$"), notes)))
+        reason <- paste(reason, "by", substring(notes, nchar(prefix) + 1L))
+      mark("RVSD?", reason)
     },
     entered = function(...) mark("ENTD?")
   )

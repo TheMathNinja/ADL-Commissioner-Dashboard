@@ -85,3 +85,33 @@ message("SalAdj endpoint sanitization, Retry-After and single-attempt MFL POST t
 source("scripts/test_saladj_event_scope.R")
 source("scripts/test_waiver_awards.R")
 source("tests/test_saladj_acceleration.R")
+
+local({
+  source("R/saladj_sheet_write.R", local = TRUE)
+  slot <- list(verified_schema = TRUE, inputs = "original", sheet_gid = 123L,
+               flags = list("RVSD?" = ""), reversal_note = "")
+  writes <- 0L
+  send <- function(id, request) {
+    u <- request$updateCells
+    stopifnot(identical(u$start, list(sheetId = 123L, rowIndex = 7L, columnIndex = 19L)))
+    cell <- u$rows[[1]]$values[[1]]
+    if (writes == 0L) {
+      stopifnot(u$fields == "userEnteredValue,note", cell$userEnteredValue$stringValue == "x")
+      slot$flags[["RVSD?"]] <<- "x"
+    } else stopifnot(u$fields == "note", is.null(cell$userEnteredValue))
+    slot$reversal_note <<- cell$note
+    writes <<- writes + 1L
+  }
+  run <- function(reason = "Claimed on waivers by MIN", writer = send)
+    saladj_write_sheet_flag("fixture", "NFC", 8L, "RVSD?", "original",
+      function(...) slot, reason = reason, send = writer)
+  stopifnot(inherits(try(run(""), silent = TRUE), "try-error"), run(),
+            slot$reversal_note == "Claimed on waivers by MIN", run(), writes == 1L)
+  slot$reversal_note <- ""
+  stopifnot(!run(writer = function(...) NULL), run(), writes == 2L)
+  slot$reversal_note <- "Commissioner correction"
+  stopifnot(run(), writes == 2L, slot$reversal_note == "Commissioner correction")
+  slot$inputs <- "changed"
+  stopifnot(inherits(try(run(), silent = TRUE), "try-error"), writes == 2L)
+  message("Verified RVSD reason, atomic mark, backfill, replay and conflict handling.")
+})

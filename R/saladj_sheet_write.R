@@ -33,8 +33,16 @@ saladj_write_sheet_inputs <- function(sheet_id, conference, row, inputs,
   invisible(saved)
 }
 
+saladj_send_reversal <- function(sheet_id, request) {
+  url <- paste0("https://sheets.googleapis.com/v4/spreadsheets/", sheet_id, ":batchUpdate")
+  saladj_http("POST", url, function() httr::POST(url, googlesheets4::gs4_token(),
+    httr::timeout(25), encode = "json", body = list(requests = list(request))),
+    "Contract Admin reversal and reason")
+}
+
 saladj_write_sheet_flag <- function(sheet_id, conference, row, flag, expected_inputs,
-                                    read_slot, write_range = googlesheets4::range_write) {
+                                    read_slot, write_range = googlesheets4::range_write,
+                                    reason = NULL, send = saladj_send_reversal) {
   tab <- saladj_sheet_tab(conference)
   if (length(row) != 1L || !is.numeric(row) || !is.finite(row) ||
       row < 2 || row != trunc(row)) stop("Invalid SalAdj row")
@@ -44,13 +52,31 @@ saladj_write_sheet_flag <- function(sheet_id, conference, row, flag, expected_in
   if (!isTRUE(before$verified_schema) || !identical(before$inputs, expected_inputs)) {
     stop("SalAdj row changed or could not be verified")
   }
-  if (!identical(before$flags[[flag]], "x")) {
+  reversal <- identical(flag, "RVSD?")
+  if (reversal) {
+    stopifnot(is.character(reason), length(reason) == 1L, !is.na(reason), nzchar(trimws(reason)),
+              length(before$sheet_gid) == 1L, is.finite(before$sheet_gid))
+    previous <- before$reversal_note
+    stopifnot(is.character(previous), length(previous) == 1L, !is.na(previous))
+    # Preserve existing commissioner explanations on replay.
+    already <- identical(before$flags[[flag]], "x")
+    note <- if (!nzchar(trimws(previous))) reason else if (already || grepl(reason, previous, fixed = TRUE))
+      previous else paste(previous, reason, sep = "\n")
+    if (!already || !identical(previous, note)) {
+      cell <- list(note = note)
+      if (!already) cell$userEnteredValue <- list(stringValue = "x")
+      send(sheet_id, list(updateCells = list(
+        start = list(sheetId = before$sheet_gid, rowIndex = row - 1L, columnIndex = 19L),
+        rows = list(list(values = list(cell))),
+        fields = if (already) "note" else "userEnteredValue,note")))
+    }
+  } else if (!identical(before$flags[[flag]], "x")) {
     saladj_sheet_write_request(write_range, sheet_id, data.frame(value = "x"), tab,
                                paste0(columns[[flag]], row))
   }
   after <- read_slot(tab, row)
   isTRUE(after$verified_schema) && identical(after$inputs, expected_inputs) &&
-    identical(after$flags[[flag]], "x")
+    identical(after$flags[[flag]], "x") && (!reversal || identical(after$reversal_note, note))
 }
 
 # Date-only rows roll on Tuesday. For a verified release in a boundary
