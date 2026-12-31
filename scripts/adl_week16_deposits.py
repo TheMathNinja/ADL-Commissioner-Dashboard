@@ -5,14 +5,16 @@ import os
 import re
 import sys
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime
+from html import escape
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 import adl_deposit_report as draft
 from fafl_inactivity import MFL, recipient_addresses
 from github_email_receipt import deliver
-from inactivity_slack import slack, verified_users
+from inactivity_slack import slack, verified_profiles
 from nfl_teams import MFL_TEAMS
 
 ET = draft.ET
@@ -141,64 +143,106 @@ def reconcile(book, season, years, picks, write):
     return pending
 
 
-def notice(code, year, reasons, fee, earned, due, link):
+@dataclass(frozen=True)
+class Recipient:
+    email: str
+    uid: str
+    first_name: str
+
+
+@dataclass(frozen=True)
+class Notice:
+    subject: str
+    email_html: str
+    slack_text: str
+
+
+def first_name(profile, franchise):
+    # Use the verified GM's profile, never an email prefix or a team nickname.
+    for value in (profile.get('first_name'), profile.get('real_name'), franchise.get('owner_name')):
+        words = (value or '').split()
+        if not words:
+            continue
+        name = words[0]
+        if name.endswith(',') and len(words) > 1:
+            name = words[1]
+        if (name.upper() not in MFL_TEAMS and len(name) <= 40
+                and name[0].isalpha() and all(c.isalpha() or c in ".'’-" for c in name)):
+            return name
+    return 'there'
+
+
+def notice(name, year, reasons, fee, earned, due, link):
     amount = draft.dollars(fee)
     when = f'{due:%A, %B} {due.day}, {due.year} at {due:%I:%M %p} ET'.replace(' at 0', ' at ')
-    subject = f'ADL {year} league fee deposit for {code} — due {due:%B} {due.day}'
-    body = (f'Hi {code},\n\n'
-            f'At the Week 16 salary snapshot, your team had ' + ' and '.join(reasons.values()) + '. '
-            f'Under ADL § XIV-D, your {amount} deposit is due by the first Sunday kickoff of Week 17 on '
-            f'{when}. This nonrefundable advance covers your full {year} league fee. '
-            'Only one deposit is required, even if multiple criteria apply.\n\n'
-            f'Pay {amount} through LeagueSafe for ADL {year}:\n{link}\n\n')
-    if earned >= fee:
-        body += (f'You’ve secured {draft.dollars(earned)} in winnings. To avoid LeagueSafe fees, '
-                 f'you can instead ask the commissioners by the same deadline to apply {amount} '
-                 'of those winnings to your deposit. Please reply to the email or DM Mike directly. '
-                 'We’ll only withhold it if you ask.\n\n')
-    else:
-        body += (f'You’ve secured {draft.dollars(earned)} in winnings, below the {amount} '
-                 'required to cover the deposit from winnings.\n\n')
-    body += ('Missing the deadline without an approved exception means forfeiting this season’s '
-             'earnings and losing the ability to trade future picks. If you’ve already paid, '
-             'please let Mike know so we can reconcile the record.\n\n'
-             f'ADL Commissioners\nBylaws § XIV-D: {draft.SECTION}\nPayouts: {draft.PAYOUTS}')
-    return subject, body
+    subject = f'ADL {year} league fee deposit due {due:%B} {due.day}'
+    reason = escape(' and '.join(reasons.values()), quote=False)
+
+    def render(html):
+        def anchor(url, label):
+            if html:
+                return f'<a href="{escape(url)}">{label}</a>'
+            return f'<{url}|{label}>'
+
+        rule = anchor(draft.SECTION, 'ADL § XIV-D')
+        payment = anchor(link, f'{amount} deposit')
+        paragraphs = [
+            f'Hi {escape(name, quote=False)},',
+            f'At the Week 16 salary snapshot, your team had {reason}. '
+            f'Under {rule}, your {payment} is due {when}.',
+        ]
+        if earned >= fee:
+            paragraphs.append(f'You’ve secured {draft.dollars(earned)} in winnings. '
+                              f'If you’d like us to apply {amount} of those winnings to your deposit, '
+                              'please let Mike know by the deadline.')
+        paragraphs.append('Missing the deadline without an approved exception means forfeiting this season’s '
+                          'earnings and losing the ability to trade future picks. If you’ve already paid, '
+                          'please let Mike know so we can reconcile the record. '
+                          'Please reach out with any questions you may have.\nThanks!\nThe ADL Commissioners')
+        if html:
+            return '\n'.join('<p>' + p.replace('\n', '<br>') + '</p>' for p in paragraphs)
+        return '\n\n'.join(paragraphs)
+
+    return Notice(subject, render(True), render(False))
 
 
 def routes(franchises, teams, pending):
-    contacts = {teams[f['id']]: recipient_addresses(f.get('email','').replace(';',','))
-                for f in franchises if teams[f['id']] in set(pending) | {'CHI'}}
+    wanted = set(pending) | {'CHI'}
     routes = {}
-    for code, emails in contacts.items():
-        users = verified_users('ADL', code, emails, slack)
-        # CHI has multiple MFL addresses. verified_users checks the entire
-        # approved address set and resolves it to the commissioner's single DM.
+    for franchise in franchises:
+        code = teams[franchise['id']]
+        if code not in wanted:
+            continue
+        emails = recipient_addresses(franchise.get('email','').replace(';',','))
+        profiles = verified_profiles('ADL', code, emails, slack)
+        # CHI's complete set of MFL aliases is verified before choosing the CC address.
         if code == 'CHI':
             emails = [draft.OWNER]
-        require(len(users) == 1 and len(emails) == 1, 'Review owner mapping for '+code)
-        routes[code] = emails[0], users[0]
-    require(len({u for _, u in routes.values()}) == len(routes)
-            and routes['CHI'][1] == 'U4JQ0T3NZ', 'Check ADL commissioner route')
+        require(len(profiles) == 1 and len(emails) == 1, 'Review owner mapping for '+code)
+        (uid, profile), = profiles.items()
+        routes[code] = Recipient(emails[0], uid, first_name(profile, franchise))
+    require(routes.keys() == wanted and len({r.uid for r in routes.values()}) == len(routes)
+            and routes['CHI'].uid == 'U4JQ0T3NZ', 'Check ADL commissioner route')
     return routes
 
 
 def dm(uid, body):
-    result = slack('chat.postMessage', channel=uid, text=body,
+    result = slack('chat.postMessage', channel=uid, text=body, mrkdwn='true',
                    unfurl_links='false', unfurl_media='false')
     require(re.fullmatch('D[A-Z0-9]+', result.get('channel','')) and result.get('ts'),
             'Missing private DM receipt')
 
 
-def send(year, code, subject, body, directory):
-    email, uid = directory[code]
-    owner = directory['CHI'][1]
+def send(year, code, message, directory):
+    recipient = directory[code]
+    owner = directory['CHI'].uid
     key = f'adl-week16-deposit:{year}:{code}:'
-    msg = f'*{subject}*\n\n{body}'
-    tasks = [('email', lambda: draft.mail.send_email(subject, body, key+'email', to=email,
-                      cc=draft.OWNER if email != draft.OWNER else None)),
-             ('dm', lambda: dm(uid, msg))]
-    if uid != owner:
+    msg = f'*{message.subject}*\n\n{message.slack_text}'
+    tasks = [('email', lambda: draft.mail.send_email(
+                 message.subject, message.email_html, key+'email', to=recipient.email,
+                 cc=draft.OWNER if recipient.email != draft.OWNER else None, html=True)),
+             ('dm', lambda: dm(recipient.uid, msg))]
+    if recipient.uid != owner:
         tasks.append(('copy', lambda: dm(owner, f'Commissioner copy for {code}\n'+msg)))
     failures = []
     for channel, callback in tasks:
@@ -254,17 +298,22 @@ def main(write):
     ledger = json.loads(draft.read(draft.PAYOUTS+'payouts-data.json'))
     require((ledger['season'], ledger['league'], ledger['throughWeek'], ledger['scoreStatus'])
             == (season, 'ADL', 16, 'official'), 'Waiting for official Week 16 payouts')
-    earned = {row['code']: money(row['earned']) for row in ledger['teams']}
+    # A reimbursement is not winnings. Amounts already allocated are unavailable.
+    earned = {row['code']: min(money(row['earned']), money(row['payout'])) for row in ledger['teams']}
     require(earned.keys() == MFL_TEAMS and len(ledger['teams']) == 32, 'Incomplete payouts')
     directory = routes(franchises, teams, pending)
     failures = []
     for code, reasons in pending.items():
-        subject, body = notice(code, season+1, reasons, fee, earned[code], due, link)
+        message = notice(directory[code].first_name, season+1, reasons, fee, earned[code], due, link)
         if write:
             require(datetime.now(ET) < due, 'Deadline passed')
-            failures.extend(send(season+1, code, subject, body, directory))
+            failures.extend(send(season+1, code, message, directory))
         else:
-            print('Verified LeagueSafe, deposit, GM and commissioner routes. Dry run only.')
+            require(f'href="{escape(link)}"' in message.email_html and f'<{link}|' in message.slack_text
+                    and draft.SECTION in message.email_html and draft.SECTION in message.slack_text,
+                    'Missing deposit or bylaws link')
+            print('Verified both notice formats and recipient routes. Dry run only.',
+                  'Neutral greeting.' if directory[code].first_name == 'there' else 'First name resolved.')
     require(not failures, 'Review delivery receipts: '+', '.join(failures))
 
 

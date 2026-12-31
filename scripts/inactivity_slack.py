@@ -108,14 +108,15 @@ def confirmed_address(league, team, recipients, api):
     raise ValueError('Approved Slack identity unavailable')
 
 
-def verified_users(league, code, recipients, api):
+def verified_profiles(league, code, recipients, api):
+    """Return the profiles from the same workspace and address checks used for DMs."""
     team = TEAMS[league]
     auth = api('auth.test')
     if auth.get('team_id')!=team or not auth.get('bot_id'):
         raise ValueError('unverified workspace')
     if not isinstance(recipients,list) or not recipients:
         raise ValueError('missing recipient')
-    users=set()
+    profiles = {}
     for address in confirmed_address(league,code,recipients,api):
         address=address.strip().lower()
         if not re.fullmatch(r'[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+',address):
@@ -130,8 +131,12 @@ def verified_users(league, code, recipients, api):
         route = PINNED.get((league,code))
         if route and hashlib.sha256('|'.join([league,code,uid,address]).encode()).hexdigest()!=route[1]:
             raise ValueError('Slack identity changed')
-        users.add(uid)
-    return sorted(users)
+        profiles[uid] = user['profile']
+    return profiles
+
+
+def verified_users(league, code, recipients, api):
+    return sorted(verified_profiles(league, code, recipients, api))
 
 
 def send_notice(league, item, api=slack, claim=deliver):
