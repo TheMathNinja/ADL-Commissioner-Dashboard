@@ -146,8 +146,8 @@ def notice(code, year, reasons, fee, earned, due, link):
     when = f'{due:%A, %B} {due.day}, {due.year} at {due:%I:%M %p} ET'.replace(' at 0', ' at ')
     subject = f'ADL {year} league fee deposit for {code} — due {due:%B} {due.day}'
     body = (f'Hi {code},\n\n'
-            f'At the Week 16 salary snapshot, {code} had ' + ' and '.join(reasons.values()) + '. '
-            f'Under ADL § XIV-D, your {amount} deposit is due by the first Sunday kickoff of Week 17, '
+            f'At the Week 16 salary snapshot, your team had ' + ' and '.join(reasons.values()) + '. '
+            f'Under ADL § XIV-D, your {amount} deposit is due by the first Sunday kickoff of Week 17 on '
             f'{when}. This nonrefundable advance covers your full {year} league fee. '
             'Only one deposit is required, even if multiple criteria apply.\n\n'
             f'Pay {amount} through LeagueSafe for ADL {year}:\n{link}\n\n')
@@ -172,6 +172,10 @@ def routes(franchises, teams, pending):
     routes = {}
     for code, emails in contacts.items():
         users = verified_users('ADL', code, emails, slack)
+        # CHI has multiple MFL addresses. verified_users checks the entire
+        # approved address set and resolves it to the commissioner's single DM.
+        if code == 'CHI':
+            emails = [draft.OWNER]
         require(len(users) == 1 and len(emails) == 1, 'Review owner mapping for '+code)
         routes[code] = emails[0], users[0]
     require(len({u for _, u in routes.values()}) == len(routes)

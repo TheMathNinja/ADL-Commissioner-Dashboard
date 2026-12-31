@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Test annual notices and eligibility
         run: |
-          python3 -m unittest discover -s tests -p 'test_adl*deposit*.py'
+          python3 -m unittest discover -s tests -p 'test_adl*deposit*.py' -b
           python3 -m unittest discover -s tests -p test_inactivity_slack.py
           python3 -m pip install 'google-auth[requests]>=2.38,<3'
       - name: Verify, reconcile and notify

@@ -36,6 +36,16 @@ class Week16(unittest.TestCase):
         with self.assertRaises(ValueError):
             deposits.reconcile(book, 2026, years, picks, True)
 
+    def test_commissioner_aliases_are_verified_before_using_one_copy_address(self):
+        franchise = dict(id='0005', email='one@example.org;two@example.org')
+        with patch.object(deposits, 'verified_users', return_value=['U4JQ0T3NZ']) as verify:
+            routes = deposits.routes([franchise], {'0005':'CHI'}, {})
+            self.assertEqual(routes['CHI'], (deposits.draft.OWNER, 'U4JQ0T3NZ'))
+            self.assertEqual(verify.call_args.args[2], ['one@example.org', 'two@example.org'])
+            verify.return_value = ['U00000000']
+            with self.assertRaises(ValueError):
+                deposits.routes([franchise], {'0005':'CHI'}, {})
+
     def test_private_delivery_and_replay(self):
         accepted = set()
         def once(key, send):
