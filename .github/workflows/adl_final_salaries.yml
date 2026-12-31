@@ -62,5 +62,5 @@ jobs:
           if gh api "repos/$gm/contents/$file?ref=main" -H 'Accept: application/vnd.github.raw+json' | cmp "$file" -; then
             echo 'Verified dashboard salary input'
           else
-            gh workflow run refresh_rosters.yml --repo "$gm" --ref main -f reason=End26
+            gh workflow run refresh_rosters.yml --repo TheMathNinja/ADL-GM-Dashboard --ref main -f reason=End26
           fi
