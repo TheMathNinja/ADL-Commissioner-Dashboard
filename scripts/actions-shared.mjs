@@ -131,7 +131,12 @@ export async function coordinatedFetch(url,options={}) {
   if(!isMfl(url))return fetch(url,options);
   for(let hop=0;hop<6;hop++){
     if((process.env.MFL_ACTIONS_TOKEN||'').length<32)throw withheld();
-    const token=hop===0 && publicExport(url,options) ? await localSlot(options.signal) : await acquire();
+    // After throttling the shared clock can space grants 16s apart.
+    // Allow one full interval plus transport slack for the initial login.
+    // Keep the same probe cap, fresh-grant check and single protected send.
+    const login=hop===0 && options.method==='POST' &&
+      /^https:\/\/api\.myfantasyleague\.com\/[0-9]{4}\/login$/.test(url);
+    const token=hop===0 && publicExport(url,options) ? await localSlot(options.signal) : await acquire(login ? 20000 : 15000);
     let r;
     try{
       options.signal?.throwIfAborted();
