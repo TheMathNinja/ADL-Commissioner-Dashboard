@@ -55,14 +55,26 @@ class ExtRecovery(unittest.TestCase):
         self.failed[0]['steps'][2]['conclusion']='failure'
         self.assertIsNone(wait(1))
 
-    def test_cold_start(self):
-        response=MagicMock()
-        response.__enter__.return_value=response
-        response.status=200
-        response.geturl.return_value='https://analyticsff.shinyapps.io/adl-ext-calculator/'
-        loading=b'var healthcheck_url ='
-        response.read.side_effect=[loading,loading,loading,
-            b'<title>ADL GM Dashboard</title> Extension Calculator <input id="fa_salary">']
-        with patch.object(m.urllib.request,'urlopen',return_value=response), patch('time.sleep'):
-            self.assertFalse(m.reviewed_ext_live())
-            self.assertTrue(m.reviewed_ext_live())
+    def test_pages_requires_calculator_and_both_conferences(self):
+        base = 'https://themathninja.github.io/ADL-GM-Dashboard/'
+        html = b'<body data-tool="ext"><h1>EXT Calculator</h1><script src="calculator.js?v=1"><script src="../team-tools/tools.js">'
+        board = dict(extDisplay='bank', quotes=[
+            dict(conference=c, id=c, prices=[1]) for c in ('AFC', 'NFC')])
+
+        def check(page=html, data=board, redirect=False):
+            def get(url, timeout):
+                r = MagicMock()
+                r.__enter__.return_value = r
+                r.status = 200
+                r.geturl.return_value = base if redirect else url
+                r.read.return_value = {base+'ext/': page,
+                    base+'team-tools/board.json': m.json.dumps(data).encode()}[url]
+                return r
+            with patch.object(m.urllib.request, 'urlopen', side_effect=get):
+                return m.reviewed_ext_live()
+        self.assertTrue(check())
+        self.assertFalse(check(redirect=True))
+        self.assertFalse(check(page=b'<h1>EXT Calculator</h1>'))
+        self.assertFalse(check(data=dict(board, quotes=board['quotes'][:1])))
+        self.assertFalse(check(data=dict(board, extDisplay='')))
+        self.assertFalse(check(data=None))

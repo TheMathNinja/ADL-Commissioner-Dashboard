@@ -1613,19 +1613,32 @@ def reviewed_ext_failure(repo, run, original):
 
 
 def reviewed_ext_live():
-    url = 'https://analyticsff.shinyapps.io/adl-ext-calculator/'
+    base = 'https://themathninja.github.io/ADL-GM-Dashboard/'
+
+    def read(path, limit):
+        url = base + path
+        with urllib.request.urlopen(url, timeout=10) as response:
+            if response.geturl() != url or response.status != 200:
+                raise ValueError('Unexpected EXT publication response')
+            body = response.read(limit + 1)
+            if len(body) > limit:
+                raise ValueError('Oversized EXT publication')
+            return body
+
     try:
-        for attempt in range(2):
-            with urllib.request.urlopen(url, timeout=10) as response:
-                if response.geturl() != url or response.status != 200:
-                    return False
-                page = response.read(512000)
-            if attempt or b'var healthcheck_url =' not in page:
-                break
-            import time
-            time.sleep(5)  # Shiny's startup page is not a live calculator.
-        return all(marker in page for marker in
-                   (b'<title>ADL GM Dashboard</title>', b'Extension Calculator', b'id="fa_salary"'))
+        page = read('ext/', 512000)
+        if not all(marker in page for marker in
+                   (b'data-tool="ext"', b'<h1>EXT Calculator</h1>',
+                    b'src="calculator.js', b'src="../team-tools/tools.js')):
+            return False
+        board = json.loads(read('team-tools/board.json', 8_000_000))
+        if not isinstance(board, dict) or not board.get('extDisplay'):
+            return False
+        quotes = board.get('quotes')
+        return isinstance(quotes, list) and all(
+            any(isinstance(q, dict) and q.get('conference') == conference
+                and q.get('id') and q.get('prices') for q in quotes)
+            for conference in ('AFC', 'NFC'))
     except (OSError, ValueError, http.client.HTTPException):
         return False
 
