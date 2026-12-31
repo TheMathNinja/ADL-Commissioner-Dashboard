@@ -1,0 +1,24 @@
+name: ADL 2026 season closeout
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: adl-home-calendar
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install beautifulsoup4==4.14.3
+      - name: Review ADL closeout
+        env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+          MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+        run: python3 scripts/adl_closeout.py
