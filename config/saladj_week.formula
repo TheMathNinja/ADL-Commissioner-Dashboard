@@ -1,0 +1,1 @@
+=IF(ISNUMBER(B@),LET(startday,DATE(VALUE(LEFT(I$1,4)),9,1),wk,MAX(1,2+INT((INT(B@)-startday-MOD(1-WEEKDAY(startday,2),7)-8)/7)),IF(wk<=17,wk,"")),"")

@@ -12,7 +12,8 @@ saladj_sheet_tab <- function(conference) {
 }
 
 saladj_write_sheet_inputs <- function(sheet_id, conference, row, inputs,
-                                      read_slot, write_range = googlesheets4::range_write) {
+                                      read_slot, write_range = googlesheets4::range_write,
+                                      release = NULL, season = NULL) {
   tab <- saladj_sheet_tab(conference)
   if (length(row) != 1L || !is.numeric(row) || !is.finite(row) ||
       row < 2 || row != trunc(row)) stop("Invalid SalAdj row")
@@ -21,7 +22,11 @@ saladj_write_sheet_inputs <- function(sheet_id, conference, row, inputs,
   slot <- read_slot(tab, row)
   if (!isTRUE(slot$verified_schema) || !isTRUE(slot$empty_inputs) ||
       !isTRUE(slot$penalty_formulas)) stop("Cannot verify empty formula-backed SalAdj slot")
-  saladj_sheet_write_request(write_range, sheet_id, inputs, tab, sprintf("B%d:G%d", row, row))
+  # Write the date, derived week and terms together. Leave PEN and NOTES intact.
+  payload <- tibble::as_tibble(inputs)
+  payload$WEEK <- googlesheets4::gs4_formula(saladj_week_formula(row, release, season))
+  payload <- payload[c("DATE", "WEEK", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT")]
+  saladj_sheet_write_request(write_range, sheet_id, payload, tab, sprintf("B%d:H%d", row, row))
   saved <- read_slot(tab, row)
   if (!isTRUE(saved$verified_schema) || !isTRUE(saved$penalty_formulas) ||
       !identical(saved$inputs, inputs)) stop("Contract Admin row readback failed")
@@ -33,7 +38,7 @@ saladj_write_sheet_flag <- function(sheet_id, conference, row, flag, expected_in
   tab <- saladj_sheet_tab(conference)
   if (length(row) != 1L || !is.numeric(row) || !is.finite(row) ||
       row < 2 || row != trunc(row)) stop("Invalid SalAdj row")
-  columns <- c(ACC = "O", `ENTD?` = "R", `RVSD?` = "S")
+  columns <- c(ACC = "P", `ENTD?` = "S", `RVSD?` = "T")
   if (length(flag) != 1L || !flag %in% names(columns)) stop("Invalid SalAdj flag")
   before <- read_slot(tab, row)
   if (!isTRUE(before$verified_schema) || !identical(before$inputs, expected_inputs)) {
@@ -46,4 +51,21 @@ saladj_write_sheet_flag <- function(sheet_id, conference, row, flag, expected_in
   after <- read_slot(tab, row)
   isTRUE(after$verified_schema) && identical(after$inputs, expected_inputs) &&
     identical(after$flags[[flag]], "x")
+}
+
+# Date-only rows roll on Tuesday. For a verified release in a boundary
+# window, pin the exception to that date only, so editing DATE still works.
+saladj_week_formula <- function(row, release = NULL, season = NULL) {
+  formula <- gsub("@", row, readLines("config/saladj_week.formula"), fixed = TRUE)
+  if (is.null(release)) return(formula)
+  tz <- "America/New_York"
+  time <- as.POSIXct(release, format = "%m/%d/%Y %H:%M:%S", tz = tz)
+  if (is.na(time)) stop("Invalid release timestamp")
+  day <- as.Date(time, tz = tz)
+  week <- saladj_acc_week(time, season, saladj_acc_cutoffs(season))
+  sept <- as.Date(sprintf("%d-09-01", season))
+  first <- sept + (1 - as.integer(format(sept, "%u"))) %% 7 + 8
+  nominal <- max(1, 2 + floor(as.numeric(day - first) / 7))
+  if (is.na(week) || week == nominal) return(formula)
+  sprintf("=IF(B%d=DATE(%s),%d,%s)", row, format(day, "%Y,%m,%d"), week, substring(formula, 2))
 }

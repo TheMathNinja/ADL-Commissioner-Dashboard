@@ -51,21 +51,21 @@ saladj_contract_grid <- function(sheet_id, conference, season) {
     if (is.null(value)) "" else value[[1]]
   }
   field <- function(row, col) read_value(row, col, "effectiveValue")
-  schema <- c("DATE", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT", paste(season, "PEN"),
+  schema <- c("DATE", "WEEK", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT", paste(season, "PEN"),
               paste(season + 1L, "PEN"))
-  if (!identical(vapply(2:9, function(j) as.character(field(1, j)), ""), schema) ||
-      !identical(vapply(c(15L, 18L, 19L), function(j) as.character(field(1, j)), ""),
+  if (!identical(vapply(2:10, function(j) as.character(field(1, j)), ""), schema) ||
+      !identical(vapply(c(16L, 19L, 20L), function(j) as.character(field(1, j)), ""),
                  c("ACC", "ENTD?", "RVSD?"))) stop("Unexpected Contract Admin SalAdj column layout")
   if (length(rows_data) < 2L) stop("SalAdj grid has no data rows")
   rows <- saladj_present_rows(vapply(seq_along(rows_data), function(i) as.character(field(i, 1)), ""))
-  list(tab = tab, rows = rows, week_header = identical(field(1, 20), "ACC WK"),
+  list(tab = tab, rows = rows, week_header = identical(field(1, 3), "WEEK"),
        value = function(row, col) field(row, col),
-       year_one = function(row) as.character(read_value(row, 8, "userEnteredValue")),
-       has_formulas = function(row) all(vapply(8:9, function(col) startsWith(as.character(read_value(row, col, "userEnteredValue")), "="), TRUE)),
-       empty = function(row) all(vapply(2:20, function(col) col %in% 8:9 || !nzchar(as.character(read_value(row, col, "userEnteredValue"))), TRUE)))
+       year_one = function(row) as.character(read_value(row, 9, "userEnteredValue")),
+       has_formulas = function(row) all(vapply(c(3, 9, 10, 18), function(col) startsWith(as.character(read_value(row, col, "userEnteredValue")), "="), TRUE)),
+       empty = function(row) all(vapply(2:20, function(col) col %in% c(3, 9, 10, 18) || !nzchar(as.character(read_value(row, col, "userEnteredValue"))), TRUE)))
 }
 
-# A rollover may clear the old inputs but leave the previous season's H
+# A rollover may clear the old inputs but leave the previous season's I
 # formulas behind. Only upgrade a still-empty, exact legacy template.
 saladj_year_one_template <- function(row) {
   lines <- gsub("@", as.character(row), readLines("config/saladj_year1.formula"), fixed = TRUE)
@@ -85,7 +85,7 @@ saladj_prepare_empty_row <- function(sheet_id, conference, row, grid, write = fu
     stop("Cannot verify empty ACC WK template row")
   if (identical(x$year_one(row), target)) return(invisible(NULL))
   if (!identical(x$year_one(row), template$legacy)) stop("Unrecognized Year 1 formula on empty rollover row")
-  write(x$tab, paste0("H", row), target)
+  write(x$tab, paste0("I", row), target)
   saved <- grid()
   if (!saved$empty(row) || !identical(saved$year_one(row), target)) stop("Year 1 template readback failed")
 }
@@ -102,14 +102,14 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
   grid <- function() saladj_contract_grid(sheet_id, conference, season)
   slot <- function(tab, row) {
     x <- grid()
-    cells <- lapply(2:7, function(col) x$value(row, col))
+    cells <- lapply(c(2, 4:8), function(col) x$value(row, col))
     values <- data.frame(DATE = saladj_sheet_day(cells[[1]]), FRAN = as.character(cells[[2]]),
                          PLAYER = as.character(cells[[3]]), SALARY = suppressWarnings(as.numeric(cells[[4]])),
                          YEARS = suppressWarnings(as.integer(cells[[5]])), CONTRACT = as.character(cells[[6]]))
     list(tab = tab, verified_schema = identical(tab, x$tab), inputs = values, empty_inputs = x$empty(row),
-         penalty_formulas = x$has_formulas(row), current = x$value(row, 8), future = x$value(row, 9),
-         acc_week = x$value(row, 20), week_header = x$week_header,
-         flags = setNames(lapply(c(15, 18, 19), function(col) as.character(x$value(row, col))), c("ACC", "ENTD?", "RVSD?")))
+         penalty_formulas = x$has_formulas(row), current = x$value(row, 9), future = x$value(row, 10),
+         acc_week = x$value(row, 3), week_header = x$week_header,
+         flags = setNames(lapply(c(16, 19, 20), function(col) as.character(x$value(row, col))), c("ACC", "ENTD?", "RVSD?")))
   }
   index <- NA_integer_
   read <- function() slot(saladj_sheet_tab(conference), index)
@@ -121,17 +121,17 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
   list(
     stage = function() {
       x <- grid()
-      matches <- Filter(function(row) identical(as.character(x$value(row, 3)), as.character(drop$FRAN)) &&
+      matches <- Filter(function(row) identical(as.character(x$value(row, 4)), as.character(drop$FRAN)) &&
         isTRUE(saladj_sheet_day(x$value(row, 2)) == day) &&
-        (identical(normalize_player_token(x$value(row, 4)), normalize_player_token(name)) ||
-         description_matches_expected(as.character(x$value(row, 4)), as.character(drop$PLAYER), FALSE)), x$rows)
+        (identical(normalize_player_token(x$value(row, 5)), normalize_player_token(name)) ||
+         description_matches_expected(as.character(x$value(row, 5)), as.character(drop$PLAYER), FALSE)), x$rows)
       if (length(matches) > 1L) stop("Multiple matching Contract Admin drop rows")
       if (!length(matches)) {
         eligible <- Filter(function(row) x$empty(row) && x$has_formulas(row), x$rows)
         if (!length(eligible)) stop("No empty formula-backed row in Contract Admin")
         index <<- eligible[[1]]
         if (season >= 2027L) saladj_prepare_empty_row(sheet_id, conference, index, grid)
-        saladj_write_sheet_inputs(sheet_id, conference, index, input, slot)
+        saladj_write_sheet_inputs(sheet_id, conference, index, input, slot, release = drop$DATE, season = season)
       } else {
         index <<- matches[[1]]
       }
@@ -142,12 +142,6 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
           (input$YEARS > 1L || nzchar(drop[["1.XX+"]]))) {
         week <- drop[["ACC WK"]]
         if (!saladj_valid_week(week) || !isTRUE(current$week_header)) stop("ACC WK requires review")
-        if (identical(current$acc_week, "")) {
-          if (any(is_marked(unlist(current$flags[c("ENTD?", "RVSD?")])))) stop("Settled row is missing ACC WK")
-          saladj_sheet_write_request(googlesheets4::range_write, sheet_id, data.frame(week = week),
-                                     x$tab, paste0("T", index))
-          current <- read()
-        }
         if (!saladj_same_drop_inputs(current$inputs, input) || !isTRUE(current$acc_week == week))
           stop("ACC WK or terms differ from Curator")
         if (isTRUE(is_marked(current$flags[["RVSD?"]]))) return(invisible(NULL))

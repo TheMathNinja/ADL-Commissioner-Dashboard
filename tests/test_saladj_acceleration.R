@@ -60,8 +60,8 @@ local({
   grid <- function() list(tab = "AFC Sal Adj", rows = 61:190, week_header = TRUE,
     empty = function(row) empty, has_formulas = function(row) TRUE, year_one = function(row) h)
   write <- function(tab, cell, formula) {
-    stopifnot(tab == "AFC Sal Adj", cell == "H61", grepl("17*", formula, fixed = TRUE),
-              grepl("18-T61", formula, fixed = TRUE))
+    stopifnot(tab == "AFC Sal Adj", cell == "I61", grepl("17*", formula, fixed = TRUE),
+              grepl("18-C61", formula, fixed = TRUE))
     writes <<- writes + 1L
     h <<- formula
   }
@@ -76,3 +76,13 @@ local({
   stopifnot(inherits(try(stage(), silent = TRUE), "try-error"), writes == 1L)
 })
 message("Rollover upgrades only a verified empty legacy template and is idempotent.")
+
+local({
+  # Week 13 was reconstructed Tuesday at noon for midnight. Week 16 ran late.
+  normal <- saladj_week_formula(61)
+  stopifnot(startsWith(normal, "=IF(ISNUMBER(B61)"),
+    identical(saladj_week_formula(61, "12/08/2026 09:42:14", 2026), normal),
+    startsWith(saladj_week_formula(61, "12/29/2026 00:15:00", 2026), "=IF(B61=DATE(2026,12,29),16,"),
+    identical(saladj_week_formula(61, "12/29/2026 14:00:00", 2026), normal),
+    startsWith(saladj_week_formula(61, "12/14/2026 23:59:00", 2026), "=IF(B61=DATE(2026,12,14),15,"))
+})

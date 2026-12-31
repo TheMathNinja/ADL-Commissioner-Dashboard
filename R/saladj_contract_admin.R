@@ -168,7 +168,7 @@ contract_admin_saladj_entries <- function(season) {
     rows <- as.data.frame(rows, stringsAsFactors = FALSE)
     headers <- trimws(as.character(unlist(rows[1, ], use.names = FALSE)))
     required <- c(
-      "DATE", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT", "B/R", "TR/IB", "FG", "(S)",
+      "DATE", "WEEK", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT", "B/R", "TR/IB", "FG", "(S)",
       "JT", "ACC", "1.XX+", penalty_col, paste0(season + 1L, " PEN"), "RVSD?", "ENTD?"
     )
     missing <- setdiff(required, headers)
@@ -195,7 +195,7 @@ contract_admin_saladj_entries <- function(season) {
       is_suspended = is_marked(values[[column_index[["(S)"]]]]),
       is_jt = is_marked(values[[column_index[["JT"]]]]),
       is_accelerated = is_marked(values[[column_index[["ACC"]]]]),
-      acc_week = if ("ACC WK" %in% headers) suppressWarnings(as.numeric(values[[match("ACC WK", headers)]])) else NA_real_,
+      acc_week = suppressWarnings(as.numeric(values[[match("WEEK", headers)]])),
       plus_raw = trimws(as.character(values[[column_index[["1.XX+"]]]])),
       plus_amount = case_when(
         is.na(.data$plus_raw) | !nzchar(.data$plus_raw) ~ 0,

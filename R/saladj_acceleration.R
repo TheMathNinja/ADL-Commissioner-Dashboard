@@ -31,6 +31,15 @@ saladj_acc_cutoffs <- function(season, root = "data/cap_accounting") {
   times <- vapply(weeks, function(w) {
     x <- read.csv(files[w], nrows = 1L)
     if (!nrow(x) || !isTRUE(x$season == season && x$week == w)) return(NA_real_)
+    # A reconstructed roster credits the historical instant, not its later run.
+    meta <- file.path(root, season, paste0(season, "w", w, "_ADLsalarycapmetadata.csv"))
+    if (file.exists(meta)) {
+      m <- read.csv(meta, colClasses = "character")
+      if (nrow(m) != 1L || !isTRUE(m$season == season && m$week == w)) return(NA_real_)
+      stamp <- m$reconstructed_as_of_utc
+      if (length(stamp) && !is.na(stamp) && nzchar(stamp))
+        return(as.numeric(as.POSIXct(stamp, tz = "UTC", format = "%Y-%m-%dT%H:%M:%SZ")))
+    }
     as.numeric(as.POSIXct(x$captured_at_utc, tz = "UTC", format = "%Y-%m-%d %H:%M:%S"))
   }, numeric(1))
   if (anyNA(times) || any(diff(times) <= 0)) return(NA_real_)

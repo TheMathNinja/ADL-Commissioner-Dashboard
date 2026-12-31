@@ -30,7 +30,7 @@ sheet_id <- Sys.getenv(
 )
 tab <- "NFC Sal Adj"
 existing <- googlesheets4::read_sheet(
-  sheet_id, sheet = tab, range = "A1:S", col_names = TRUE, col_types = "c"
+  sheet_id, sheet = tab, range = "A1:T", col_names = TRUE, col_types = "c"
 )
 
 row_key <- function(date, fran, player, salary) {
@@ -70,11 +70,15 @@ if (nrow(to_add)) {
     `RVSD?` = "",
     check.names = FALSE
   )
+  if (!identical(names(existing)[3], "WEEK")) stop("Expected Sal Adj WEEK in C")
+  sheet_rows$WEEK <- googlesheets4::gs4_formula(rep(
+    gsub("B@", "INDEX(B:B,ROW())", readLines("config/saladj_week.formula"), fixed = TRUE), nrow(sheet_rows)))
+  sheet_rows <- sheet_rows[c(1, 2, 20, 3:19)]
   googlesheets4::sheet_append(sheet_id, data = sheet_rows, sheet = tab)
 }
 
 verified <- googlesheets4::read_sheet(
-  sheet_id, sheet = tab, range = "A1:S", col_names = TRUE, col_types = "c"
+  sheet_id, sheet = tab, range = "A1:T", col_names = TRUE, col_types = "c"
 )
 verified_keys <- row_key(verified$DATE, verified$FRAN, verified$PLAYER, verified$SALARY)
 missing <- setdiff(source_keys, verified_keys)
