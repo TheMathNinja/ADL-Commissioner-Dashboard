@@ -65,6 +65,43 @@ class CapacityTest(unittest.TestCase):
         before, after, _ = sync.plan_rows(grid, self.filing, self.order, checked=True)
         self.assertEqual(before, after)
 
+    def test_sort_remote_slot_by_summary_without_moving_formulas(self):
+        grid, positions = sync.conference_grid(self.raw, 26)
+        positions[-1] = 101
+        grid[4][49]["note"] = "HOU salary"
+        old, plan, index = sync.plan_rows(grid, self.filing, self.order, checked=True)
+        new, row, sources, changes = sync.ordered_changes(
+            grid, positions, 354610340, 26, old, plan, index, self.order)
+        self.assertEqual([r[1] for r in new], ["CLE", "PIT", "PIT", "HOU", "IND"])
+        self.assertEqual(row, 4)
+        import copy
+        after = copy.deepcopy(grid)
+        for request in changes:
+            item = request["updateCells"]
+            col = item["start"]["columnIndex"]
+            self.assertGreaterEqual(col, 26)
+            self.assertIn(item["fields"], ["note", "userEnteredValue"])
+            if item["fields"] != "note":
+                self.assertIn(col-26, sync.GREEN)
+            cell = after[positions.index(item["start"]["rowIndex"])][col]
+            cell.pop(item["fields"], None)
+            cell.update(item["rows"][0]["values"][0])
+        self.assertEqual(after[5][49]["note"], "HOU salary")
+        sync.verify_order(grid, after, 26, new, sources, row)
+        old, plan, index = sync.plan_rows(after, self.filing, self.order, checked=True)
+        self.assertEqual(sync.ordered_changes(after, positions, 354610340, 26,
+                                             old, plan, index, self.order)[-1], [])
+        after[5][49]["effectiveValue"] = {"numberValue": 999}
+        with self.assertRaisesRegex(ValueError, "calculation"):
+            sync.verify_order(grid, after, 26, new, sources, row)
+
+    def test_block_incompatible_formula(self):
+        grid, positions = sync.conference_grid(self.raw, 26)
+        grid[4][49]["userEnteredValue"] = {"formulaValue": "=99"}
+        old, new, row = sync.plan_rows(grid, self.filing, self.order, checked=True)
+        with self.assertRaisesRegex(ValueError, "formulas differ"):
+            sync.ordered_changes(grid, positions, 354610340, 26, old, new, row, self.order)
+
     def test_no_bad_template(self):
         self.raw[6]["values"][49] = {}
         with self.assertRaisesRegex(ValueError, "formula-ready"):

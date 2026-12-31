@@ -95,7 +95,7 @@ def plan_rows(grid, filing, order, *, checked=False):
     matching = [i for i, r in enumerate(rows) if r[1] == team]
     if not matching:
         raise ValueError("Franchise has no EXT block")
-    # Allocate one logical row. Never slide a populated contract to a new address.
+    # Allocate a logical slot before ordering the green inputs by Summary.
     blanks = [i for i, r in enumerate(rows) if r[0] is None and all(v is None for v in r[2:])]
     if not blanks:
         raise FullGrid("All existing contract slots are occupied")
@@ -137,6 +137,57 @@ def sheet_changes(grid, tab, offset, original, updated):
                              "columnIndex": offset + column}, "rows": [{"values": [typed(item)]}],
                              "fields": "userEnteredValue"}})
     return requests
+
+
+def ordered_changes(grid, positions, tab, offset, old, planned, row, order):
+    """Order logical slots, leaving all physical formulas and the other conference fixed."""
+    if len(order) != len(set(order)) or len(positions) != len(grid):
+        raise ValueError("Invalid franchise order or EXT mapping")
+    keys = {team: i for i, team in enumerate(order)}
+    # Preserve the order of earlier filings, including when a borrowed
+    # green slot precedes the franchise's own block.
+    sources = sorted(range(len(planned)), key=lambda i: (
+        keys[planned[i][1]], i == row-2 and old[i][1] != planned[i][1]))
+    updated = [planned[i] for i in sources]
+    base = color(grid[2][offset])
+    changes = sheet_changes(grid, tab, offset, old, updated)
+    for change in changes:
+        start = change["updateCells"]["start"]
+        start["rowIndex"] = positions[start["rowIndex"]]
+    def template(i):
+        if not row_ready(grid[i], offset, base):
+            raise ValueError("Cannot move a contract through an unverified template")
+        # Normalize only relative references to this physical row.
+        pattern = rf"\b([A-Z]{{1,3}}){positions[i]+1}\b"
+        return [re.sub(pattern, r"\1@", entered(grid[i][offset+j])["formulaValue"])
+                for j in FORMULAS]
+    for target, source in enumerate(sources, 2):
+        source += 2
+        if source == target:
+            continue
+        if template(target) != template(source):
+            raise ValueError("EXT formulas differ between franchise slots")
+        for j in range(25):
+            note = grid[source][offset+j].get("note", "")
+            if note != grid[target][offset+j].get("note", ""):
+                changes.append({"updateCells": {
+                    "start": dict(sheetId=tab, rowIndex=positions[target], columnIndex=offset+j),
+                    "rows": [{"values": [{"note": note}]}], "fields": "note"}})
+    return updated, sources.index(row-2)+2, sources, changes
+
+
+def verify_order(before, after, offset, updated, sources, row):
+    for i, source in enumerate(sources, 2):
+        if [value(after[i][offset+j], "userEnteredValue") for j in GREEN] != updated[i-2]:
+            raise ValueError("Contract inputs did not match on readback")
+        for j in FORMULAS:
+            if entered(after[i][offset+j]) != entered(before[i][offset+j]):
+                raise ValueError("Contract formulas changed during sync")
+            if i != row and value(after[i][offset+j]) != value(before[source+2][offset+j]):
+                raise ValueError("Existing extension calculation changed")
+        if any(after[i][offset+j].get("note", "") != before[source+2][offset+j].get("note", "")
+               for j in range(25)):
+            raise ValueError("Contract note did not follow its entry")
 
 
 def conference_grid(raw, offset):
@@ -220,7 +271,7 @@ def main():
 
     def grid(offset=0):
         doc = api("GET", params={"ranges": "EXT!A1:AY", "includeGridData": "true",
-                                 "fields": "sheets(properties(sheetId,gridProperties(rowCount)),data(rowData(values(userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle)))))"})
+                                 "fields": "sheets(properties(sheetId,gridProperties(rowCount)),data(rowData(values(note,userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle)))))"})
         tab = doc["sheets"][0]
         props = tab["properties"]
         raw = tab["data"][0]["rowData"]
@@ -259,27 +310,19 @@ def main():
                 batch(append_slot(tab, size, cells, offset, filing["abbreviation"]))
                 tab, size, cells, positions = grid(offset)
                 old, new, row = plan_rows(cells, filing, order, checked=True)
+            new, row, sources, changes = ordered_changes(
+                cells, positions, tab, offset, old, new, row, order)
             physical = positions[row]
-            changes = sheet_changes(cells, tab, offset, old, new)
-            for change in changes:
-                start = change["updateCells"]["start"]
-                if start["rowIndex"] != row:
-                    raise ValueError("Unexpected multi-row update")
-                start["rowIndex"] = physical
             if changes:
                 tab2, size2, latest, mapping = grid(offset)
                 if (tab2, size2, mapping, latest) != (tab, size, positions, cells):
                     raise RuntimeError("EXT changed during planning; retry on the next sync")
                 batch(changes)
-            tab, size, cells, positions = grid(offset)
-            if physical not in positions:
-                raise ValueError("Contract row missing after sync")
-            saved = cells[positions.index(physical)]
-            if [value(saved[offset+i], "userEnteredValue") for i in GREEN] != new[row-2]:
-                raise ValueError("Contract inputs did not match on readback")
-            if changes and any(entered(saved[offset+i]) != entered(latest[row][offset+i])
-                   for i in FORMULAS):
-                raise ValueError("Contract formulas changed during sync")
+            tab2, size2, saved_grid, mapping = grid(offset)
+            if (tab2, size2, mapping) != (tab, size, positions):
+                raise ValueError("Contract grid changed during sync")
+            verify_order(cells, saved_grid, offset, new, sources, row)
+            saved = saved_grid[row]
             verify_terms(*saved[offset+23:offset+25], filing["step"], physical+1)
         except ValueError as error:
             alert(filing, str(error))
