@@ -1,0 +1,431 @@
+<section data-league-countdown></section>
+<script>
+(function mountCountdown(host, config, css, editorLeague = '', editorTiming = null) {
+  const eastern = 'America/New_York';
+  const clockFormat = new Intl.DateTimeFormat('en-US', {
+    timeZone:eastern, weekday:'short', month:'short', day:'numeric', year:'numeric',
+    hour:'numeric', minute:'2-digit', second:'2-digit', timeZoneName:'short'
+  });
+  const calendarDayFormat = new Intl.DateTimeFormat('en-US', {
+    timeZone:eastern, weekday:'short', month:'short', day:'numeric', year:'numeric'
+  });
+  const events = [...config.events, ...(config.calendarNotices || [])]
+    .sort((a,b) => (a.startsAt ?? a.at) - (b.startsAt ?? b.at));
+  const shadow = host.shadowRoot || host.attachShadow({ mode:'open' });
+  const style = document.createElement('style');
+  style.textContent = css;
+  const root = document.createElement('div');
+  root.className = 'lcq';
+  root.dataset.theme = config.theme;
+  if (config.calendarThrough) root.dataset.calendar = '';
+  host.setAttribute('aria-label', config.heading);
+  shadow.replaceChildren(style, root);
+  root.innerHTML = '<div aria-live="polite"><p class="lcq-event"></p><p class="lcq-when"><time></time></p><p class="lcq-sync" hidden>Countdown paused while MFL time is unavailable.</p></div><div class="lcq-timer" role="timer" aria-live="off"></div><p class="lcq-clock"><span></span><time></time></p><details class="lcq-upcoming"><summary>Rest of Calendar</summary><ul></ul></details>';
+  const find = selector => root.querySelector(selector);
+  const eventTitle = find('.lcq-event');
+  const deadline = find('.lcq-when time');
+  const sync = find('.lcq-sync');
+  const timer = find('.lcq-timer');
+  const upcoming = find('.lcq-upcoming');
+  const upcomingList = upcoming.querySelector('ul');
+  const clockLabel = find('.lcq-clock span');
+  const clock = find('.lcq-clock time');
+  let updateWeekly = () => null;
+  if (config.calendarThrough) {
+    const section = document.createElement('section');
+    section.className = 'lcq-weekly';
+    section.innerHTML = '<p class="lcq-heading">Daily &amp; Weekly Events</p><div class="lcq-weekly-line"><p class="lcq-weekly-title"></p><p class="lcq-weekly-timer" role="timer" aria-live="off"></p></div><p class="lcq-when"><time></time></p><p class="lcq-when lcq-calendar-status" hidden></p><details class="lcq-schedule"><summary>Daily &amp; Weekly Schedule</summary><ol></ol><a>View raw MFL schedule</a></details>';
+    section.querySelector('a').href = config.mflBase + '/options?L=' + config.leagueId + '&O=137';
+    const rule = document.createElement('p');
+    rule.className = 'lcq-when';
+    section.querySelector('details').before(rule);
+    root.append(section);
+    const weeklyTitle = section.querySelector('.lcq-weekly-title');
+    const weeklyDate = section.querySelector('time');
+    const weeklyTimer = section.querySelector('.lcq-weekly-timer');
+    const weeklyList = section.querySelector('ol');
+    const weeklyDetails = section.querySelector('details');
+    const status = section.querySelector('.lcq-calendar-status');
+    let lastView;
+    updateWeekly = now => {
+      const schedule = timing.calendarEvents;
+      const ruleText = now === null || !config.nominationCutoff ? ''
+        : now < config.nominationCutoff ? 'Drops and new nominations stop Jan 3 at 1 pm ET.'
+        : now < config.finalAuctionClose ? 'No drops or new nominations. Only existing auctions can finish.'
+        : 'The in-season auction is over. Drops and new nominations remain closed.';
+      if (rule.textContent !== ruleText) rule.textContent = ruleText;
+      rule.hidden = !ruleText;
+      const visible = now === null || !schedule ? [] : schedule.filter(event => event.through > now);
+      const featured = visible.find(event => (!event.day || event.endOfDay || event.sortAt !== undefined)
+        && (event.sortAt ?? event.at) > now);
+      const featuredAt = featured ? featured.sortAt ?? featured.at : null;
+      const view = [now !== null, schedule, featured, visible.length, timing.calendarError];
+      if (!lastView || view.some((value,index) => value !== lastView[index])) {
+        lastView = view;
+        weeklyTitle.textContent = featured ? featured.title
+          : now === null ? 'Waiting for MFL time'
+          : schedule ? 'No upcoming timed events'
+          : timing.calendarError ? 'MFL calendar unavailable' : 'Loading MFL calendar…';
+        weeklyDate.parentElement.hidden = !featured;
+        weeklyTimer.hidden = !featured;
+        weeklyDetails.hidden = !visible.length;
+        status.hidden = !schedule || !timing.calendarError;
+        status.textContent = 'Some calendar dates couldn’t be refreshed from MFL.';
+        if (featured) {
+          writeTime(weeklyDate, featuredAt, clockFormat);
+          if (featured.endOfDay) weeklyDate.textContent += ' · End of day';
+        }
+        weeklyList.replaceChildren(...visible.map(event => {
+          const item = document.createElement('li');
+          const time = document.createElement('small');
+          const date = event.day && !event.endOfDay ? calendarDayFormat.format(event.at) : clockFormat.format(event.at);
+          const detail = event.kickoffLabel || (event.endOfDay ? 'End of day' : '');
+          time.textContent = detail ? date + ' · ' + detail : date;
+          item.append(event.title, time);
+          return item;
+        }));
+      }
+      if (!featured) return null;
+      const left = Math.ceil((featuredAt - now) / 1000);
+      const totalHours = Math.floor(left / 3600);
+      const minutes = Math.floor(left / 60) % 60;
+      const seconds = left % 60;
+      weeklyTimer.textContent = totalHours + 'h ' + String(minutes).padStart(2,'0')
+        + 'm ' + String(seconds).padStart(2,'0') + 's';
+      weeklyTimer.setAttribute('aria-label', totalHours + ' hours, ' + minutes + ' minutes, ' + seconds + ' seconds remaining');
+      return featuredAt;
+    };
+  }
+  const numbers = ['Days','Hours','Min','Sec'].map((label) => {
+    const unit = document.createElement('div');
+    unit.className = 'lcq-unit';
+    unit.innerHTML = '<span class="lcq-number"></span><small></small>';
+    unit.lastElementChild.textContent = label;
+    timer.append(unit);
+    return unit.firstElementChild;
+  });
+  const mflPage = !editorLeague && /^(?:[a-z0-9-]+\.)*myfantasyleague\.com$/i.test(location.hostname);
+  const liveEditor = editorLeague && location.origin === 'http://127.0.0.1:8769';
+  const clockUrl = liveEditor ? new URL('/mfl-clock?league=' + editorLeague, location.origin)
+    : mflPage ? new URL('/time.xml', location.origin) : null;
+  const localCalendar = '/mfl-calendar?league=' + editorLeague;
+  const leagueOptions = '/2026/options?L=' + config.leagueId;
+  const calendarPaths = config.calendarThrough && clockUrl
+    ? [liveEditor ? localCalendar : leagueOptions + '&O=137'] : [];
+  if (calendarPaths.length && config.calendarThrough >= '2027-02-01') {
+    calendarPaths.push(liveEditor ? localCalendar + '&view=feb' : leagueOptions + '&O=123&MONTH=1&YEAR=2027');
+  }
+  const kickoffsPath = liveEditor ? localCalendar + '&view=kickoffs' : '/2026/pro_schedule?L=' + config.leagueId;
+  const navigation = performance.getEntriesByType('navigation')[0];
+  const pageSample = mflPage && Number.isFinite(window.currentServerTime) && window.currentServerTime > 0
+    ? { time:window.currentServerTime * 1000, anchor:navigation?.responseStart || 0 }
+    : null;
+  const timing = editorTiming || { sample:pageSample, lastRefresh:-Infinity };
+  let activeStart = '';
+  let active;
+  let shownClockSecond;
+
+  function officialNow() {
+    const { sample } = timing;
+    if (!sample) return null;
+    const elapsed = performance.now() - sample.anchor;
+    return elapsed <= 15 * 60_000 ? sample.time + elapsed : null;
+  }
+
+  function writeTime(element, timestamp, formatter) {
+    element.dateTime = new Date(timestamp).toISOString();
+    element.textContent = formatter.format(timestamp);
+  }
+
+  function writeDeadline(element, event) {
+    if (event.dateLabel) {
+      element.dateTime = event.isoDay;
+      element.textContent = event.dateLabel;
+      return;
+    }
+    writeTime(element, event.at, clockFormat);
+    if (event.estimated) element.textContent += ' · Estimated';
+    if (event.endOfDay) element.textContent += ' · End of day';
+    if (event.windowLabel) element.textContent += ' · ' + event.windowLabel;
+  }
+
+  function render() {
+    const now = officialNow();
+    weeklyAt = updateWeekly(now);
+    clockLabel.textContent = now !== null ? 'Current MFL system time'
+      : clockUrl && !timing.triedClock ? 'Connecting to MFL system time…' : 'MFL system time unavailable';
+    clock.hidden = now === null;
+    sync.hidden = now !== null || events.length === 0 || (clockUrl && !timing.triedClock);
+    if (!clock.hidden && Math.floor(now / 1000) !== shownClockSecond) {
+      shownClockSecond = Math.floor(now / 1000);
+      writeTime(clock, now, clockFormat);
+    }
+    if (now === null) {
+      active = undefined;
+      activeStart = '';
+      eventTitle.textContent = events.length ? '' : 'No upcoming countdowns';
+      deadline.parentElement.hidden = true;
+      timer.hidden = true;
+      upcoming.hidden = true;
+      return;
+    }
+    const remaining = events.filter(event => event.at > now);
+    active = remaining.find(event => !event.listOnly);
+    const first = events.indexOf(active) + '/' + remaining.length;
+    if (first !== activeStart) {
+      activeStart = first;
+      const simultaneous = active ? remaining.filter(event => !event.listOnly && event.at === active.at && event.startsAt === active.startsAt) : [];
+      const later = remaining.filter(event => !simultaneous.includes(event));
+      eventTitle.textContent = active
+        ? simultaneous.map(event => event.title).join(' / ')
+        : 'No upcoming countdowns';
+      deadline.parentElement.hidden = !active;
+      timer.hidden = !active || Boolean(active.dateLabel);
+      if (active) writeDeadline(deadline, active);
+      upcoming.hidden = later.length === 0;
+      upcomingList.replaceChildren(...later.map(event => {
+        const item = document.createElement('li');
+        const time = document.createElement('time');
+        writeDeadline(time, event);
+        item.append(event.title, time);
+        return item;
+      }));
+    }
+    if (active && !active.dateLabel) {
+      const total = Math.ceil((active.at - now) / 1000);
+      const values = [Math.floor(total / 86400), Math.floor(total / 3600) % 24,
+        Math.floor(total / 60) % 60, total % 60];
+      values.forEach((value,index) => {
+        numbers[index].textContent = index < 2 ? String(value) : String(value).padStart(2,'0');
+      });
+      timer.setAttribute('aria-label', values[0] + ' days, ' + values[1] + ' hours, '
+        + values[2] + ' minutes, ' + values[3] + ' seconds remaining');
+    }
+  }
+
+  async function refresh() {
+    if (!clockUrl || document.hidden || timing.refreshing) return;
+    const now = officialNow();
+    const nextAt = Math.min(active?.dateLabel ? Infinity : active?.at ?? Infinity, weeklyAt ?? Infinity);
+    const nearDeadline = now !== null && nextAt - now <= 120_000;
+    const delay = timing.clockSamples === 1 && !timing.clockError ? 500
+      : now === null || nearDeadline ? 4_750 : 14_750;
+    const sent = performance.now();
+    if (sent - timing.lastRefresh < delay) return;
+    timing.refreshing = true;
+    timing.lastRefresh = sent;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+    try {
+      const requestUrl = new URL(clockUrl.href);
+      requestUrl.searchParams.set('clockSync', Math.random().toString(36).slice(2));
+      const response = await fetch(requestUrl.href, {
+        cache:'no-store', credentials:'same-origin',
+        redirect:'error', signal:controller.signal
+      });
+      const headersAt = performance.now();
+      const stamp = Date.parse(response.headers.get(liveEditor ? 'X-MFL-Date' : 'Date'));
+      if (!response.ok || !Number.isFinite(stamp) || Number(response.headers.get('Age') || 0) !== 0) {
+        throw new Error('MFL time response was unavailable or cached');
+      }
+      // HTTP Date has one-second precision. The server generated it between
+      // request start and receipt, so each sample bounds the possible offset.
+      const bounds = (timing.bounds || []).filter(sample => headersAt - sample.anchor < 120_000).slice(-5);
+      bounds.push({ low:stamp - headersAt, high:stamp + 1000 - sent, anchor:headersAt });
+      let low = Math.max(...bounds.map(sample => sample.low));
+      let high = Math.min(...bounds.map(sample => sample.high));
+      while (low > high && bounds.length > 1) {
+        bounds.shift();
+        low = Math.max(...bounds.map(sample => sample.low));
+        high = Math.min(...bounds.map(sample => sample.high));
+      }
+      timing.bounds = bounds;
+      timing.sample = { time:headersAt + (low + high) / 2, anchor:headersAt };
+      timing.clockSamples = (timing.clockSamples || 0) + 1;
+      timing.clockError = false;
+    } catch {
+      // A recent MFL sample stays usable between refresh attempts.
+      timing.clockError = true;
+    } finally {
+      clearTimeout(timeout);
+      timing.refreshing = false;
+      timing.triedClock = true;
+      render();
+    }
+  }
+
+  const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  const easternParts = new Intl.DateTimeFormat('sv-SE', {
+    timeZone:eastern, year:'numeric', month:'2-digit', day:'2-digit',
+    hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
+  });
+
+  function extractHtml(html) {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    return template.content;
+  }
+
+  function easternTimestamp(local) {
+    const utc = Date.parse(local + 'Z');
+    const candidates = [4,5].map(offset => utc + offset * 3600000)
+      .filter(at => easternParts.format(at).replace(' ','T') === local);
+    return candidates.length === 1 ? candidates[0] : null;
+  }
+
+  function parseMflCalendar(html) {
+    const tables = extractHtml(html).querySelectorAll('table[id="monthly_calendar"]');
+    const events = new Map();
+    let monthsRead = 0;
+    for (const table of tables) {
+      const monthHeader = table.querySelector('.month_header th')?.textContent;
+      const label = monthHeader?.match(/\b([A-Z][a-z]{2})\s+(\d{4})\b/);
+      if (!label || !months.includes(label[1])) continue;
+      monthsRead++;
+      const prefix = label[2] + '-' + String(months.indexOf(label[1]) + 1).padStart(2,'0') + '-';
+      for (const cell of table.querySelectorAll('.calendarday')) {
+        const day = prefix + cell.textContent.trim().padStart(2,'0');
+        if (day > config.calendarThrough) continue;
+        for (const item of cell.closest('td').querySelectorAll('li[class^="calendar_event_"]')) {
+          if (item.classList.contains('calendar_event_trade')) continue;
+          const text = item.textContent.trim().replace(/\s+/g,' ');
+          if (!text) continue;
+          const nflGame = item.classList.contains('calendar_event_nfl_game');
+          const match = text.match(/\bat\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?m\.?\s*(?:ET)?$/i);
+          const endOfDay = !match && !nflGame;
+          const local = match ? day + 'T' + String(Number(match[1]) % 12
+            + (match[4].toLowerCase() === 'p' ? 12 : 0)).padStart(2,'0') + ':' + match[2] + ':' + (match[3] || '00')
+            : day + (endOfDay ? 'T23:59:59' : 'T00:00:00');
+          const at = easternTimestamp(local);
+          if (at === null) continue;
+          const auction = item.className.startsWith('calendar_event_auction');
+          // XIII-C stops new nominations at Sunday kickoff. Keep the final
+          // VIII-G Monday close, but omit MFL's recurring Week 18 auction.
+          if (auction && config.nominationCutoff && at >= config.nominationCutoff
+              && (at !== config.finalAuctionClose || !/\b(?:ends|closes)\b/i.test(text))) continue;
+          // VII-B gives the last Sunday drops 24 hours plus the next 5 am run.
+          if (config.lastWaiverRun && at > config.lastWaiverRun && /^Process Waivers\b/i.test(text)) continue;
+          const games = nflGame
+            ? text.match(/^Wk\s+(\d+)\s*\((\d+)\s+NFL\s+games?\)$/i) : null;
+          const title = games ? 'Week ' + games[1] + ' NFL Games (' + games[2] + ')'
+            : auction && /\b(?:starts|opens)\b/i.test(text) ? 'Auction Rooms Open'
+            : auction && /\b(?:ends|closes)\b/i.test(text) ? (at === config.finalAuctionClose ? 'Final close for existing auctions' : 'Auction Rooms Close')
+            : /^Process Waivers\b/i.test(text) ? (at === config.lastWaiverRun ? 'Final waivers for eligible drops' : 'Waivers Process')
+            : /^Process Blind Bid Waivers\b/i.test(text) ? 'Blind Bid Waivers Process'
+            : /^Unlock All Currently Locked Players\b/i.test(text) ? 'Locked Players Unlock'
+            : /^Put All Free Agents On Waivers\b/i.test(text) ? 'Free Agents Go on Waivers'
+            : text.replace(/\s+(?:starts\s+)?at\s+\d{1,2}:.*$/i,'');
+          const through = nflGame && !match ? easternTimestamp(day + 'T23:59:59') + 1000 : at;
+          const event = { at, title, day:!match, endOfDay, through };
+          if (games) {
+            event.scheduleKey = games[1] + '/' + day;
+            event.gameCount = Number(games[2]);
+          }
+          events.set(at + '/' + title,event);
+        }
+      }
+    }
+    if (!monthsRead) throw new Error('MFL calendar months missing');
+    return [...events.values()].sort((a,b) => a.at - b.at || a.title.localeCompare(b.title));
+  }
+
+  function parseKickoffs(html) {
+    const windows = new Map();
+    for (const anchor of extractHtml(html).querySelectorAll('a[name^="week"]')) {
+      const week = anchor.getAttribute('name').match(/^week(\d+)$/)?.[1];
+      const table = anchor.nextElementSibling;
+      if (!week || !table?.matches('table')) continue;
+      for (const header of table.querySelectorAll('th')) {
+        const match = header.textContent.trim().match(/^\w{3} (\w{3})\s+(\d{1,2})\s+(\d{1,2}):(\d{2}):(\d{2})\s+([ap])\.m\. ET (\d{4})$/i);
+        if (!match || !months.includes(match[1])) continue;
+        const [,month,day,hour,minute,second,period,year] = match;
+        const date = year + '-' + String(months.indexOf(month) + 1).padStart(2,'0') + '-' + day.padStart(2,'0');
+        const hour24 = Number(hour) % 12 + (period.toLowerCase() === 'p' ? 12 : 0);
+        const at = easternTimestamp(date + 'T' + String(hour24).padStart(2,'0') + ':' + minute + ':' + second);
+        if (at === null) continue;
+        const key = week + '/' + date;
+        const label = hour + (minute === '00' ? '' : ':' + minute) + ' ' + period.toLowerCase() + 'm';
+        const window = windows.get(key) || {};
+        if (!window.first || at < window.first.at) window.first = { at, label };
+        if (!window.last || at > window.last.at) window.last = { at, label };
+        windows.set(key,window);
+      }
+    }
+    if (!windows.size) throw new Error('MFL NFL kickoff times missing');
+    return windows;
+  }
+
+  async function refreshCalendar() {
+    if (!calendarPaths.length || document.hidden || timing.calendarPending) return;
+    const sent = performance.now();
+    const now = officialNow();
+    const nearWeeklyEvent = now !== null && weeklyAt !== null && weeklyAt - now <= 120_000;
+    const delay = timing.calendarError || nearWeeklyEvent ? 15_000 : 60_000;
+    if (sent - (timing.calendarChecked ?? -Infinity) < delay) return;
+    timing.calendarChecked = sent;
+    timing.calendarPending = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      timing.calendarSlices ??= new Map();
+      const responses = await Promise.allSettled([...calendarPaths,kickoffsPath].map(async path => {
+        const response = await fetch(new URL(path, location.origin).href, {
+          cache:'no-store', credentials:'omit', redirect:'error', signal:controller.signal
+        });
+        if (!response.ok) throw new Error('MFL calendar request failed');
+        const html = await response.text();
+        if (path === kickoffsPath) timing.kickoffs = parseKickoffs(html);
+        else timing.calendarSlices.set(path, parseMflCalendar(html));
+      }));
+      if (timing.calendarSlices.size) {
+        const events = [...timing.calendarSlices.values()].flat();
+        const unique = new Map(events.map(event => [event.at + '/' + event.title,event]));
+        timing.calendarEvents = [...unique.values()].map(event => {
+          const window = timing.kickoffs?.get(event.scheduleKey);
+          if (!window) return event;
+          const { first, last } = window;
+          const range = first.at === last.at ? first.label : first.label + '–' + last.label;
+          const kickoffLabel = range + (event.gameCount === 1 ? ' kickoff' : ' kickoffs');
+          return { ...event, sortAt:first.at, kickoffLabel };
+        }).sort((a,b) => (a.sortAt ?? a.at) - (b.sortAt ?? b.at) || a.title.localeCompare(b.title));
+      }
+      timing.calendarError = responses.some(response => response.status === 'rejected');
+    } catch {
+      timing.calendarError = true;
+    } finally {
+      clearTimeout(timeout);
+      timing.calendarPending = false;
+      render();
+    }
+  }
+
+  const wake = () => { render(); refresh(); refreshCalendar(); };
+  let weeklyAt = null;
+  render();
+  function measureClosedHeight() {
+    if (!upcoming.open) {
+      root.style.setProperty('--lcq-closed-height', root.getBoundingClientRect().height + 'px');
+    }
+  }
+  measureClosedHeight();
+  const cardResize = new ResizeObserver(measureClosedHeight);
+  cardResize.observe(root);
+  const interval = setInterval(render, 100);
+  const clockResync = clockUrl ? setInterval(refresh, 250) : null;
+  const calendarResync = calendarPaths.length ? setInterval(refreshCalendar, 5000) : null;
+  if (clockUrl) {
+    refresh();
+    refreshCalendar();
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('pageshow', wake);
+  }
+  return () => {
+    cardResize.disconnect();
+    clearInterval(interval);
+    clearInterval(clockResync);
+    clearInterval(calendarResync);
+    document.removeEventListener('visibilitychange', wake);
+    window.removeEventListener('pageshow', wake);
+  };
+})(document.currentScript.previousElementSibling, {"heading":"ADL countdown","theme":"aqua","events":[{"title":"Player and cash trade deadline and draft deposit notices","at":1795370400000},{"title":"2027 draft capital deposits due","at":1796101140000},{"title":"Week 16 deposit requirements issued","at":1798518600000},{"title":"2027 deposits due for draft capital, contract years and future cap penalties","at":1798999200000},{"title":"Illegal rosters corrected and payouts distributed","at":1799604000000}],"calendarNotices":[{"title":"Q4 bonus games calculated and playoff matchups finalized","isoDay":"2026-12-03","dateLabel":"Thu, Dec 3 · Week 13","listOnly":true,"at":1796360400000},{"title":"In-season extension deadlines","isoDay":"2026-12-31","dateLabel":"Dec 31–Jan 4 · Each player’s Week 17 kickoff","listOnly":true,"startsAt":1798693200000,"at":1799111700000},{"title":"Drops and new auction nominations stop. Commissioners issue final roster warnings.","at":1798999200000,"listOnly":true},{"title":"Year-end salaries published. Draft order and compensatory picks announced.","at":1799604000000,"listOnly":true},{"title":"Commissioner Summit #1 and bylaw amendments announced","isoDay":"2027-02-06","dateLabel":"Feb 6–7 · Weekend before Super Bowl LXI","startsAt":1801890000000,"at":1802062800000},{"title":"$125 league fee and priority replacement-owner applications due. Late fee raises payment to $150.","isoDay":"2027-02-14","dateLabel":"Sun, Feb 14, 2027","at":1802667600000}],"mflBase":"https://www46.myfantasyleague.com/2026","leagueId":"60206","calendarThrough":"2027-02-14","nominationCutoff":1798999200000,"finalAuctionClose":1799121600000,"lastWaiverRun":1799143200000}, "\n:host { display:block; box-sizing:border-box; width:100%; max-width:330px; margin-inline:auto; container-type:inline-size }\n.lcq { all:initial; display:block; --lcq-bg:#141e2c; --lcq-panel:#243449; --lcq-accent:#add3fa; --lcq-muted:#c4cfdf; box-sizing:border-box; color:#f5f8fc; background:var(--lcq-bg); border:1px solid #6b7a8a; border-radius:12px; padding:14px; width:100%; text-align:left; font:14px/1.4 system-ui,sans-serif; overflow-wrap:anywhere }\n.lcq[data-theme=blue] { --lcq-bg:#0c2943; --lcq-panel:#153e5e; --lcq-accent:#a8ddff }\n.lcq[data-theme=green] { --lcq-bg:#102e2b; --lcq-panel:#1c4540; --lcq-accent:#a4ece0 }\n.lcq[data-theme=amber] { --lcq-bg:#352518; --lcq-panel:#4c3824; --lcq-accent:#f8d29a }\n.lcq *, .lcq *::before, .lcq *::after { box-sizing:border-box }\n.lcq [hidden] { display:none!important }\n.lcq .lcq-heading { color:var(--lcq-accent); font-size:12px; font-weight:750; margin:0 0 4px }\n.lcq .lcq-event { color:#fff; font-size:19px; font-weight:750; line-height:1.2; margin:0 }\n.lcq .lcq-when { color:var(--lcq-muted); font-size:12px; margin:4px 0 0 }\n.lcq .lcq-timer { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin:10px 0 0; text-align:center }\n.lcq .lcq-unit { display:grid; align-content:center; min-height:50px; background:var(--lcq-panel); border-radius:6px; padding:4px 1px }\n.lcq .lcq-number { color:#fff; font-size:clamp(16px,7cqi,23px); font-weight:750; line-height:1.15; font-variant-numeric:tabular-nums }\n.lcq .lcq-unit small { color:var(--lcq-muted); font-size:10px }\n.lcq .lcq-upcoming { border-top:1px solid #ffffff40; margin:11px 0 0; padding-top:8px }\n.lcq:has(.lcq-upcoming[open]) { max-height:var(--lcq-closed-height); overflow-y:auto; overscroll-behavior-y:contain }\n.lcq .lcq-upcoming summary { cursor:pointer; color:var(--lcq-accent); font-size:12px; font-weight:700 }\n.lcq .lcq-upcoming ul { list-style:none; padding:0; margin:6px 0 0 }\n.lcq .lcq-upcoming li { margin-top:6px }\n.lcq .lcq-upcoming time { display:block; color:var(--lcq-muted); font-size:11px }\n.lcq .lcq-clock { border-top:1px solid #ffffff40; margin:11px 0 0; padding-top:8px; color:var(--lcq-muted); font-size:11px }\n.lcq .lcq-clock time { display:block; color:#fff; font-size:13px; font-weight:650; font-variant-numeric:tabular-nums }\n.lcq .lcq-sync { color:var(--lcq-muted); font-size:12px; margin:7px 0 0 }\n.lcq[data-calendar] .lcq-event { font-size:22px }\n.lcq .lcq-weekly { border-top:1px solid #ffffff40; margin:11px 0 0; padding:9px 0 0 }\n.lcq .lcq-weekly-line { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px }\n.lcq .lcq-weekly-title { font-size:14px; font-weight:750; margin:0 }\n.lcq .lcq-weekly-timer { color:var(--lcq-accent); line-height:1.2; font-size:17px; font-weight:750; margin:0; font-variant-numeric:tabular-nums; white-space:nowrap }\n.lcq .lcq-schedule summary { cursor:pointer; color:var(--lcq-accent); font-size:12px; font-weight:700 }\n.lcq .lcq-schedule { margin-top:8px }\n.lcq .lcq-schedule ol { max-height:240px; overflow:auto; margin:6px 0; padding-left:21px }\n.lcq .lcq-schedule li { margin:5px 0 }\n.lcq .lcq-schedule small { display:block; color:var(--lcq-muted) }\n.lcq a { color:var(--lcq-accent) }\n.lcq[data-theme=aqua] { --lcq-bg:#eee; --lcq-accent:#175b5b; --lcq-muted:#3d5858; color:#081f20; border-color:#397474; box-shadow:inset 0 3px #5a9292 }\n.lcq[data-theme=aqua] .lcq-event, .lcq[data-theme=aqua] .lcq-clock time { color:#0e3030 }\n.lcq[data-theme=aqua] .lcq-unit { background:linear-gradient(180deg,#397474,#0e3030) }\n.lcq[data-theme=aqua] .lcq-unit small { color:#e1eeee }\n.lcq[data-theme=aqua] .lcq-clock, .lcq[data-theme=aqua] .lcq-upcoming, .lcq[data-theme=aqua] .lcq-weekly { border-color:#95adad }\n");
+</script>
