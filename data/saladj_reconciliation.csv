@@ -1,5 +1,5 @@
 franchise,mfl_saladj,saladj_expected,saladj_expected_known,difference,status,adjustment_count,saladj_row_count,known_penalty_rows,missing_penalty_rows,missing_penalty_players,accelerated_rows,acceleration_declaration_players
-ARI,5.94,103.66,103.66,-97.72,MISMATCH,4,7,7,0,,2,Justin Reid; Rashod Bateman
+ARI,5.94,222.32,222.32,-216.38,MISMATCH,4,7,7,0,,3,Justin Reid; Rashod Bateman
 ATL,133.12,110.23,110.23,22.89,MISMATCH,28,20,20,0,,4,Tatum Bethune; Kwity Paye; Justin Fields; Tyreek Hill
 BAL,17.61,6.98,6.98,10.63,MISMATCH,11,9,9,0,,0,
 BUF,9.54,5.08,5.08,4.46,MISMATCH,8,4,4,0,,0,
