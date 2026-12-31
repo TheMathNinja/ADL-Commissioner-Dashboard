@@ -10,6 +10,6 @@ Week 1 keeps the existing combined calculation. In Weeks 2–17, I = ordinary Ye
 
 ## Rollover
 
-Copy both Sal Adj tabs and update the PEN year headers. Preserve C (WEEK), I and J (PEN), R (NOTES), and U38:V43. Fill blank present-season rows from the current template. Restore the standard C and R formulas from config/saladj_week.formula and config/saladj_notes.formula, replacing @ with the row number. Clear prior date-specific overrides. Verify the new sheet ID and season before activating writes.
+Copy both Sal Adj tabs and update the PEN year headers. Use Clip for single-line NOTES. Preserve C (WEEK), I and J (PEN), R (NOTES), and U38:V43. Fill blank present-season rows from the current template. Restore the standard C and R formulas from config/saladj_week.formula and config/saladj_notes.formula, replacing @ with the row number. Clear prior date-specific overrides. Verify the new sheet ID and season before activating writes.
 
 For automatically staged drops from 2027 on, a verified empty row with the exact previous I formula upgrades on first use. The first line of saladj_year1.formula is the recognized legacy formula. The second wraps it for prospective ACC.
