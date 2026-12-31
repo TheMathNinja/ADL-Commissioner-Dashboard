@@ -93,6 +93,10 @@ Bowls and revisions. Include them in the image brief and verify the final export
 
 ## Banner review before publication
 
+- Export both leagues at **2170 × 388 pixels**. Match the tight ADL Week 17
+  crop with minimal headroom above the helmets. Remove all canvas padding
+  before sharing previews and publishing.
+
 - Check the scale at newsletter width. The stands should look deep and packed on both sides, with the helmets and caption clear in the foreground.
 - Put the visiting team on the left and the home team on the right. Check each crowd against the helmet on its side and remove any colors left over from the previous matchup.
 - Check that both facemasks point inward. Compare each decal with a verified helmet photo for that side, especially directional logos. On a right-hand Bills helmet the buffalo charges left toward the facemask and the stripe trails right.
