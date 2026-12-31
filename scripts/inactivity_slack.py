@@ -108,19 +108,15 @@ def confirmed_address(league, team, recipients, api):
     raise ValueError('Approved Slack identity unavailable')
 
 
-def send_notice(league, item, api=slack, claim=deliver):
-    if item['league']!=league or not re.fullmatch('[a-f0-9]{64}',item['event']):
-        raise ValueError('wrong notice')
-    text = message(league,item['kind'],item['body'])
+def verified_users(league, code, recipients, api):
     team = TEAMS[league]
     auth = api('auth.test')
     if auth.get('team_id')!=team or not auth.get('bot_id'):
         raise ValueError('unverified workspace')
-    recipients=item['recipients']
     if not isinstance(recipients,list) or not recipients:
         raise ValueError('missing recipient')
     users=set()
-    for address in confirmed_address(league,item['team'],recipients,api):
+    for address in confirmed_address(league,code,recipients,api):
         address=address.strip().lower()
         if not re.fullmatch(r'[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+',address):
             raise ValueError('invalid recipient')
@@ -131,10 +127,18 @@ def send_notice(league, item, api=slack, claim=deliver):
                 or user.get('is_stranger') or not re.fullmatch('U[A-Z0-9]{8,}',uid)
                 or user['profile']['email'].strip().lower()!=address):
             raise ValueError('unverified member')
-        route = PINNED.get((league,item['team']))
-        if route and hashlib.sha256('|'.join([league,item['team'],uid,address]).encode()).hexdigest()!=route[1]:
+        route = PINNED.get((league,code))
+        if route and hashlib.sha256('|'.join([league,code,uid,address]).encode()).hexdigest()!=route[1]:
             raise ValueError('Slack identity changed')
         users.add(uid)
+    return sorted(users)
+
+
+def send_notice(league, item, api=slack, claim=deliver):
+    if item['league']!=league or not re.fullmatch('[a-f0-9]{64}',item['event']):
+        raise ValueError('wrong notice')
+    text = message(league,item['kind'],item['body'])
+    users = verified_users(league, item['team'], item['recipients'], api)
     for uid in sorted(users):
         def post():
             result=api('chat.postMessage',channel=uid,text=text,mrkdwn='false',parse='none',

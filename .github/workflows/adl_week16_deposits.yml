@@ -1,0 +1,53 @@
+name: ADL Week 16 deposits
+on:
+  schedule:
+    # Check after the official snapshot and payout publication. Retry safely.
+    - cron: '27 7,15,21 20-31 12 *'
+    - cron: '27 7,15,21 1-10 1 *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check inputs and both channels without writing or sending
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: adl-week16-deposits
+  cancel-in-progress: false
+jobs:
+  deposits:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test annual notices and eligibility
+        run: |
+          python3 -m unittest discover -s tests -p 'test_adl*deposit*.py'
+          python3 -m unittest discover -s tests -p test_inactivity_slack.py
+          python3 -m pip install 'google-auth[requests]>=2.38,<3'
+      - name: Verify, reconcile and notify
+        env:
+          CONTRACT_ADMIN_SHEET_ID: 1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+          MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+          ADL_ALERT_EMAIL_FROM: ${{ secrets.ADL_ALERT_EMAIL_FROM }}
+          ADL_SMTP_SERVER: ${{ secrets.ADL_SMTP_SERVER }}
+          ADL_SMTP_USERNAME: ${{ secrets.ADL_SMTP_USERNAME }}
+          ADL_SMTP_PASSWORD: ${{ secrets.ADL_SMTP_PASSWORD }}
+          BYLAWS_BOT_TOKEN: ${{ secrets.ADL_BYLAWS_BOT_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          SEND: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        run: |
+          args=()
+          if [ "$SEND" = true ]; then args+=(--send); fi
+          python3 scripts/adl_week16_deposits.py "${args[@]}"
+      - name: Request commissioner failure alert
+        if: failure() && (github.event_name == 'schedule' || inputs.dry_run == false)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run email_workflow_failures.yml --repo TheMathNinja/ADL-Commissioner-Dashboard -f dry_run=false

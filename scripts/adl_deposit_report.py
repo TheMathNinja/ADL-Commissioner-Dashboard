@@ -95,7 +95,7 @@ def franchises(league):
     return teams
 
 
-def cutoff_rows(season, teams, export, transactions, cutoff):
+def cutoff_inventory(season, teams, export, transactions, cutoff):
     inventory = {}
     years = (season + 1, season + 2)
     for row in export['franchise']:
@@ -133,6 +133,12 @@ def cutoff_rows(season, teams, export, transactions, cutoff):
                 if inventory.get(key) != receiver:
                     raise ValueError('Could not reverse completed post-cutoff pick trade')
                 inventory[key] = sender
+    return inventory
+
+
+def cutoff_rows(season, teams, export, transactions, cutoff):
+    inventory = cutoff_inventory(season, teams, export, transactions, cutoff)
+    years = (season + 1, season + 2)
     totals = Counter()
     for (year, rd, _), holder in inventory.items():
         totals[holder, year] += PRICES.get(rd, 0)
