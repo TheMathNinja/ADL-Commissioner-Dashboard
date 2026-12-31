@@ -29,6 +29,7 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_fafl_inactivity.py -v
       - name: Check FAFL inactivity and deliver scoped notifications
         env:
+          BYLAWS_BOT_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.FAFL_BYLAWS_BOT_TOKEN || '' }}
           INACTIVITY_OUTBOX: ${{ github.ref == 'refs/heads/main' && secrets.FAFL_BYLAWS_BOT_TOKEN != '' && format('{0}/inactivity-{1}-{2}', runner.temp, github.run_id, github.run_attempt) || '' }}
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
@@ -45,7 +46,7 @@ jobs:
           args=()
           if [ "$PROBE" = true ]; then args+=(--probe); fi
           if [ "$EVENT_NAME" != schedule ] && [ "$DRY_RUN" != false ]; then args+=(--dry-run); fi
-          python3 scripts/fafl_inactivity.py "${args[@]}"
+          python3 scripts/with_inactivity_delivery.py FAFL python3 scripts/fafl_inactivity.py "${args[@]}"
       - name: Deliver private FAFL inactivity reminders
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         env:

@@ -11,7 +11,7 @@ check("In-Season Inactivity Violation","info")
 stopifnot(length(list.files(d))==0)
 for (name in c("In-Season","Offseason"))check(paste(name,"Inactivity Violation"))
 messages <- lapply(list.files(d,full.names=TRUE),jsonlite::read_json)
-stopifnot(length(messages)==2, all(vapply(messages,function(x)x$league=="ADL" && length(x$recipients)==1,logical(1))),
+stopifnot(length(messages)==2, all(vapply(messages,function(x)x$league=="ADL" && x$body=="private body" && length(x$recipients)==1,logical(1))),
           setequal(sapply(messages,function(x)x$kind),c("in-season","offseason")))
 coalesce_col <- function(rows, names, default) rows$consecutive_days
 roster_cap_email_type <- function(type, days, season, checked_date) {

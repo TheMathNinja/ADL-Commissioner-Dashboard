@@ -120,6 +120,7 @@ jobs:
       - name: Run commissioner alerts
         if: ${{ !inputs.final_review_week }}
         env:
+          BYLAWS_BOT_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.ADL_BYLAWS_BOT_TOKEN || '' }}
           INACTIVITY_OUTBOX: ${{ github.ref == 'refs/heads/main' && secrets.ADL_BYLAWS_BOT_TOKEN != '' && format('{0}/inactivity-{1}-{2}', runner.temp, github.run_id, github.run_attempt) || '' }}
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
@@ -139,9 +140,9 @@ jobs:
           export ADL_ALERT_SEND_EMAIL="${SEND_EMAIL}"
 
           if [ -n "${CUTDOWN_ID}" ]; then
-            Rscript scripts/run_commissioner_alerts.R --mode=cutdown --cutdown="${CUTDOWN_ID}" --season=${CURRENT_SEASON} --force-live ${EMAIL_ARGS} --send-empty --skip-completed-cutdown
+            python3 scripts/with_inactivity_delivery.py ADL Rscript scripts/run_commissioner_alerts.R --mode=cutdown --cutdown="${CUTDOWN_ID}" --season=${CURRENT_SEASON} --force-live ${EMAIL_ARGS} --send-empty --skip-completed-cutdown
           else
-            Rscript scripts/run_commissioner_alerts.R --mode=check --season=${CURRENT_SEASON} --force-live ${EMAIL_ARGS}
+            python3 scripts/with_inactivity_delivery.py ADL Rscript scripts/run_commissioner_alerts.R --mode=check --season=${CURRENT_SEASON} --force-live ${EMAIL_ARGS}
           fi
 
       - name: Recover only the final lineup review

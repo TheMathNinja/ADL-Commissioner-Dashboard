@@ -17,7 +17,9 @@ queue_adl_inactivity <- function(rows, recipients, body, season, checked_date = 
   kind <- unname(types[as.character(selected$alert_type[[1]])])
   key <- digest::digest(paste(season, team, kind, body, sep = "|"), algo = "sha256", serialize = FALSE)
   dir.create(folder, recursive = TRUE, showWarnings = FALSE, mode = "0700")
-  jsonlite::write_json(list(league = "ADL", kind = kind, team = team,
+  staged <- tempfile(tmpdir = folder, fileext = ".pending")
+  jsonlite::write_json(list(league = "ADL", kind = kind, team = team, body = body,
                             recipients = as.list(unique(recipients)), event = key),
-                       tempfile(tmpdir = folder, fileext = ".json"), auto_unbox = TRUE)
+                       staged, auto_unbox = TRUE)
+  stopifnot(file.rename(staged, paste0(staged, ".json")))
 }
