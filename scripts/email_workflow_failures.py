@@ -2819,6 +2819,44 @@ def routine_candidate(repo, run, failed, codes=None):
             and failed[0] == 'compatibility: Build the current model without publishing or modifying league data')
 
 
+def routine_summary(repo, item):
+    """Only reviewed descriptions go to the owner. Job logs stay private."""
+    step = item['failed_steps'][0]
+    league = 'FAFL' if repo.endswith('/FAFL-GM-Dashboard') else 'ADL'
+    if repo == DAILY_REPO and step == 'refresh: Refresh the private snapshot':
+        cause = item.get('cause_codes', {}).get('refresh')
+        reasons = {
+            fingerprint(['RuntimeError: Shared rollover did not verify full player coverage']):
+                'The new week’s check could not confirm that every targeted player was included.',
+            fingerprint(['RuntimeError: Shared publication is stale or inconsistent']):
+                'The saved injury data was out of date or the two shared views disagreed.',
+            fingerprint(['RuntimeError: Shared publication target set mismatch']):
+                'The published player list differed from the official target list.',
+        }
+        return ('ADL and FAFL • CHI injury and play probabilities',
+                reasons.get(cause, 'The latest shared injury update could not be verified.'),
+                'Check official injury reports before relying on play probabilities for a lineup decision. No manual refresh is requested.')
+    return {
+        'compare: Run python3 scripts/check_ext_rosters.py':
+            ('ADL • EXT Calculator roster check','Roster and contract data may be out of date.',
+             'Confirm the contract in MFL before using the calculator.'),
+        'verify: Run python3 scripts/verify_ext_pages.py --war':
+            ('ADL • EXT and War Room publication','The published boards could not be verified.',
+             'Confirm rosters and draft picks in MFL before relying on these boards.'),
+        'refresh: Refresh official Game of the Week and archived stakes':
+            (league+' • Game of the Week','The matchup selection or stakes may be outdated.',
+             'No action needed unless you are using the matchup summary.'),
+        'photos: Refresh ownership-independent official NFL catalog':
+            (league+' • Player photos','Player photos may be outdated.','No action needed.'),
+        'compatibility: Build the current model without publishing or modifying league data':
+            ('Guardian • Model compatibility','The model build check failed before publication.',
+             'Use the last verified model until the check passes.'),
+        'investigate: Investigate offline and prepare a private candidate':
+            ('Guardian • Automatic repair investigation','The investigation download failed.',
+             'The original issue still needs separate verification.'),
+    }.get(step,(league+' • Scheduled check','Completion could not be confirmed.','See the run details below.'))
+
+
 def routine_digest(state, batch, now, dry, errors):
     local = now.astimezone(ZoneInfo('America/New_York'))
     cutoff = local.replace(hour=9, minute=0, second=0, microsecond=0)
@@ -2834,8 +2872,10 @@ def routine_digest(state, batch, now, dry, errors):
            and gameday_time(v['failed_at']) <= cutoff - timedelta(minutes=75)}
     if not due or dry:
         return
-    subject = '[League automation] Unverified routine work — ' + str(local.date())
-    lines = ['Automatic recovery could not be verified for these scheduled checks.']
+    topics = {routine_summary(k.split(':')[0], v)[0] for k,v in due.items()}
+    topic = next(iter(topics)) if len(topics) == 1 else f'{len(topics)} routine checks'
+    subject = f'[League automation] {topic} — recovery unconfirmed on {local.date()}'
+    lines = ['These checks were still unverified at the morning review. Times are Eastern.']
     grouped = {}
     for k,v in sorted(due.items()):
         cause = v.get('cause_codes', {}).get(v['failed_steps'][0].split(': ', 1)[0])
@@ -2861,19 +2901,24 @@ def routine_digest(state, batch, now, dry, errors):
             if len(checks) > 1:
                 lines.append(f"{len(checks)} checks reported the same MFL coordinator error "
                              f"({markers[code]}) within 15 minutes of {start:%Y-%m-%d %H:%M UTC}.")
+    sections = {}
     for members in grouped.values():
-        k,v = max(members, key=lambda pair: pair[1]['failed_at'])
-        if len(members) > 1:
-            lines.append(f'{len(members)} matching failures, latest run below')
+        k,v = max(members, key=lambda pair: gameday_time(pair[1]['failed_at']))
         repo, number, attempt = k.split(':')
-        label = v['failed_steps'][0]
-        if repo == 'TheMathNinja/ADL-GM-Dashboard' and label == 'compare: Run python3 scripts/check_ext_rosters.py':
-            label = 'EXT Calculator roster check incomplete. Roster and contract data may be out of date.'
-            reason = markers.get(v.get('cause_codes', {}).get('compare'))
-            if reason:
-                label += f' MFL {reason}. The comparison could not finish. The next scheduled check will try again.'
-        lines.extend(['', repo.split('/')[-1] + ' / ' + label,
-                      f'https://github.com/{repo}/actions/runs/{number}/attempts/{attempt}'])
+        title, problem, action = routine_summary(repo, v)
+        when = gameday_time(v['failed_at']).astimezone(local.tzinfo)
+        count = len(members)
+        details = sections.setdefault((title, action), [])
+        timing = '1 failed run' if count == 1 else f'{count} failed runs, latest'
+        details.extend(['', problem, f'{timing} on {when:%b %d at %I:%M %p} ET.'])
+        reason = markers.get(v.get('cause_codes', {}).get('compare'))
+        if reason:
+            details.append(f'MFL {reason}. The next scheduled comparison will try again.')
+        details.append(f'https://github.com/{repo}/actions/runs/{number}/attempts/{attempt}')
+    if all(entry.get('repair_disposition') == 'no_safe_retry' for entry in due.values()):
+        lines.append('The reporter could not safely rerun this work.')
+    for (title, action), details in sections.items():
+        lines.extend(['', title, action, *details])
     state['routine_delivery'] = {'key':key, 'members':sorted(due)}
     def persist():
         record = state['delivery_receipts'][key]

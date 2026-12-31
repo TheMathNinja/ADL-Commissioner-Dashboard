@@ -133,3 +133,27 @@ class PagesGrace(unittest.TestCase):
         self.assertFalse(m.routine_investigation_pending(m.DAILY_REPO,run,steps,end+timedelta(minutes=75)))
         for other in [steps+['guardian: check'],['deploy: Deploy reviewed dashboard snapshot'],['rebuild: Validate confirmed EXT score rebuild offline']]:
             self.assertFalse(m.routine_candidate(m.DAILY_REPO,run,other))
+
+class SharedDigest(unittest.TestCase):
+    def test_dec30_distinct_causes_preserved(self):
+        batch={}
+        for number,hour,reason in [(52530669015,'13','Shared rollover did not verify full player coverage'),
+                                  (52596965356,'19','Shared publication is stale or inconsistent'),
+                                  (52679950325,'23','Shared publication is stale or inconsistent')]:
+            batch[f'{m.DAILY_REPO}:{number}:1']=dict(incident_key='shared',
+                failed_at=f'2026-12-29T{hour}:00:00Z',repair_disposition='no_safe_retry',
+                failed_steps=['refresh: Refresh the private snapshot'],
+                cause_codes={'refresh':m.fingerprint(['RuntimeError: '+reason])})
+        state=dict(sent={},checked={})
+        with patch.object(m,'save'),patch.object(m.mail,'send_email') as send:
+            m.routine_digest(state,batch,datetime(2026,12,30,14,12,tzinfo=timezone.utc),False,[])
+            subject,body=send.call_args.args[:2]
+            self.assertIn('ADL and FAFL',subject)
+            self.assertIn('play probabilities',subject)
+            for phrase in ('every targeted player','two shared views','2 failed runs','official injury reports',
+                           'could not safely rerun','52530669015','52679950325','06:00 PM ET'):
+                self.assertIn(phrase,body)
+            self.assertNotIn('private snapshot',body)
+            self.assertEqual(body.count('official injury reports'),1)
+            self.assertEqual(body.count('https://github.com/'),2)
+            self.assertEqual(set(state['sent']),set(batch))
