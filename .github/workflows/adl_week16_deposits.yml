@@ -1,7 +1,13 @@
 name: ADL Week 16 deposits
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'ADL Week 16 deposits - read-only' || 'ADL Week 16 deposits' }}
 on:
   schedule:
-    # Check after the official snapshot and payout publication. Retry safely.
+    # Tuesday UTC = Monday ET. Prepare the official snapshot after kickoff,
+    # warm up before 11:30 pm, and independently retry at the issue time.
+    # Python verifies the actual Week 16 Monday before any action.
+    - cron: '45 3 * 12,1 2'
+    - cron: '16,30 4 * 12,1 2'
+    # Catch up after delayed certification or a failed channel.
     - cron: '27 7,15,21 20-31 12 *'
     - cron: '27 7,15,21 1-10 1 *'
   workflow_dispatch:
@@ -20,9 +26,11 @@ jobs:
   deposits:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: main
       - name: Test annual notices and eligibility
         run: |
           python3 -m unittest discover -s tests -p 'test_adl*deposit*.py' -b

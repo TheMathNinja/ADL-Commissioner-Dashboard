@@ -1,5 +1,5 @@
 name: Weekly Salary Cap Accounting
-run-name: ${{ inputs.orchestrator_run_id != '' && format('Official Week {0} cap snapshot (weekly package {1})', inputs.snapshot_week, inputs.orchestrator_run_id) || format('Official Week {0} cap snapshot', inputs.snapshot_week) }}
+run-name: ${{ inputs.week16_rollover && 'Official Week 16 cap snapshot (deposit rollover)' || inputs.orchestrator_run_id != '' && format('Official Week {0} cap snapshot (weekly package {1})', inputs.snapshot_week, inputs.orchestrator_run_id) || format('Official Week {0} cap snapshot', inputs.snapshot_week) }}
 
 on:
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
         description: "Fantasy week to snapshot."
         required: true
         type: string
+      week16_rollover:
+        description: "Week 16 deposit rollover before score processing"
+        type: boolean
+        default: false
       orchestrator_run_id:
         description: "GM Dashboard weekly-package run that requested this snapshot."
         required: false
@@ -53,6 +57,8 @@ jobs:
   run-salary-cap-accounting:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      new_snapshot: ${{ steps.localtime.outputs.notify_needed }}
 
     env:
       GITHUB_TOKEN: ${{ github.token }}
@@ -68,6 +74,15 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        # A queued rollover may have been certified by the other trigger.
+        with:
+          ref: ${{ github.ref == 'refs/heads/main' && inputs.snapshot_week == '16' && (inputs.week16_rollover || inputs.orchestrator_run_id != '') && 'main' || github.sha }}
+
+      - name: Use the current NFL season for automatic Week 16 rollover
+        if: inputs.snapshot_week == '16' && (inputs.week16_rollover || inputs.orchestrator_run_id != '') && inputs.authorize_official_snapshot && !inputs.repair_existing_week && !inputs.overwrite_existing_week && inputs.reconstructed_cutoff_utc == ''
+        run: |
+          read -r year month <<< "$(TZ=America/New_York date '+%Y %m')"
+          echo "CURRENT_SEASON=$((year - (10#$month == 1)))" >> "$GITHUB_ENV"
 
       - name: Verify cap workflow transaction safety
         run: |
@@ -327,3 +342,18 @@ jobs:
           echo "::warning::The cap package completed, but its confirmation email could not be sent."
           exit 1
 
+  week16-deposits:
+    needs: run-salary-cap-accounting
+    if: >-
+      github.ref == 'refs/heads/main' && inputs.snapshot_week == '16' &&
+      inputs.authorize_official_snapshot && (inputs.week16_rollover || inputs.orchestrator_run_id != '') &&
+      needs.run-salary-cap-accounting.outputs.new_snapshot == 'true' &&
+      inputs.reconstructed_cutoff_utc == '' && !inputs.repair_existing_week && !inputs.overwrite_existing_week
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Start Week 16 deposit reconciliation after certification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run adl_week16_deposits.yml --repo TheMathNinja/ADL-Commissioner-Dashboard --ref main -f dry_run=false

@@ -3,10 +3,12 @@ import csv
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from html import escape
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
@@ -254,25 +256,103 @@ def send(year, code, message, directory):
     return failures
 
 
+def issue_time(season, due, week16):
+    # The calendar follows fantasy weeks, including Week 17 Sundays in January.
+    issue = (due - timedelta(days=6)).replace(hour=23, minute=30, second=0, microsecond=0)
+    games = week16['matchup']
+    teams = [team['id'] for game in games for team in game['team']]
+    times = [datetime.fromtimestamp(int(game['kickoff']), ET) for game in games]
+    require(str(week16['week']) == '16' and len(games) == 16 and len(teams) == 32
+            and set(teams) == MFL_TEAMS and issue.weekday() == 0
+            and issue.year - (issue.month == 1) == season
+            and all(-5 <= (t.date() - issue.date()).days <= 0 for t in times)
+            and max(times) <= issue, 'Review Week 16 kickoff dates before deposit rollover')
+    return issue, max(times)
+
+
+def prepare_snapshot(now, issue, final_kickoff, write):
+    # Start the ordinary immutable cap package before score processing. The GM
+    # dashboard already reuses its completion marker on preliminary rollover.
+    if (write and os.getenv('GITHUB_EVENT_NAME') == 'schedule'
+            and now.date() == issue.date() and now >= max(final_kickoff, issue - timedelta(minutes=45))):
+        subprocess.run(['gh', 'workflow', 'run', 'weekly_salary_cap_accounting.yml',
+                        '--repo', os.environ['GITHUB_REPOSITORY'], '--ref', 'main',
+                        '-f', 'snapshot_week=16', '-f', 'week16_rollover=true',
+                        '-f', 'authorize_official_snapshot=true'], check=True, timeout=30)
+        print('Requested Week 16 certification. Delivery will resume after writeback.')
+        return
+    require(now < issue, 'Missing certified Week 16 salary snapshot after issue time')
+    print('Waiting for the Week 16 rollover')
+
+
+def balances(ledger, season):
+    require((ledger['season'], ledger['league']) == (season, 'ADL')
+            and ledger['throughWeek'] in (15, 16), 'Check ADL payout season and week')
+    earned = {row['code']: min(money(row['earned']), money(row['payout'])) for row in ledger['teams']}
+    require(earned.keys() == MFL_TEAMS and len(ledger['teams']) == 32, 'Incomplete payouts')
+    return earned
+
+
+def secured_winnings(season, issue):
+    # Monday normally still shows official Week 15. If the preliminary refresh
+    # has won the race, cap the available balance at the last official awards.
+    ledger = json.loads(draft.read(draft.PAYOUTS+'payouts-data.json'))
+    available = balances(ledger, season)
+    if ledger['scoreStatus'] == 'official':
+        print('Confirmed winnings through Week', ledger['throughWeek'])
+        return available
+    require((ledger['throughWeek'], ledger['scoreStatus']) == (16, 'unofficial'),
+            'Unverified payout publication')
+    path = 'docs/payouts/payouts-data.json'
+    repo = 'TheMathNinja/ADL-GM-Dashboard'
+    before = (issue - timedelta(days=1)).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    commits = json.loads(draft.read(f'https://api.github.com/repos/{repo}/commits?sha=main'
+                                    f'&path={path}&until={before}&per_page=1'))
+    require(len(commits) == 1 and re.fullmatch('[0-9a-f]{40}', commits[0]['sha']),
+            'Missing prior official payout revision')
+    previous = json.loads(draft.read(f"https://raw.githubusercontent.com/{repo}/{commits[0]['sha']}/{path}"))
+    require((previous['scoreStatus'], previous['throughWeek']) == ('official', 15),
+            'Unverified Week 15 winnings')
+    confirmed = balances(previous, season)
+    print('Using confirmed Week 15 winnings while Week 16 is preliminary')
+    return {code: min(confirmed[code], available[code]) for code in MFL_TEAMS}
+
+
 def main(write):
     now = datetime.now(ET)
     season = now.year - (now.month == 1)
-    root = Path('data/cap_accounting') / str(season)
-    prefix = f'{season}w16_ADLsalarycap'
-    marker = root / (prefix+'complete.csv')
-    if not marker.exists() and os.getenv('GITHUB_EVENT_NAME') == 'schedule':
-        print('Waiting for certified Week 16 results')
+    if now.month not in (12, 1) or (now.month == 12 and now.day < 15) or (now.month == 1 and now.day > 10):
+        print('Outside the ADL deposit season')
         return
-    with marker.open() as f:
-        record, = csv.DictReader(f)
-    cutoff = datetime.fromisoformat(record['completed_at_utc'])
-    require(record['season'] == str(season) and record['week'] == '16'
-            and cutoff <= now, 'Incorrect completion marker')
     due = deadline(draft.mfl(season, 'nflSchedule', W=17))
     if now >= due:
         print('Collection window closed. No automatic late notices.')
         return
-    require(0 < (due-cutoff).days < 12, 'Review deposit timing')
+    issue, last_kickoff = issue_time(season, due, draft.mfl(season, 'nflSchedule', W=16))
+    print('Future League Deposit Requirements Issued:', issue.isoformat(), 'Due:', due.isoformat())
+    root = Path('data/cap_accounting') / str(season)
+    prefix = f'{season}w16_ADLsalarycap'
+    marker = root / (prefix+'complete.csv')
+    if not marker.exists():
+        if (root / (prefix+'metadata.csv')).exists() or (root/'snapshots'/(prefix+'snapshot.csv')).exists():
+            require(now < issue, 'Incomplete Week 16 certification. Check the existing cap package.')
+            print('Week 16 capture already exists. Awaiting certification.')
+            return
+        prepare_snapshot(now, issue, last_kickoff, write)
+        return
+    with marker.open() as f:
+        record, = csv.DictReader(f)
+    with (root / (prefix+'metadata.csv')).open() as f:
+        metadata, = csv.DictReader(f)
+    completed = datetime.fromisoformat(record['completed_at_utc'])
+    cutoff = datetime.fromisoformat(metadata['snapshot_taken_at_utc']).replace(tzinfo=timezone.utc)
+    require(all(r['season'] == str(season) and r['week'] == '16' for r in (record, metadata))
+            and last_kickoff <= cutoff <= completed <= now, 'Incorrect Week 16 snapshot or completion marker')
+    # A warm scheduled worker avoids depending on a perfectly punctual cron.
+    # Recheck the clock before reading payments and again for each notice.
+    if write and timedelta(0) < issue - now <= timedelta(minutes=15):
+        time.sleep(max(0, (issue - datetime.now(ET)).total_seconds()))
+        now = datetime.now(ET)
     client = MFL(season)
     client.login()
     league = json.loads(client.read(
@@ -293,20 +373,15 @@ def main(write):
             'Review ADL deposit rules')
     link = payment_link(formula[0][0], season+1, fee)
     pending = reconcile(book, season, years, pick_counts(season, teams, inventory), write)
-    if not pending:
+    if not pending or now < issue:
         return
-    ledger = json.loads(draft.read(draft.PAYOUTS+'payouts-data.json'))
-    require((ledger['season'], ledger['league'], ledger['throughWeek'], ledger['scoreStatus'])
-            == (season, 'ADL', 16, 'official'), 'Waiting for official Week 16 payouts')
-    # A reimbursement is not winnings. Amounts already allocated are unavailable.
-    earned = {row['code']: min(money(row['earned']), money(row['payout'])) for row in ledger['teams']}
-    require(earned.keys() == MFL_TEAMS and len(ledger['teams']) == 32, 'Incomplete payouts')
+    earned = secured_winnings(season, issue)
     directory = routes(franchises, teams, pending)
     failures = []
     for code, reasons in pending.items():
         message = notice(directory[code].first_name, season+1, reasons, fee, earned[code], due, link)
         if write:
-            require(datetime.now(ET) < due, 'Deadline passed')
+            require(issue <= datetime.now(ET) < due, 'Outside deposit issue window')
             failures.extend(send(season+1, code, message, directory))
         else:
             require(f'href="{escape(link)}"' in message.email_html and f'<{link}|' in message.slack_text
