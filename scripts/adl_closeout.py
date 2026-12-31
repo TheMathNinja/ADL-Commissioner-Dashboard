@@ -48,7 +48,7 @@ def read_abilities(client):
             check(f'{key}{idx:04}' in fields, 'Missing franchise permission')
     data = controls(form)
     print('Active standalone drop and nomination permissions:',len(TARGETS & data.keys()))
-    print('Ability controls:',[n.get('name') for n in form.select('input[type=radio]')])
+    check('LOCKOUT' in data,'Missing commissioner ability selection')
     return data
 
 
@@ -111,7 +111,7 @@ def waivers(client, write):
         data = controls(form)
         expected = dict(EVENT_ID=event_id, LEAGUE_ID='60206', EVENT_TYPE='WAIVER_REVERSE',
                         START_TYPE='datetime',EVENT_START_YEAR='2026',EVENT_START_MONTH='3',
-                        EVENT_START_DAY=str(6+day), EVENT_START_HOUR='5', EVENT_START_MINUTES='00',
+                        EVENT_START_DAY=str(6+day), EVENT_START_HOUR='05', EVENT_START_MINUTES='00',
                         EVENT_START_AM_PM='AM', END_TYPE='none', ENABLE_HAPPENS='Yes',TIMES_HAPPENS='39')
         print("Reviewed waiver controls", {k:v for k,v in data.items() if k.startswith(("EVENT_", "START_", "END_", "TIMES_", "ENABLE_"))}, set(data)-set(expected))
         check({k:v for k,v in data.items() if k!='ORIG_TIME'}==expected
@@ -136,7 +136,7 @@ def run(action):
             return
         if CUTOFF > now():
             time.sleep(max(0,(CUTOFF-now()).total_seconds()-120))
-    for attempt in range(5):
+    for attempt in range(8):
         try:
             client = commissioner()
             if action=='waivers':
@@ -147,7 +147,7 @@ def run(action):
                     waivers(client,False)
             return
         except RuntimeError as exc:
-            if 'redirected the editor read' not in str(exc) or attempt==4:
+            if 'redirected the editor read' not in str(exc) or attempt==7:
                 raise
             print('Commissioner session expired. Rechecking saved state before continuing.')
             time.sleep(20*(attempt+1))
