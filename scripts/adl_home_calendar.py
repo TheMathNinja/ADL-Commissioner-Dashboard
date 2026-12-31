@@ -5,6 +5,7 @@ from pathlib import Path
 import os
 import re
 import sys
+import time
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPRedirectHandler, Request
@@ -111,7 +112,7 @@ class Editor:
         self.jar = http.cookiejar.CookieJar()
         self.opener = build_opener(NoRedirect(), HTTPCookieProcessor(self.jar))
 
-    def load(self, url, data=None, role=False):
+    def load(self, url, data=None, role=False, redirects=2):
         check(url.startswith(BASE), 'Wrong league host or season')
         query = parse_qs(urlsplit(url).query)
         check(query.get('L',[LEAGUE_ID]) == [LEAGUE_ID], 'Wrong MFL league')
@@ -127,6 +128,15 @@ class Editor:
             print('MFL HTTP status:',exc.code,'stage:',urlsplit(url).path.split('/')[2])
             if (role or data) and exc.code in (302,303):
                 return None
+            if not role and data is None and exc.code in (301,302,303,307,308):
+                dest = urljoin(url, exc.headers.get('Location',''))
+                target = urlsplit(dest)
+                stage = target.path.split('/')[-1]
+                print('MFL redirected read:',stage if stage in ('login','csetup','commissioner_setup','error','logout','options','rate_limit',LEAGUE_ID) else 'other')
+                if redirects and dest.startswith(BASE):
+                    if target.path == urlsplit(url).path and parse_qs(target.query) == query:
+                        return self.load(dest, redirects=redirects-1)
+                raise RuntimeError('MFL redirected the editor read')
             raise
         return BeautifulSoup(raw,'html.parser')
 
@@ -141,56 +151,38 @@ class Editor:
             self.load(url, role=True)
             page = self.load(HOME)
         check(not links(page, 'Become Commissioner'), 'Commissioner session unavailable')
-        direct = self.calendar_links(page)
-        if direct:
-            return self.open_setup(direct)
-        page = self.open_setup(links(page, r'(?:League )?Setup'))
-        self.describe_menu(page)
-        options = self.calendar_links(page)
-        if not options:
-            # Some layouts group the editor under the module configuration.
-            modules = links(page, r'Home ?Page Modules and Tabs Setup')
-            if modules:
-                page = self.open_setup(modules)
-                self.describe_menu(page)
-                options = self.calendar_links(page)
-        check(options, 'No calendar editor offered by MFL')
-        return self.open_setup(options)
-
-    def calendar_links(self, page):
-        direct = links(page, r'(?:Edit )?(?:(?:League )?Home ?Page )?Message #?7')
-        if direct:
-            return direct
-        return links(page, r'(?:Edit |Customize )?(?:League )?Home ?Page Messages?(?: Setup)?')
-
-    def describe_menu(self, page):
-        # Only setup control labels and permission indicators, never values.
-        for a in page.select('a[href]'):
-            name = label(a)
-            if re.search('message|home ?page|custom (?:module|html)|appearance',name,re.I):
-                if re.fullmatch(r'[a-zA-Z0-9 #()/&-]{1,65}',name):
-                    print('Menu:', name)
-        for text in page.find_all(string=re.compile('home ?page message|primary commissioner|commissioner access|secondary commissioner|only the commissioner',re.I)):
-            if text.parent.name in ('script','style'):
-                continue
-            print('Message or access hint:',text.parent.name,
-                  re.findall('home ?page message|primary commissioner|commissioner access|secondary commissioner|only the commissioner',text,re.I)[:2])
-
-    def open_setup(self, options):
-        check(len(options)==1, 'Expected one MFL setup link')
-        url, = options
-        check(urlsplit(url).path.split('/')[-1] in ('setup','options','csetup','commissioner_setup','league_setup'), 'Review setup page')
-        self.page_url = url
-        return self.load(url)
-
+        # MFL Help Center > Home Page Message Setup. FAFL's Setup menu
+        # lists module placement, while the help link goes to the text editor.
+        check(links(page,r'(?:League )?Setup'), 'No commissioner setup access')
+        self.page_url = BASE+'csetup?L='+LEAGUE_ID+'&C=HMPGMSG'
+        page = self.load(self.page_url)
+        if not page.select_one('textarea[name=MSG]'):
+            for phrase in ('access denied','not authorized','not allowed','not have permission',
+                           'primary commissioner','only the commissioner','must be logged',
+                           'commissioner lockout','restricted','not available','not permitted',
+                           'commissioner privileges','permission denied','not enabled','not the commissioner',
+                           'security','two-factor','email verification'):
+                if phrase in label(page).lower():
+                    print('MFL editor notice:',phrase)
+            raise RuntimeError('MFL did not provide the Home Page Message form')
+        return page
 
 
 def main():
     html = Path(f'config/{LEAGUE.lower()}_home_calendar_2026.html').read_text()
     check(f'"leagueId":"{LEAGUE_ID}"' in html and f'"mflBase":"{BASE.rstrip("/")}"' in html
           and 'Past League Events' in html, 'Wrong league calendar export')
-    client = Editor()
-    url, form = select_calendar(client)
+    # A redirected read can reflect an expired MFL session. Recheck the
+    # entire navigation after a pause. Never retry a submitted edit.
+    for attempt in range(3):
+        try:
+            client = Editor()
+            url, form = select_calendar(client)
+            break
+        except RuntimeError as exc:
+            if str(exc) != 'MFL redirected the editor read' or attempt == 2:
+                raise
+            time.sleep(45 * (attempt+1))
     data = payload(form, html)
     if data is None:
         print('Calendar already current')
