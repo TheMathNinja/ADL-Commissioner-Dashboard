@@ -84,8 +84,16 @@ Bowls and revisions. Include them in the image brief and verify the final export
   teams' palettes separately. When a matchup changes, update the fans, seats
   and stadium trim along with the helmet on the affected side.
 
+- Show a **full NFL stadium at field level**. Use a wide photographic view
+  of a packed bowl with steep, curved decks and dozens of rows per deck.
+  Place small, varied spectators in sections divided by stair aisles and
+  tunnel entrances. Include suite levels, narrow ribbon boards and realistic
+  floodlighting. Keep team colors visible through natural variation in clothing.
+  Avoid oversized fans, repeated cutouts and shallow ten-row stands.
+
 ## Banner review before publication
 
+- Check the scale at newsletter width. The stands should look deep and packed on both sides, with the helmets and caption clear in the foreground.
 - Put the visiting team on the left and the home team on the right. Check each crowd against the helmet on its side and remove any colors left over from the previous matchup.
 - Check that both facemasks point inward. Compare each decal with a verified helmet photo for that side, especially directional logos. On a right-hand Bills helmet the buffalo charges left toward the facemask and the stripe trails right.
 - Inspect each exported banner at full size and newsletter width. Check the league, week, matchup, exact approved caption in ALL CAPS, legibility and crop. Review both league banners together for consistent sizing and alignment.

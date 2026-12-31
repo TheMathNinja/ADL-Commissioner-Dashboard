@@ -51,3 +51,5 @@ Follow the [shared ADL and FAFL banner requirements](docs/gotw-editorial.md)
 for every new or revised banner. Before publishing, visually verify that all
 banner text is in ALL CAPS, the two helmets face each other, and the fans
 on each side wear the colors of the team on that side.
+Use a realistic, full NFL stadium with deep tiers, dozens of rows per deck,
+small distant fans, aisles and suites. Check crowd scale at newsletter width.
