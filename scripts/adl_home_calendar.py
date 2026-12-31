@@ -34,21 +34,38 @@ def links(page, pattern):
             if re.fullmatch(pattern, label(a), re.I)}
 
 
-def identify(page):
-    # Only public field names and setup labels. Never print account data,
-    # link parameters, session values, form values or the page itself.
-    for a in page.select('a[href]'):
-        name = label(a)
-        if re.fullmatch(r'(?:[A-Za-z -]{0,25})?(?:setup|home ?page messages?|customize home ?page)(?:[a-z #0-9-]{0,18})?',name,re.I):
-            print('Menu:', name[:55], urlsplit(a['href']).path[:40])
-    for form in page.select('form'):
-        names = [node['name'] for node in form.select('[name]') if re.fullmatch('[A-Za-z0-9_]{1,24}',node['name'])]
-        print('Form:', form.get('method'), urlsplit(form.get('action','')).path[:40], names[:25])
-        for area in form.select('textarea'):
-            print('Textarea',area.get('name'),len(area.text),'data-league-countdown' in area.text)
-        for select in form.select('select'):
-            if any('message' in label(o).lower() for o in select.select('option')):
-                print('Message selector',select.get('name'),len(select.select('option')))
+def message_form(page):
+    form, = [f for f in page.select('form') if f.select_one('textarea[name="MSG"]')]
+    return form
+
+
+def select_calendar(client):
+    page = client.editor()
+    form = message_form(page)
+    selector = form.select_one('select[name="NAME"]')
+    print('MFL editor:', urlsplit(client.page_url).path, list(parse_qs(urlsplit(client.page_url).query)))
+    if selector:
+        print('Selector:', selector.get('onchange','')[:160] if not re.search(r'cookie|token|login',selector.get('onchange',''),re.I) else 'dynamic')
+        options = selector.select('option')
+        for n,option in enumerate(options[:9]):
+            value = option.get('value','')
+            print('Option',n, value if re.fullmatch('[a-zA-Z0-9_]{1,25}',value) else 'other',
+                  re.match(r'^(?:(?:Home Page )?Message )?#?\d+', label(option), re.I)[0] if re.match(r'^(?:(?:Home Page )?Message )?#?\d+', label(option), re.I) else 'custom label')
+        candidates = [opt for opt in options if re.fullmatch(r'(?:[a-z_]+)?0?7', opt.get('value',''),re.I)]
+        if len(candidates)==1:
+            parts = urlsplit(client.page_url)
+            params = parse_qs(parts.query)
+            params['NAME'] = [candidates[0]['value']]
+            url = parts._replace(query=urlencode(params, doseq=True)).geturl()
+            form = message_form(client.load(url))
+    for e in form.select('input,select,textarea'):
+        print(e.name, e.get('name'), e.get('type'), 'checked' in e.attrs)
+    text = form.select_one('textarea[name="MSG"]').get_text()
+    print('Calendar editor:',len(text), 'data-league-countdown' in text)
+    if 'data-league-countdown' in text:
+        import hashlib
+        print('Calendar digest:',hashlib.sha256(text.replace('\\r','').strip().encode()).hexdigest())
+    return form
 
 
 class Editor:
@@ -95,13 +112,14 @@ class Editor:
                 continue
             url, = options
             check(urlsplit(url).path.split('/')[-1] in ('setup','options','csetup','commissioner_setup','league_setup'), 'Review setup page')
+            self.page_url = url
             page = self.load(url)
         return page
 
 
 def main():
     check(os.environ.get('PUBLISH') != 'true', 'Read-only inspection')
-    identify(Editor().editor())
+    select_calendar(Editor())
 
 
 if __name__ == '__main__':
