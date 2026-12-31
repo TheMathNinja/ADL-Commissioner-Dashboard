@@ -1,24 +1,37 @@
 name: ADL 2026 season closeout
 on:
+  schedule:
+    # EST (UTC-5). Warm ahead of first Sunday kickoff, then verify with catch-up runs.
+    - cron: '23,49 17 3 1 *'
+    - cron: '1,19,47 18 3 1 *'
+    - cron: '28 21 3-5 1 *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify all controls, align waiver repeats, or run due tasks
+        type: choice
+        options: [review, waivers, scheduled]
+        default: review
 permissions:
   contents: read
 concurrency:
   group: adl-home-calendar
   cancel-in-progress: false
 jobs:
-  inspect:
+  controls:
     runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
-    timeout-minutes: 5
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: main
           persist-credentials: false
-      - run: python3 -m pip install beautifulsoup4==4.14.3
+      - run: python3 -m pip install beautifulsoup4==4.14.3 'google-auth[requests]>=2.38,<3'
       - name: Review ADL closeout
         env:
+          MODE: ${{ inputs.mode || 'scheduled' }}
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
           MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
-        run: python3 scripts/adl_closeout.py
+        run: python3 -u scripts/adl_closeout.py
