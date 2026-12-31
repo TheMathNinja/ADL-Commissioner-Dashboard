@@ -3,28 +3,46 @@
 const origin = 'https://league-mfl-budget.fili-mikey.workers.dev';
 export class MflCoordinationError extends Error {}
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-const withheld = () => new MflCoordinationError('MFL permit unavailable; request withheld');
+const withheld = (reason='wait budget') => new MflCoordinationError('MFL permit unavailable; request withheld ('+reason+')');
+class TemporaryPermitError extends MflCoordinationError {
+  constructor(reason,delay){
+    super(withheld(reason).message);
+    this.delay=delay;
+  }
+}
 async function post(path, payload, ms) {
   const key = process.env.MFL_ACTIONS_TOKEN;
-  if (!key || key.length < 32) throw withheld();
+  if (!key || key.length < 32) throw withheld('configuration');
   try {
     const r = await fetch(origin + '/' + path, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(Math.max(1,Math.floor(ms))),
       headers: {'Content-Type':'application/json','User-Agent':'MFL-Shared-Actions/1.0','X-Client':'actions',Authorization:'Bearer '+key},
       body: JSON.stringify(payload)
     });
+    if(path==='permit' && [502,503,504].includes(r.status)){
+      const hint=r.headers?.get?.('retry-after');
+      const delay=hint==null ? 1000 : /^\d+$/.test(hint) ? Number(hint)*1000 : Date.parse(hint)-Date.now();
+      if(!Number.isFinite(delay)) throw withheld('invalid retry delay');
+      throw new TemporaryPermitError('HTTP '+r.status,Math.max(1000,delay));
+    }
+    if(![200,429].includes(r.status)) throw withheld('HTTP '+r.status);
     const data = await r.json();
     if (r.status === 429 && path === 'permit' && Number.isSafeInteger(data.wait) && data.wait > 0) return data.wait;
     if (r.status === 200 && path === 'permit' && typeof data.token === 'string' && data.token.length >= 16) return data.token;
     if (r.status === 200 && path === 'report' && data.accepted === true) return true;
-  } catch {}
-  throw withheld();
+  } catch(error) {
+    if(error instanceof MflCoordinationError)throw error;
+    if(path==='permit' && (error.name==='TimeoutError'||error instanceof TypeError))
+      throw new TemporaryPermitError('transport',1000);
+    throw withheld('invalid response');
+  }
+  throw withheld('invalid response');
 }
 // Remember timing only. A fresh grant remains mandatory for every send.
 let nextProbe=0;
 export async function acquire(ms=15000) {
   const end = performance.now()+ms;
-  let stale=0;
+  let stale=0, recovered=false;
   for(let i=0; i<16; i++){
     // Recheck after waking because another caller may have taken this slot.
     while(performance.now()<nextProbe){
@@ -36,12 +54,22 @@ export async function acquire(ms=15000) {
     // Claim the local slot before yielding to concurrent readers.
     const slot=start+1000;
     nextProbe=slot;
-    const value=await post('permit',{},Math.min(3000,end-start));
+    let value;
+    try {
+      value=await post('permit',{},Math.min(3000,end-start));
+    } catch(error) {
+      // Only retry the permission check, never the protected MFL operation.
+      if(!(error instanceof TemporaryPermitError))throw error;
+      nextProbe=Math.max(nextProbe,performance.now()+error.delay);
+      if(recovered || nextProbe>=end)throw error;
+      recovered=true;
+      continue;
+    }
     if(typeof value==='string'){
       const received=performance.now();
       if(received>=end)break;
       if(received-start>1000){
-        if(++stale>=3)break;
+        if(++stale>=3)throw withheld('stale grants');
         continue; // discard the old grant and ask the coordinator again
       }
       return value;
