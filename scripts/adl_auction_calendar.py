@@ -22,30 +22,49 @@ def commissioner():
     return client
 
 
-def inspect(page):
-    print('League calendar setup:', 'Calendar' in label(page.title))
-    for form in page.select('form')[:5]:
-        print('Form', urlsplit(form.get('action','')).path[-35:], form.get('method'),
-              sorted({n['name'] for n in form.select('[name]') if re.fullmatch('[a-zA-Z0-9_]{1,40}',n['name'])})[:60])
-    keys = set()
+def series(page):
+    result = {}
     for row in page.select('tr'):
-        if not row.find('tr') and 'auction' in label(row).lower() and len(label(row)) < 190:
-            line = label(row)
-            if not re.search('NFC|AFC|Conference',line,re.I):
-                continue
-            print('Event',line[:185])
-            for a in row.select('a[href]'):
-                u = urlsplit(a['href'])
-                fields = parse_qs(u.query)
-                info = (label(a)[:24],u.path.split('/')[-1][:28],','.join(sorted(fields)))
-                if info not in keys:
-                    print('Action', info)
-                    keys.add(info)
-    for n in page.select('select[name]'):
-        opts = [label(o)[:110] for o in n.select('option') if 'auction' in label(o).lower()]
-        if opts:
-            print('Auction options', n['name'],opts[-5:])
+        if row.find('tr'):
+            continue
+        line = label(row)
+        match = re.fullmatch(
+            r'Auction for (AFC|NFC) Tue Sep 8 2026 12:00 p.m. ET until Mon Sep 14 2026 11:00 p.m. ET '
+            r'(17 \(Tue Jan 5 2027|16 \(Tue Dec 29 2026) 12:00 p.m. ET\) Edit Delete', line)
+        if not match:
+            if re.search('Process Waivers|Drop Players|Add Players|Nominat',line,re.I) and len(line)<180:
+                print('Other dates:',line)
+            continue
+        conference = match[1]
+        url, = links(row,'Edit')
+        parts = urlsplit(url)
+        args = parse_qs(parts.query)
+        check(url.startswith(BASE+'options?') and args.get('L') == ['60206']
+              and set(args)=={'L','O','EVENT_ID'} and conference not in result,'Unexpected calendar link')
+        print(conference, 'edit option',args['O'], 'repeats',match[2][:2])
+        result[conference] = (url,args['EVENT_ID'][0],int(match[2][:2]))
+    check(set(result)=={'AFC','NFC'},'Expected two conference series')
+    return result
+
+
+def inspect(client, url):
+    page = client.load(url)
+    for form in page.select('form'):
+        print('Form',urlsplit(form['action']).path,form.get('method'),bool(form.get('onsubmit')))
+        for field in form.select('select,input,textarea,button'):
+            name = field.get('name','-')
+            value = field.get('value','')
+            if field.name=='select':
+                opt = field.select_one('option[selected]') or field.select_one('option')
+                if opt:
+                    value = (opt.get('value',label(opt))+' '+label(opt))[:80]
+            print(name,field.get('type',field.name),'checked' if field.has_attr('checked') else '',
+                  'disabled' if field.has_attr('disabled') else '',
+                  value if name.startswith(('EVENT_', 'START_', 'END_','ENABLE_', 'TIMES_','LEAGUE_ID')) or field.get('type')=='submit' else '')
+    print([label(n)[:160] for n in page.select('tr') if not n.find('tr') and re.search('repeat|additional time',label(n),re.I)][:3])
 
 
 if __name__ == '__main__':
-    inspect(commissioner().load(SETUP))
+    client = commissioner()
+    for url, _, _ in series(client.load(SETUP)).values():
+        inspect(client,url)
