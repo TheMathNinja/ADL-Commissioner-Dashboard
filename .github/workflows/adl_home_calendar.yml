@@ -1,11 +1,17 @@
-name: ADL homepage calendar
+name: ADL and FAFL homepage calendars
 on:
   workflow_dispatch:
     inputs:
+      league:
+        description: League to check or publish
+        type: choice
+        required: true
+        options: [ADL, FAFL]
+        default: ADL
       publish:
         type: boolean
         default: false
-        description: Publish the reviewed ADL countdown to Home Page Message 7
+        description: Publish the selected league countdown to Home Page Message 7
 permissions:
   contents: read
 concurrency:
@@ -21,10 +27,11 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m pip install beautifulsoup4==4.14.3
-      - name: Check ADL homepage calendar
+      - name: Check league homepage calendar
         env:
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
           MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+          CALENDAR_LEAGUE: ${{ inputs.league }}
           PUBLISH: ${{ inputs.publish }}
         run: python3 scripts/adl_home_calendar.py

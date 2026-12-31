@@ -1,4 +1,4 @@
-"""ADL 2026 homepage calendar editor. Never edit MFL transaction settings."""
+"""ADL and FAFL 2026 homepage calendar editor. Never edit MFL transaction settings."""
 import hashlib
 import http.cookiejar
 from pathlib import Path
@@ -13,8 +13,15 @@ from bs4 import BeautifulSoup
 from fafl_inactivity import MFL
 from mfl_budget import guarded_open
 
-BASE = 'https://www46.myfantasyleague.com/2026/'
-HOME = BASE+'home/60206'
+# Pin each league's host, ID and last reviewed live Message 7 independently.
+LEAGUE = os.environ.get('CALENDAR_LEAGUE', 'ADL')
+BASE, LEAGUE_ID, REVIEWED = {
+    'ADL': ('https://www46.myfantasyleague.com/2026/', '60206',
+            '1c9d031e13834056e8cee1e95a1af72fee7e63e4b0e609cb5234b7edcfa805c6'),
+    'FAFL': ('https://www43.myfantasyleague.com/2026/', '22686',
+             '9fba2afc4e9884c3d2a52abd3b83295893b7480b0a78407b56c2abe5132a8177'),
+}[LEAGUE]
+HOME = BASE+'home/'+LEAGUE_ID
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -46,10 +53,9 @@ def select_calendar(client):
     form = message_form(page)
     parts = urlsplit(client.page_url)
     query = parse_qs(parts.query)
-    check(parts.path == '/2026/csetup' and query.get('L') == ['60206'], 'Review setup link')
+    check(parts.path == '/2026/csetup' and query.get('L') == [LEAGUE_ID], 'Review setup link')
     current = form.select_one('input[name=NAME]')['value']
     check(re.fullmatch(r'[a-zA-Z_0-9]{1,30}', current), 'Unexpected module name')
-    print('Selected message field:',current)
     if 'data-league-countdown' in form.text:
         return client.page_url, form
     options = set()
@@ -58,17 +64,11 @@ def select_calendar(client):
         dest = urlsplit(urljoin(client.page_url,href))
         params = parse_qs(dest.query)
         seven = re.search(r'(?<!\d)0?7(?!\d)',label(a))
-        if dest.path == parts.path and params.get('L') == ['60206']:
+        if dest.path == parts.path and params.get('L') == [LEAGUE_ID]:
             extra = {k:v[0] for k,v in params.items() if k not in ('L','C')}
             is_seven = any(re.fullmatch(r'[a-z_]*0?7',v,re.I) for v in extra.values())
             if (seven or is_seven) and (params.get('C')==query.get('C') or 'message' in label(a).lower()):
-                print('Message link:',list(extra), 'seventh:', is_seven)
                 options.add(dest.geturl())
-    if not options:
-        print('Selectors:', [(x.name,x.get('name'),len(x.select('option'))) for x in page.select('select')])
-        for a in page.select('a[href], option[value]'):
-            if re.search(r'(?<!\d)0?7(?!\d)',label(a)):
-                print('Seventh link:',a.name,urlsplit(a.get('href','')).path[:28], list(parse_qs(urlsplit(a.get('href','')).query)))
     check(len(options)==1,'Cannot uniquely identify the calendar link')
     url, = options
     return url, message_form(client.load(url))
@@ -89,14 +89,13 @@ def payload(form, html):
         if node.get('type') == 'checkbox' and not node.has_attr('checked'):
             continue
         data[name] = node.get('value','on' if node.get('type')=='checkbox' else '')
-    check(data.get('LEAGUE_ID')=='60206' and 'LABEL' in data and 'MSG' in data, 'Wrong ADL message form')
+    check(data.get('LEAGUE_ID')==LEAGUE_ID and 'LABEL' in data and 'MSG' in data, 'Wrong MFL message form')
     print('Calendar field:',data['NAME'])
     check(re.fullmatch(r'[A-Za-z_]*0?7',data['NAME']),'Expected Home Page Message 7')
     text = normalized(form.select_one('textarea[name=MSG]').get_text())
     if text == normalized(html):
         return None
-    check('data-league-countdown' in text and hashlib.sha256(text.encode()).hexdigest()==
-          '789a6e0c04ad540b0d7bbcb9deb5e3030bb95740fa926908b9eaff056f7d8a86',
+    check('data-league-countdown' in text and hashlib.sha256(text.encode()).hexdigest() == REVIEWED,
           'Current countdown differs from reviewed source')
     data['MSG'] = html.replace('\n','\r\n')
     return data
@@ -113,7 +112,7 @@ class Editor:
     def load(self, url, data=None, role=False):
         check(url.startswith(BASE), 'Wrong league host or season')
         query = parse_qs(urlsplit(url).query)
-        check(query.get('L',['60206']) == ['60206'], 'Wrong MFL league')
+        check(query.get('L',[LEAGUE_ID]) == [LEAGUE_ID], 'Wrong MFL league')
         req = Request(url, data=urlencode(data).encode() if data else None,
                       headers={'User-Agent':'ADL-Homepage-Calendar/1.0','Referer':HOME})
         self.jar.add_cookie_header(req)
@@ -152,7 +151,9 @@ class Editor:
 
 
 def main():
-    html = Path('config/adl_home_calendar_2026.html').read_text()
+    html = Path(f'config/{LEAGUE.lower()}_home_calendar_2026.html').read_text()
+    check(f'"leagueId":"{LEAGUE_ID}"' in html and f'"mflBase":"{BASE.rstrip("/")}"' in html
+          and 'Past League Events' in html, 'Wrong league calendar export')
     client = Editor()
     url, form = select_calendar(client)
     data = payload(form, html)
@@ -160,11 +161,11 @@ def main():
         print('Calendar already current')
         return
     if os.environ.get('PUBLISH') != 'true':
-        print('Verified the reviewed ADL calendar. Read only.')
+        print(f'Verified the reviewed {LEAGUE} calendar. Read only.')
         return
     client.load(BASE+'message', data=data)
     check(payload(message_form(client.load(url)), html) is None, 'Unverified MFL write')
-    print('ADL Home Page Message 7 saved and verified')
+    print(f'{LEAGUE} Home Page Message 7 saved and verified')
 
 
 if __name__ == '__main__':
