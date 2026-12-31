@@ -63,9 +63,35 @@ def fetch(url):
         return r.read(4000000).decode('utf-8')
 
 
+def forecast_review(league, snapshot):
+    if snapshot.get('league') != league or len(snapshot.get('teams', [])) != 32:
+        return ['forecast-coverage']
+    if snapshot.get('complete') is True:
+        return []
+    def number(x):
+        return type(x) in (float, int) and math.isfinite(x)
+    gaps = set()
+    for team in snapshot['teams']:
+        opponents = team['opponentIds']
+        if not number(team.get('projectedScore')):
+            gaps.add('forecast-points')
+        for other in opponents:
+            win = ((team.get('liveMatchups') or {}).get(other) or {}).get('win')
+            if not number(win) or not 0 <= win <= 1:
+                gaps.add('forecast-odds')
+        if len(opponents) == 2 and snapshot['week'] > 12:
+            win = (team.get('postseasonWin') or {}).get('win')
+            if not number(win) or not 0 <= win <= 1:
+                gaps.add('forecast-series')
+    if any(snapshot.get(k) for k in ('forecastsPending','pregameInjuryRefreshPending','liveProbabilityUnavailable')):
+        gaps.add('forecast-pending')
+    return sorted(gaps)
+
+
 def run(now, read=fetch):
     results=[]
-    for path in ['calculation']+PAGES[now.hour%6::6]:
+    for path in dict.fromkeys(['calculation']+PAGES[now.hour%6::6]+
+                              [p for p in PAGES if p.endswith('/gameday/')]):
         start=time.monotonic()
         try:
             if path=='calculation':
@@ -73,6 +99,10 @@ def run(now, read=fetch):
             else:
                 html=read(BASE+path).lower()
                 review=[] if '<title' in html and len(html)>500 else ['document']
+                if path.endswith('/gameday/'):
+                    repo=path.split('/')[0]
+                    url=f'https://raw.githubusercontent.com/TheMathNinja/{repo}/live-bonus-watch/live.json'
+                    review.extend(forecast_review(repo.split('-')[0],json.loads(read(url))))
                 if path.split('/')[-2] in ('ext','cap','comp') and '../team-tools/tools.js' not in html:
                     review.append('missing-script')
         except Exception as exc:

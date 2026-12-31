@@ -30,3 +30,16 @@ class Checks(unittest.TestCase):
         d['comp']['conferences']['AFC']['display']=[]
         d['rosterDate']='2026-12-01'
         self.assertEqual(set(m.validate(d,self.now)),{'cap-spending','cap-projection','comp-board','extension-terms','roster-age-review'})
+
+    def test_partial_gameday(self):
+        import json
+        data=dict(league='FAFL',week=17,teams=[dict(projectedScore=0,opponentIds=[]) for _ in range(32)])
+        self.assertEqual(m.forecast_review('FAFL',data),[])
+        data['teams'][3].update(projectedScore=None,opponentIds=['a','b'])
+        self.assertEqual(m.forecast_review('FAFL',data),['forecast-odds','forecast-points','forecast-series'])
+        def read(url):
+            return json.dumps(data) if url.endswith('.json') else '<title>'+('x'*501)
+        for hour in range(6):
+            checks=[r for r in m.run(self.now.replace(hour=hour),read) if r['path'].endswith('/gameday/')]
+            self.assertEqual(len(checks),2)
+            self.assertTrue(all(r['review'] for r in checks))

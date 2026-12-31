@@ -111,3 +111,32 @@ class PregameInjuries(unittest.TestCase):
         self.scan()
         self.assertEqual(self.save.call_count,2)
         self.assertEqual(self.launch.call_count,2)
+
+    def test_new_injury_failure_with_same_opened_time(self):
+        self.state['pregame_injury_watch'] = {
+            k:dict(season=2026,week=17,opened=r['openedAt'],
+                   requested='2026-12-29T17:04:00Z',verified='2026-12-29T17:06:00Z')
+            for k,r in self.receipts.items()}
+        self.data['ADL']['fetchedAt']='2026-12-29T17:05:00Z'
+        self.scan()
+        self.scan()
+        self.assertEqual(self.launch.call_count,1)
+        self.assertIn('TheMathNinja/FAFL-GM-Dashboard',self.launch.call_args.args[0])
+        self.assertNotIn('verified',self.state['pregame_injury_watch']['FAFL'])
+        self.data['ADL']['fetchedAt']='2026-12-29T17:25:00Z'
+        self.receipts['ADL']['repairAttemptedAt']='2026-12-29T17:05:00Z'
+        self.scan()
+        self.assertEqual(self.launch.call_count,1)
+
+    def test_missing_kickoff_needs_unambiguous_future_team_game(self):
+        player = dict(gameStatus='Pregame',nflTeam='BAL',seconds=3600,score=0)
+        known = dict(player,nflGame='BAL|CIN',kickoff=self.now.timestamp()+600)
+        def confirmed(*players):
+            return m.pregame_starters_confirmed([dict(starters=[player,*players])],self.now)
+        self.assertFalse(confirmed())
+        self.assertFalse(confirmed(dict(known,nflTeam='CIN')))
+        self.assertFalse(confirmed(dict(known,kickoff=self.now.timestamp())))
+        self.assertFalse(confirmed(known,dict(known,kickoff=known['kickoff']+900)))
+        self.assertTrue(confirmed(known))
+        player['seconds']=3599
+        self.assertFalse(confirmed(known))

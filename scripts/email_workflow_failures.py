@@ -2554,6 +2554,28 @@ def verified_injury_forecast(snapshot, after, now, schedule):
             and injury_schedule(teams) == schedule)
 
 
+def pregame_starters_confirmed(teams, now):
+    """A newly added starter can lack game metadata in a scores-only export."""
+    times = {}
+    missing = set()
+    for team in teams:
+        for p in team['starters']:
+            if p.get('gameStatus') != 'Pregame':
+                return False
+            club, kickoff = p.get('nflTeam'), p.get('kickoff')
+            if kickoff is None:
+                if (not club or club == 'FA' or p.get('seconds') != 3600
+                        or p.get('score') != 0):
+                    return False
+                missing.add(club)
+                continue
+            if type(kickoff) not in (int,float) or not math.isfinite(kickoff) or kickoff <= now.timestamp():
+                return False
+            if club and club in (p.get('nflGame') or '').split('|'):
+                times.setdefault(club,set()).add(kickoff)
+    return all(len(times.get(club, ())) == 1 for club in missing)
+
+
 def pregame_injury_watch(league, state, receipt, now):
     repo = {'ADL': DAILY_REPO, 'FAFL': FAFL_REPO}[league]
     prior = state.get('pregame_injury_watch',{}).get(league,{})
@@ -2564,8 +2586,13 @@ def pregame_injury_watch(league, state, receipt, now):
                and now - gameday_time(receipt['openedAt']) >= GAMEDAY_AFTER_REPAIR)
     if not current and not (pending and now - gameday_time(prior['requested']) < timedelta(hours=2)):
         return
-    if (current and prior.get('opened') == receipt['openedAt']
-            and (prior.get('verified') or now - gameday_time(prior['requested']) >= timedelta(hours=2))):
+    # The upstream ledger keeps openedAt across independent injury changes.
+    # Re-arm only after verified recovery and a newer failed repair attempt.
+    recurring = current and prior.get('opened') == receipt['openedAt']
+    if recurring and prior.get('verified'):
+        if gameday_time(receipt['repairAttemptedAt']) <= gameday_time(prior['verified']):
+            return
+    elif recurring and not pending:
         return
     snapshot = read_gameday_snapshot(league, now, exact=True)
     year, week = snapshot['season'], snapshot['week']
@@ -2579,7 +2606,8 @@ def pregame_injury_watch(league, state, receipt, now):
             save(state)
             return
     if (not current or (year,week) != (receipt['season'],receipt['week'])
-            or prior.get('opened') == receipt['openedAt']
+            or (recurring and (not prior.get('verified')
+                              or fetched <= gameday_time(prior['verified'])))
             or (prior.get('requested') and now-gameday_time(prior['requested']) < timedelta(hours=1))
             or not gameday_time(receipt['openedAt']) <= fetched <= gameday_time(receipt['checkedAt'])
             or now-fetched > timedelta(hours=2) or not os.environ.get('PRIVATE_REPORT_TOKEN')
@@ -2592,8 +2620,7 @@ def pregame_injury_watch(league, state, receipt, now):
             or not any(t.get('opponentIds') for t in teams)
             or any(not t.get('starters') or t.get('liveMatchups') or t.get('projectedScore') is not None
                    for t in teams)
-            or not all(p.get('gameStatus')=='Pregame' and p['kickoff'] > now.timestamp()
-                       for t in teams for p in t['starters'])):
+            or not pregame_starters_confirmed(teams,now)):
         return
     runs = api(repo,'actions/workflows/live_bonus_watch.yml/runs?branch=main&per_page=10')['workflow_runs']
     if any(r.get('status')!='completed' or gameday_time(r['updated_at']) >= fetched for r in runs):
