@@ -18,7 +18,7 @@ from mfl_budget import guarded_open
 LEAGUE = os.environ.get('CALENDAR_LEAGUE', 'ADL')
 BASE, LEAGUE_ID, REVIEWED = {
     'ADL': ('https://www46.myfantasyleague.com/2026/', '60206',
-            '1c9d031e13834056e8cee1e95a1af72fee7e63e4b0e609cb5234b7edcfa805c6'),
+            '41330503ac2723cb7a2f57e11e3b99b42bd04da36cbc1559f7a5ebbea86cf56f'),
     'FAFL': ('https://www43.myfantasyleague.com/2026/', '22686',
              '9fba2afc4e9884c3d2a52abd3b83295893b7480b0a78407b56c2abe5132a8177'),
 }[LEAGUE]
