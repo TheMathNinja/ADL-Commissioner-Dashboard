@@ -104,7 +104,10 @@ def cap_check(book,week):
         check(isinstance(row[205],(float,int)) and isinstance(row[207],(float,int)),
               'Missing average or franchise cap')
         if week==17:
-            check(row[205]<=row[207],'Commissioner review required for annual overage '+row[0])
+            check(abs(row[205]-sum(row[w*12] for w in range(1,18))/17)<=0.005001,
+                  'Annual cap average mismatch for '+row[0])
+            if row[205]>row[207]:
+                print('::warning::Commissioner payout review required for annual overage '+row[0])
 
 
 def requests(curve):
@@ -189,7 +192,13 @@ def main(write):
     check(league['id']=='60206','Wrong league')
     rosters = export('rosters')['franchise']
     rows = freeze(league['franchises']['franchise'],rosters,export('players')['player'],write)
-    reconcile(rows,get_gm('current_rosters.csv'))
+    try:
+        reconcile(rows,get_gm('current_rosters.csv'))
+    except RuntimeError:
+        if write and os.getenv('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+                print('stale=true',file=out)
+        raise
     if write:
         meta, = csv.DictReader(io.StringIO(get_gm('roster_metadata.csv')))
         asof = datetime.fromisoformat(meta['refreshed_at'].replace(' UTC','+00:00'))

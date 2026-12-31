@@ -423,6 +423,20 @@ def main() -> int:
 
     adl = roots.get("ADL-GM-Dashboard")
     if adl and commissioner:
+        snapshot_path = "data/salary_snapshots/end26.json"
+        end26_contract = (
+            (commissioner / "contracts/adl_end26.md", snapshot_path),
+            (commissioner / "scripts/adl_final_salaries.py", snapshot_path),
+            (commissioner / ".github/workflows/adl_final_salaries.yml", snapshot_path),
+            (adl / "scripts/import_end26.py", snapshot_path),
+            (adl / ".github/workflows/refresh_rosters.yml", "scripts/import_end26.py"),
+            (adl / "R/end_salary.R", "data/salary_snapshots/end%02d.json"),
+            (adl / "R/salary_snapshots.R", "end_salary_snapshot(end_season)"),
+            (adl / "scripts/prepare_comp_data.R", "end_salary_snapshot(season)"),
+        )
+        for path, expected in end26_contract:
+            if not path.exists() or expected not in path.read_text(encoding="utf-8"):
+                errors.append(f"ADL year-end salary publication dependency missing in {path.name}")
         contract = json.loads((commissioner/'contracts/mfl_potential_warning.json').read_text())
         producer = (adl/'scripts/weekly_pairs.py').read_text()
         consumer = (commissioner/'scripts/mfl_potential_warning.py').read_text()
