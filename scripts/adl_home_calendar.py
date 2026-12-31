@@ -45,15 +45,7 @@ def links(page, pattern):
 
 def message_form(page):
     forms = [f for f in page.select('form') if f.select_one('textarea[name="MSG"]')]
-    if len(forms) != 1:
-        print('Editor controls:', len(forms), 'forms:', len(page.select('form')),
-              'textareas:', len(page.select('textarea')))
-        print('Setup links:', len(links(page, '.*Setup.*')), 'Homepage links:',
-              len(links(page, '.*Home ?Page.*')), 'Messages:',len(links(page,'.*Message.*')))
-        for a in page.select('a[href]'):
-            if re.fullmatch(r'[A-Za-z /#()-]{0,30}(?:Home ?Page Message|Setup|Become Commissioner)[A-Za-z /#()0-9-]{0,18}',label(a),re.I):
-                print('Menu:',label(a)[:56])
-        raise RuntimeError('No unique home page message editor')
+    check(len(forms)==1,'No unique home page message editor')
     form, = forms
     return form
 
@@ -149,18 +141,48 @@ class Editor:
             self.load(url, role=True)
             page = self.load(HOME)
         check(not links(page, 'Become Commissioner'), 'Commissioner session unavailable')
-        for step in (r'(?:League )?Setup', r'(?:Edit )?(?:League )?Home ?Page Messages?',r'(?:Home ?Page )?Message #?7'):
-            if any('data-league-countdown' in x.text for x in page.select('textarea')):
-                break
-            options = links(page, step)
-            print('Menu step:',step,'matches:',len(options))
-            if not options:
+        direct = self.calendar_links(page)
+        if direct:
+            return self.open_setup(direct)
+        page = self.open_setup(links(page, r'(?:League )?Setup'))
+        self.describe_menu(page)
+        options = self.calendar_links(page)
+        if not options:
+            # Some layouts group the editor under the module configuration.
+            modules = links(page, r'Home ?Page Modules and Tabs Setup')
+            if modules:
+                page = self.open_setup(modules)
+                self.describe_menu(page)
+                options = self.calendar_links(page)
+        check(options, 'No calendar editor offered by MFL')
+        return self.open_setup(options)
+
+    def calendar_links(self, page):
+        direct = links(page, r'(?:Edit )?(?:(?:League )?Home ?Page )?Message #?7')
+        if direct:
+            return direct
+        return links(page, r'(?:Edit |Customize )?(?:League )?Home ?Page Messages?(?: Setup)?')
+
+    def describe_menu(self, page):
+        # Only setup control labels and permission indicators, never values.
+        for a in page.select('a[href]'):
+            name = label(a)
+            if re.search('message|home ?page|custom (?:module|html)|appearance',name,re.I):
+                if re.fullmatch(r'[a-zA-Z0-9 #()/&-]{1,65}',name):
+                    print('Menu:', name)
+        for text in page.find_all(string=re.compile('home ?page message|primary commissioner|commissioner access|secondary commissioner|only the commissioner',re.I)):
+            if text.parent.name in ('script','style'):
                 continue
-            url, = options
-            check(urlsplit(url).path.split('/')[-1] in ('setup','options','csetup','commissioner_setup','league_setup'), 'Review setup page')
-            self.page_url = url
-            page = self.load(url)
-        return page
+            print('Message or access hint:',text.parent.name,
+                  re.findall('home ?page message|primary commissioner|commissioner access|secondary commissioner|only the commissioner',text,re.I)[:2])
+
+    def open_setup(self, options):
+        check(len(options)==1, 'Expected one MFL setup link')
+        url, = options
+        check(urlsplit(url).path.split('/')[-1] in ('setup','options','csetup','commissioner_setup','league_setup'), 'Review setup page')
+        self.page_url = url
+        return self.load(url)
+
 
 
 def main():
