@@ -1,0 +1,30 @@
+name: ADL homepage calendar
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+        description: Publish the reviewed ADL countdown to Home Page Message 7
+permissions:
+  contents: read
+concurrency:
+  group: adl-home-calendar
+  cancel-in-progress: false
+jobs:
+  calendar:
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install beautifulsoup4==4.14.3
+      - name: Check ADL homepage calendar
+        env:
+          MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
+          MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
+          MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
+          PUBLISH: ${{ inputs.publish }}
+        run: python3 scripts/adl_home_calendar.py
