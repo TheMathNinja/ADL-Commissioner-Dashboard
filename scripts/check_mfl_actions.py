@@ -44,6 +44,7 @@ REQUIRED = {
     },
     'ADL-GM-Dashboard': {
         'audit_thursday_bonus': (3, 0),
+        'audit_thursday_scores': (1, 0),
         'backfill_postseason_records': (1, 0),
         'check_ext_rosters': (1, 0),
         'deploy_dashboard': (1, 1),
@@ -65,6 +66,7 @@ REQUIRED = {
     },
     'FAFL-GM-Dashboard': {
         'audit_thursday_bonus': (3, 0),
+        'audit_thursday_scores': (1, 0),
         'backfill_postseason_records': (1, 0),
         'live_bonus_watch': (1, 0),
         'poll_preliminary_scores': (1, 0),

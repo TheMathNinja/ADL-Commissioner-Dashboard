@@ -80,6 +80,7 @@ IMPACT = {
     'poll_preliminary_scores.yml': 'The preliminary-score readiness check failed; the weekly refresh may not have been triggered.',
     'verify_bonus_mfl.yml': 'Due MFL Bonus Games did not pass full standings readback; completion email remains withheld.',
     'poll_score_corrections.yml': 'The correction freshness check failed. This does not establish that an earlier Thursday publication failed or was undone; this run could not check for newer changes.',
+    'audit_thursday_scores.yml': 'Player and team reconciliation found discrepancies or incomplete inputs. Check the run summary and correction-audit.json. The audit leaves MFL scores unchanged.',
     'refresh_rosters.yml': 'Published roster-dependent tools may be stale.',
     'deploy_dashboard.yml': 'Verify the live GitHub Pages boards for EXT and War Room.',
     'rebuild_playoff_model.yml': 'The requested live playoff model rebuild/publication did not complete.',
