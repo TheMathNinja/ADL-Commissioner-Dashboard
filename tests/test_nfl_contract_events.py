@@ -287,6 +287,8 @@ class ADLComparison(unittest.TestCase):
         self.assertEqual(len(rows["rfa_tender"]), 2)
         for k in ("extension", "market_designations", "rfa_signed", "option"):
             self.assertEqual(len(rows[k]), 1)
+        tabs["EXT"].extend([["not a contract"], ["A. Overflow", "ARI", "", "", "2", "", "16"] + [""]*18 + ["iEXT-v1"]])
+        self.assertEqual(len(adl.read_contracts(tabs)["extension"]), 2)
         del summary[-1]
         with self.assertRaises(ValueError):
             adl.read_contracts(tabs)

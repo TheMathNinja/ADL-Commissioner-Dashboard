@@ -2,7 +2,7 @@
 import json
 import os
 import re
-from email.utils import getaddresses
+import hashlib
 from urllib.request import Request, urlopen
 
 SHEET = "1Pyw8qVfiBlXNuX0lW0LdjRnBiijfbo2BXHfZMWwLLaw"
@@ -52,7 +52,23 @@ def contract_grid(row_data):
     raise ValueError("EXT is missing its two blank separator rows")
 
 
-def plan_rows(grid, filing, order):
+OWNER = "fili.mikey@gmail.com"
+OVERFLOW = "iEXT-v1"
+FORMULAS = tuple(i for i in range(25) if i not in GREEN)
+
+
+class FullGrid(ValueError):
+    pass
+
+
+def row_ready(cells, offset, base):
+    return (base and base.get("green", 0) > base.get("red", 0)
+            and all(color(cells[offset+i]) == base and "formulaValue" not in entered(cells[offset+i])
+                    for i in GREEN)
+            and all("formulaValue" in entered(cells[offset+i]) for i in FORMULAS))
+
+
+def plan_rows(grid, filing, order, *, checked=False):
     offset = OFFSETS[filing["conference"]]
     keys = {team: index for index, team in enumerate(order)}
     team = filing["abbreviation"]
@@ -61,34 +77,48 @@ def plan_rows(grid, filing, order):
     rows = [[value(grid[row][offset + col], "userEnteredValue") for col in GREEN] for row in range(2, len(grid))]
     if any(row[1] not in keys for row in rows):
         raise ValueError("Unexpected franchise labels in EXT grid")
-    if any(keys[a[1]] > keys[b[1]] for a, b in zip(rows, rows[1:])):
-        raise ValueError("EXT franchise blocks are out of order")
     last, first = filing["player"].split(", ", 1)
     before, step = filing["before"], filing["step"]
     name = first[0] + ". " + last
     ranks = filing["sheetRanks"]
     new = [name, team, before["salary"], before["years"], step["years"] - before["years"],
            filing["sheetFifthYearOption"], filing["extensionWeek"], *ranks[0], *ranks[1], *ranks[2]]
+    if len(ranks) != 3 or not all(len(r) == 3 for r in ranks):
+        raise ValueError("Malformed extension ranks")
     same = [index for index, row in enumerate(rows) if row[:7] == new[:7]]
     if len(same) > 1:
         raise ValueError("Duplicate existing rows for this extension")
     if same:
         return rows, rows, same[0] + 2
-    matching = [index for index, row in enumerate(rows) if row[1] == team]
+    if any(r[:2] == new[:2] for r in rows):
+        raise ValueError("Existing franchise and player match with different terms")
+    matching = [i for i, r in enumerate(rows) if r[1] == team]
     if not matching:
         raise ValueError("Franchise has no EXT block")
-    blanks = [index for index, row in enumerate(rows) if not row[0] and all(v is None for v in row[2:])]
-    own = [index for index in blanks if index in matching]
-    neighbor = [index for index in blanks if abs(keys[rows[index][1]] - keys[team]) == 1]
-    if not own and not neighbor:
-        raise ValueError("No green row is available in the franchise or adjacent blocks")
-    blank = min(own or neighbor, key=lambda index: abs(index - matching[-1]))
-    updated = [row for index, row in enumerate(rows) if index != blank]
-    position = next((index for index, row in enumerate(updated)
-                     if keys[row[1]] > keys[team] or
-                     (row[1] == team and (not row[0] or row[6] > new[6]))), len(updated))
-    updated.insert(position, new)
-    return rows, updated, position + 2
+    # Allocate one logical row. Never slide a populated contract to a new address.
+    blanks = [i for i, r in enumerate(rows) if r[0] is None and all(v is None for v in r[2:])]
+    if not blanks:
+        raise FullGrid("All existing contract slots are occupied")
+    if checked:
+        base = color(grid[2][offset])
+        blanks = [i for i in blanks if row_ready(grid[i+2], offset, base)
+                  and all(not entered(grid[i+2][offset+j]) and not grid[i+2][offset+j].get("effectiveValue")
+                          for j in GREEN if j != 1)]
+        if not blanks:
+            raise ValueError("No formula-ready green slot could be verified")
+    def priority(i):
+        donor = rows[i][1]
+        # Keep at least one row per franchise; prefer teams with extra space.
+        distance = min(abs(i-j) for j in matching)
+        capacity = sum(rows[j][1] == donor for j in blanks)
+        return (donor != team, capacity < 2, distance > 1, capacity < 4, distance, i)
+    usable = [i for i in blanks if rows[i][1] == team or sum(r[1] == rows[i][1] for r in rows) > 1]
+    if not usable:
+        raise FullGrid("Only reserved franchise slots remain")
+    blank = min(usable, key=priority)
+    updated = rows.copy()
+    updated[blank] = new
+    return rows, updated, blank + 2
 
 
 def sheet_changes(grid, tab, offset, original, updated):
@@ -109,35 +139,46 @@ def sheet_changes(grid, tab, offset, original, updated):
     return requests
 
 
-def commissioner_recipients():
-    from fafl_inactivity import MFL
-    def addresses(raw):
-        return [address for _, address in getaddresses([str(raw or "").replace(";", ",")]) if "@" in address]
+def conference_grid(raw, offset):
+    grid = contract_grid(raw)
+    positions = list(range(len(grid)))
+    # Keep both separator rows and every lookup address fixed, including external readers.
+    for i, row in enumerate(raw[len(grid)+2:], len(grid)+2):
+        cells = (row.get("values", []) + [{}]*51)[:51]
+        if value(cells[25], "userEnteredValue") == OVERFLOW and entered(cells[offset+1]):
+            grid.append(cells)
+            positions.append(i)
+    return grid, positions
 
-    extras = addresses(os.getenv("ADL_ALERT_DIGEST_EXTRA_EMAILS"))
-    fallback = addresses(os.getenv("ADL_ALERT_EMAIL_TO"))
-    configured = os.getenv("ADL_ALERT_DIGEST_FRANCHISES") or "CHI,KCC,IND,SEA"
-    franchises = {code.strip().upper() for code in configured.split(",")}
-    try:
-        source = MFL()
-        source.host = "www46.myfantasyleague.com"
-        source.login()
-        rows = source.export("league", L="60206")["franchises"]["franchise"]
-        recipients = [email for team in rows if team["abbrev"] in franchises
-                      for email in addresses(team.get("email"))]
-    except (OSError, ValueError, KeyError) as error:
-        if not fallback:
-            raise ValueError("MFL commissioner contacts unavailable and no fallback is configured") from error
-        recipients = fallback
-    return list(dict.fromkeys((recipients or fallback) + extras))
+
+def append_slot(tab, size, grid, offset, team):
+    # Grow only at the physical end. Never insert above the salary lookup table.
+    if tab != 354610340 or size < len(grid) + 2 or size >= 10000:
+        raise ValueError("Unrecognized EXT sheet or capacity")
+    base = color(grid[2][offset])
+    source = next((i for i in range(2, len(grid)) if
+                   value(grid[i][offset+1], "userEnteredValue") == team
+                   and row_ready(grid[i], offset, base)), None)
+    if source is None:
+        raise ValueError("No verified franchise template")
+    requests = [{"appendDimension": {"sheetId": tab, "dimension": "ROWS", "length": 1}}]
+    def region(row, start, end):
+        return dict(sheetId=tab, startRowIndex=row, endRowIndex=row+1,
+                    startColumnIndex=offset+start, endColumnIndex=offset+end)
+    for paste, start, end in [("PASTE_FORMAT",0,25), ("PASTE_DATA_VALIDATION",0,25),
+                               ("PASTE_FORMULA",10,11), ("PASTE_FORMULA",14,15),
+                               ("PASTE_FORMULA",18,25)]:
+        requests.append({"copyPaste":dict(source=region(source,start,end),
+                         destination=region(size,start,end), pasteType=paste)})
+    for col, item in ((25, OVERFLOW), (offset+1, team)):
+        requests.append({"updateCells": {"start": dict(sheetId=tab,rowIndex=size,columnIndex=col),
+                         "rows":[{"values":[typed(item)]}], "fields":"userEnteredValue"}})
+    return requests
 
 
 def alert(filing, reason):
     from send_plain_email import send_payload
-    recipients = commissioner_recipients()
-    if not recipients:
-        raise ValueError("No commissioner recipients configured")
-    send_payload({"to": recipients, "subject": f"ADL Contract Admin iEXT review · {filing['player']}",
+    send_payload({"to": [OWNER], "subject": f"ADL Contract Admin iEXT review · {filing['player']}",
                   "body": f"{filing['abbreviation']} · Week {filing['extensionWeek']}\n{reason}\n\n"
                           f"https://docs.google.com/spreadsheets/d/{SHEET}/edit#gid=354610340"})
 
@@ -148,6 +189,16 @@ def verify_terms(salary_cell, years_cell, expected, row):
     if not formulas or salary != expected["salary"] or years != expected["years"]:
         raise ValueError(f"EXT row {row} calculates {salary!s} / {years!s} years. "
                          f"MFL confirmed {expected['salary']:.2f}M / {expected['years']} years.")
+
+
+def capacity_retry(filing):
+    # Only the three confirmed 2026 W16 capacity alerts. Never replay other reviews.
+    key = f"{filing['abbreviation']}|{filing['extensionWeek']}|{filing['player']}"
+    return filing["conference"] == "AFC" and hashlib.sha256(key.encode()).hexdigest() in {
+        "85491c2bcd706ebf358c698b9c7b2b2662a5556eebd7ae952013b7fdce08caaa",
+        "bfeca801dc3c8bbfbd0c8a0eb458db2bd41a174cfc088c7f2cd2dbc3826fb33c",
+        "21fbb11245e7204925ea4e65d3047198f52cebfa69ec0f88aa6569ca6261ecb6",
+    }
 
 
 def main():
@@ -167,11 +218,13 @@ def main():
         if requests:
             api("POST", ":batchUpdate", json={"requests": requests})
 
-    def grid():
+    def grid(offset=0):
         doc = api("GET", params={"ranges": "EXT!A1:AY", "includeGridData": "true",
-                                 "fields": "sheets(properties(sheetId),data(rowData(values(userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle)))))"})
+                                 "fields": "sheets(properties(sheetId,gridProperties(rowCount)),data(rowData(values(userEnteredValue,effectiveValue,effectiveFormat(backgroundColor,backgroundColorStyle)))))"})
         tab = doc["sheets"][0]
-        return tab["properties"]["sheetId"], contract_grid(tab["data"][0]["rowData"])
+        props = tab["properties"]
+        raw = tab["data"][0]["rowData"]
+        return props["sheetId"], props["gridProperties"]["rowCount"], *conference_grid(raw, offset)
 
     def mark(filing, state):
         return {"createDeveloperMetadata": {"developerMetadata": {"metadataKey": KEY,
@@ -180,7 +233,7 @@ def main():
     token = os.environ["ADL_OFFICE_LEDGER_READER"]
     with urlopen(Request(OFFICE, headers={"Authorization": "Bearer " + token, "User-Agent": "ADL-Commissioner-Dashboard/1.0", "Accept": "application/json"}), timeout=25) as response:
         filings = json.load(response)["filings"]
-    _, current = grid()
+    _, _, current, _ = grid()
     print(f"EXT last contract row: {len(current)}")
     if not filings:
         return
@@ -191,19 +244,46 @@ def main():
     order = [row[0] for row in summary if row]
     for filing in filings:
         ident = filing["id"]
-        if ident + "|verified" in done or ident + "|alerted" in done:
+        if ident + "|verified" in done or ident + "|review-v2" in done:
+            continue
+        if ident + "|alerted" in done and not capacity_retry(filing):
             continue
         try:
-            tab, cells = grid()
             offset = OFFSETS[filing["conference"]]
-            old, new, row = plan_rows(cells, filing, order)
-            batch(sheet_changes(cells, tab, offset, old, new))
-            tab, cells = grid()
-            salary_cell, years_cell = cells[row][offset + 23:offset + 25]
-            verify_terms(salary_cell, years_cell, filing["step"], row + 1)
+            tab, size, cells, positions = grid(offset)
+            try:
+                old, new, row = plan_rows(cells, filing, order, checked=True)
+            except FullGrid:
+                if grid(offset) != (tab, size, cells, positions):
+                    raise RuntimeError("EXT changed before expansion; retry on the next sync")
+                batch(append_slot(tab, size, cells, offset, filing["abbreviation"]))
+                tab, size, cells, positions = grid(offset)
+                old, new, row = plan_rows(cells, filing, order, checked=True)
+            physical = positions[row]
+            changes = sheet_changes(cells, tab, offset, old, new)
+            for change in changes:
+                start = change["updateCells"]["start"]
+                if start["rowIndex"] != row:
+                    raise ValueError("Unexpected multi-row update")
+                start["rowIndex"] = physical
+            if changes:
+                tab2, size2, latest, mapping = grid(offset)
+                if (tab2, size2, mapping, latest) != (tab, size, positions, cells):
+                    raise RuntimeError("EXT changed during planning; retry on the next sync")
+                batch(changes)
+            tab, size, cells, positions = grid(offset)
+            if physical not in positions:
+                raise ValueError("Contract row missing after sync")
+            saved = cells[positions.index(physical)]
+            if [value(saved[offset+i], "userEnteredValue") for i in GREEN] != new[row-2]:
+                raise ValueError("Contract inputs did not match on readback")
+            if changes and any(entered(saved[offset+i]) != entered(latest[row][offset+i])
+                   for i in FORMULAS):
+                raise ValueError("Contract formulas changed during sync")
+            verify_terms(*saved[offset+23:offset+25], filing["step"], physical+1)
         except ValueError as error:
             alert(filing, str(error))
-            batch([mark(filing, "alerted")])
+            batch([mark(filing, "review-v2")])
         else:
             batch([mark(filing, "verified")])
 

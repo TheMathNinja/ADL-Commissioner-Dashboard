@@ -123,9 +123,12 @@ def read_contracts(tabs):
                 rows[0][i + 4] == "EXT YRS" and rows[0][i + 6] == "WEEK",
                 "Extension layout changed",
             )
+            in_footer = False
             for r in rows[2:]:
-                if cell(r, 0).startswith("Visual Aid"):
-                    break
+                if not in_footer and cell(r, 0).startswith("Visual Aid"):
+                    in_footer = True
+                if in_footer and (tab != "EXT" or len(r) <= 25 or r[25] != "iEXT-v1"):
+                    continue
                 if not cell(r, i):
                     continue
                 require(
