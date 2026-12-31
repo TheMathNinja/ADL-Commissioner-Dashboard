@@ -70,8 +70,22 @@ During each league's four suggestions, mildly downweight already-used story type
 when another similarly strong hook exists. If revenge remains the best story,
 vary its wording while keeping the same verified winner, loser, and prior week.
 
+## ADL and FAFL banner requirements
+
+Apply these rules to every Game of the Week banner, including playoffs, Super
+Bowls and revisions. Include them in the image brief and verify the final export.
+
+- Set **all banner text in ALL CAPS**, including the league, title, week and
+  blurb. Preserve the approved wording and punctuation even when the submitted
+  blurb uses mixed case. Use the same uppercase blurb in the MFL image alt text.
+- Make the helmets **face each other**. The left facemask points right and the
+  right facemask points left. Never mirror lettering or directional decals.
+- Dress the **fans on each side in that side's team colors**. Specify both
+  teams' palettes separately. When a matchup changes, update the fans, seats
+  and stadium trim along with the helmet on the affected side.
+
 ## Banner review before publication
 
-- Put the visiting team on the left and the home team on the right. Match the crowd, seats and stadium trim on each side to that team's colors. Check for colors left over from the previous matchup.
-- Face both helmets toward midfield. Compare each decal with a verified helmet photo for that side, especially directional logos. On a right-hand Bills helmet the buffalo charges left toward the facemask and the stripe trails right.
-- Inspect each exported banner at full size and newsletter width. Check the league, week, matchup, exact approved caption, legibility and crop. Review both league banners together for consistent sizing and alignment.
+- Put the visiting team on the left and the home team on the right. Check each crowd against the helmet on its side and remove any colors left over from the previous matchup.
+- Check that both facemasks point inward. Compare each decal with a verified helmet photo for that side, especially directional logos. On a right-hand Bills helmet the buffalo charges left toward the facemask and the stripe trails right.
+- Inspect each exported banner at full size and newsletter width. Check the league, week, matchup, exact approved caption in ALL CAPS, legibility and crop. Review both league banners together for consistent sizing and alignment.

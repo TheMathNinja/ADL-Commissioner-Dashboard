@@ -44,3 +44,10 @@ The automation-preflight workflow includes an independent guardian-audit job on
 push, scheduled, and manual runs. Keep it read-only and do not make it dependent
 on another component's success. This is a baseline, not a substitute for the
 deployment, trigger, write-path, and notification checks above.
+
+## Game of the Week banners
+
+Follow the [shared ADL and FAFL banner requirements](docs/gotw-editorial.md)
+for every new or revised banner. Before publishing, visually verify that all
+banner text is in ALL CAPS, the two helmets face each other, and the fans
+on each side wear the colors of the team on that side.
