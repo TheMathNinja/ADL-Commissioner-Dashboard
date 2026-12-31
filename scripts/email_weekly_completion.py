@@ -874,8 +874,47 @@ def scoring_audit_lines(receipt):
         rows = report['differences']
         if not (0 < count <= total and len(rows) <= count):
             return unavailable
+        if 'reconciliation' in report:
+            detail = report['reconciliation']
+            missing, feed, unknown, gaps = (detail[k] for k in
+                ('missingFromMFL','eventFeedOnly','unexplained','unverifiedNotices'))
+            if not all(isinstance(x,list) for x in (missing,feed,unknown,gaps)):
+                return unavailable
+            ids = [int(x['id']) for x in missing+feed+unknown]
+            if len(set(ids))!=len(ids) or len(ids)>total:
+                return unavailable
+            lines = [f"Scoring audit — {count} of {total} player scores checked. MFL totals stand.",
+                     f"Corrections missing from MFL scores — {len(missing)}"]
+            if missing:
+                lines.append("Check MFL application before revising results. Avoid duplicate support requests.")
+            def player(row):
+                return ' '.join(row['name'].split())[:80]+f" (MFL {int(row['id'])})"
+            for group in (missing,feed):
+                for r in group:
+                    if not all(math.isfinite(r[k]) for k in ('prior','corrected','raw','official')):
+                        return unavailable
+            for r in missing:
+                if r['official']!=r['prior'] or r['official']==r['corrected']:
+                    return unavailable
+                edits = ', '.join(f'{stat} {old} → {new}' for stat,old,new in r['changes'])
+                lines.append(f"- {player(r)} — {edits}, MFL {r['official']:.1f}, expected {r['corrected']:.1f} ({r['corrected']-r['official']:+.1f})")
+            if any(r['official']!=r['corrected'] for r in feed):
+                return unavailable
+            lines.append(f"MFL scores correct, raw event feed behind — {len(feed)}. No scoring action needed.")
+            lines.append(f"Unexplained scoring differences — {len(unknown)}")
+            for r in unknown:
+                if not all(math.isfinite(r[k]) for k in ('official','calculated','difference')):
+                    return unavailable
+                lines.append(f"- Investigate {player(r)} — MFL {r['official']:.1f}, calculation {r['calculated']:.1f} ({r['difference']:+.1f})")
+            if gaps:
+                lines.append("Not classified, verify source or player identity — "+', '.join(' '.join(x.split())[:80] for x in gaps))
+            if count<total:
+                lines.append(f'{total-count} scores lacked comparable event or position data.')
+            return lines
         lines = [f'Scoring audit of published inputs — {count} of {total} player scores checked, '
                  f'{len(rows)} discrepancies. MFL totals stand.']
+        if receipt.get('process')=='corrections':
+            lines.append('No verified correction comparison for this receipt. Raw differences alone do not establish an MFL scoring error.')
         if count < total:
             lines.append(f'{total-count} scores lacked comparable event or position data.')
         for row in rows:

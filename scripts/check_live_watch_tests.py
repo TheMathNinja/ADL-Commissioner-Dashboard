@@ -67,6 +67,11 @@ if __name__ == '__main__':
             raise SystemExit('MFL Site News reconciliation contract drift')
         subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests',
                         '-p', 'test_audit_thursday.py'], cwd=repo, check=True)
+        reviewed = history.with_name('test_weekly_scoring_audit.py')
+        if (repo / 'tests/test_weekly_scoring_audit.py').read_bytes() != reviewed.read_bytes():
+            raise SystemExit('Weekly score reconciliation contract drift')
+        subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests',
+                        '-p', 'test_weekly_scoring_audit.py'], cwd=repo, check=True)
         # Both workers must handle the same forecast gaps and publication races.
         tree = ast.parse((repo / 'scripts/collect_live_bonus.py').read_text())
         shared = {node.name: ast.dump(node) for node in tree.body

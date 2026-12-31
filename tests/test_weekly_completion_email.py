@@ -705,3 +705,20 @@ class ScoringAuditTest(unittest.TestCase):
         self.assertIn('official 33.6, event calculation 36.6 (+3.0)',body)
         for bad in [None,{},dict(report,digest='other'),dict(report,differences=[{}])]:
             self.assertIn('unavailable',m.scoring_audit_lines(dict(receipt,scoring_audit=bad))[0])
+
+class CorrectionSummary(unittest.TestCase):
+    def test_distinguish_stale_feed_from_missing_points(self):
+        row=dict(id='14170', name='Bush, Devin',prior=5.5,raw=5.5,official=5.5,
+                 corrected=8.5,changes=[['Passes Defended',0,1]])
+        detail=dict(missingFromMFL=[row],eventFeedOnly=[],unexplained=[],unverifiedNotices=[])
+        report=dict(version=1,digest='abc',checked=1,available=1,differences=[],reconciliation=detail)
+        receipt=dict(player_score_digest='abc',scoring_audit=report)
+        render=lambda: '\n'.join(m.scoring_audit_lines(receipt))
+        self.assertIn('expected 8.5 (+3.0)',render())
+        detail['eventFeedOnly'].append(row)
+        self.assertIn('unavailable',render())
+        detail['missingFromMFL'].clear()
+        row['official']=8.5
+        self.assertIn('raw event feed behind — 1',render())
+        report['digest']='different'
+        self.assertIn('unavailable',render())
