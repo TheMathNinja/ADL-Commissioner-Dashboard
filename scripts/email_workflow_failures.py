@@ -81,7 +81,7 @@ IMPACT = {
     'verify_bonus_mfl.yml': 'Due MFL Bonus Games did not pass full standings readback; completion email remains withheld.',
     'poll_score_corrections.yml': 'The correction freshness check failed. This does not establish that an earlier Thursday publication failed or was undone; this run could not check for newer changes.',
     'refresh_rosters.yml': 'Published roster-dependent tools may be stale.',
-    'deploy_dashboard.yml': 'The latest dashboard changes may not be live.',
+    'deploy_dashboard.yml': 'Verify the live GitHub Pages boards for EXT and War Room.',
     'rebuild_playoff_model.yml': 'The requested live playoff model rebuild/publication did not complete.',
     'elo_chart_range.yml': 'Elo graph maintenance or verification did not complete.',
     'daily-commissioner-alerts.yml': 'Commissioner rule checks or their notifications did not complete.',
@@ -2791,6 +2791,13 @@ def guardian_phase(state, dry, coverage_errors, *, deliver_alerts):
 
 
 def routine_candidate(repo, run, failed, codes=None):
+    # Only the new read-only Pages verification. A writer, rebuild or safety
+    # failure never qualifies on the basis of this shared workflow filename.
+    if repo == DAILY_REPO and run.get('path') == GM_DASHBOARD_DEPLOY_PATH:
+        return (run.get('head_branch') == 'main' and run.get('event') == 'workflow_dispatch'
+                and run.get('conclusion') == 'failure'
+                and run.get('name') == 'Verify GM Dashboard on Pages'
+                and failed == ['verify: Run python3 scripts/verify_ext_pages.py --war'])
     if repo == GUARDIAN and run.get('path') == INVESTIGATION_PATH:
         return (run.get('event') == 'workflow_dispatch' and run.get('head_branch') == 'main'
                 and run.get('conclusion') == 'failure' and codes == {'investigate': DOWNLOAD_OUTAGE}

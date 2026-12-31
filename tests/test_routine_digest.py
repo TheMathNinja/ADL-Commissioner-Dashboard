@@ -122,3 +122,14 @@ class RosterDigest(unittest.TestCase):
             self.assertIn('EXT Calculator',body)
             self.assertIn('coordinator unavailable',body)
             self.assertIn('/52274690867/attempts/1',body)
+
+class PagesGrace(unittest.TestCase):
+    def test_verifier_only(self):
+        run=dict(name='Verify GM Dashboard on Pages',head_branch='main',event='workflow_dispatch',
+                 conclusion='failure',path=m.GM_DASHBOARD_DEPLOY_PATH,updated_at='2026-12-31T04:00:00Z')
+        steps=['verify: Run python3 scripts/verify_ext_pages.py --war']
+        end=m.gameday_time(run['updated_at'])
+        self.assertTrue(m.routine_investigation_pending(m.DAILY_REPO,run,steps,end+timedelta(minutes=74)))
+        self.assertFalse(m.routine_investigation_pending(m.DAILY_REPO,run,steps,end+timedelta(minutes=75)))
+        for other in [steps+['guardian: check'],['deploy: Deploy reviewed dashboard snapshot'],['rebuild: Validate confirmed EXT score rebuild offline']]:
+            self.assertFalse(m.routine_candidate(m.DAILY_REPO,run,other))
