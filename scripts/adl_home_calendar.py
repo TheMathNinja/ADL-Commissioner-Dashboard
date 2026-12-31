@@ -44,7 +44,17 @@ def links(page, pattern):
 
 
 def message_form(page):
-    form, = [f for f in page.select('form') if f.select_one('textarea[name="MSG"]')]
+    forms = [f for f in page.select('form') if f.select_one('textarea[name="MSG"]')]
+    if len(forms) != 1:
+        print('Editor controls:', len(forms), 'forms:', len(page.select('form')),
+              'textareas:', len(page.select('textarea')))
+        print('Setup links:', len(links(page, '.*Setup.*')), 'Homepage links:',
+              len(links(page, '.*Home ?Page.*')), 'Messages:',len(links(page,'.*Message.*')))
+        for a in page.select('a[href]'):
+            if re.fullmatch(r'[A-Za-z /#()-]{0,30}(?:Home ?Page Message|Setup|Become Commissioner)[A-Za-z /#()0-9-]{0,18}',label(a),re.I):
+                print('Menu:',label(a)[:56])
+        raise RuntimeError('No unique home page message editor')
+    form, = forms
     return form
 
 
@@ -122,6 +132,7 @@ class Editor:
             with guarded_open(self.opener.open, req, timeout=25) as response:
                 raw = response.read().decode('utf-8')
         except HTTPError as exc:
+            print('MFL HTTP status:',exc.code,'stage:',urlsplit(url).path.split('/')[2])
             if (role or data) and exc.code in (302,303):
                 return None
             raise
@@ -130,6 +141,7 @@ class Editor:
     def editor(self):
         page = self.load(HOME)
         role = links(page, 'Become Commissioner')
+        print('Commissioner switch:',bool(role))
         if role:
             url, = role
             check(url.startswith(BASE+'logout?') and 'BECOME' in parse_qs(urlsplit(url).query),
@@ -141,6 +153,7 @@ class Editor:
             if any('data-league-countdown' in x.text for x in page.select('textarea')):
                 break
             options = links(page, step)
+            print('Menu step:',step,'matches:',len(options))
             if not options:
                 continue
             url, = options
