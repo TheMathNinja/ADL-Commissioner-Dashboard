@@ -1,6 +1,11 @@
 name: ADL 2026 auction calendar
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: End the two reviewed ADL auction series after Week 17
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -18,6 +23,7 @@ jobs:
       - run: python3 -m pip install beautifulsoup4==4.14.3
       - name: Review ADL auction schedule
         env:
+          PUBLISH: ${{ inputs.publish }}
           MFL_ACTIONS_TOKEN: ${{ secrets.MFL_ACTIONS_TOKEN }}
           MFL_USERNAME: ${{ secrets.MFL_USERNAME }}
           MFL_PASSWORD: ${{ secrets.MFL_PASSWORD }}
