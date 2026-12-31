@@ -22,6 +22,40 @@ for(const league of ['ADL','FAFL']){
  assert.deepEqual(result.updates,{});
  assert.throws(()=>api(base,feed,tables,checked+120000));
  assert.throws(()=>api(base,{...feed,week:1},tables,checked));
+ // A changed opponent requires a fresh draw even with identical starters.
+ require(path.resolve(assets+'bonus-live-watch.js'));
+ const core=globalThis.BonusLiveWatchCore;
+ const corrected=structuredClone(base);
+ const [left]=corrected.teams.filter(t=>t.opponentIds.length===1);
+ const byId=id=>corrected.teams.find(t=>t.id===id);
+ const other=corrected.teams.find(t=>t.opponentIds.length===1&&t.id!==left.id&&!left.opponentIds.includes(t.id));
+ const first=byId(left.opponentIds[0]),second=byId(other.opponentIds[0]);
+ for(const [a,b] of [[left,second],[other,first]]){
+  a.opponentIds=[b.id];b.opponentIds=[a.id];
+ }
+ const aligned=core.recoverySchedule(base,corrected);
+ const redraw=api(aligned,feed,tables,checked);
+ assert.equal(redraw.updates[left.id].liveMatchups[second.id].win,redraw.updates[second.id].liveMatchups[left.id].loss);
+ assert(!redraw.updates[left.id].liveMatchups[first.id]);
+ // A newly active copy can use another franchise's projection only after
+ // the fresh MFL feed verifies that it is on this team's active roster.
+ const move=structuredClone(feed);
+ const dest=move.teams.find(t=>t.id===left.id);
+ const added=base.teams.flatMap(t=>t.starters).find(p=>p.gameStatus==='Pregame'&&p.projectionSource==='Fantasy Sharks'&&
+  ![...left.starters,...left.bench].some(x=>x.id===p.id));
+ const remove=dest.players.find(p=>p.gameSecondsRemaining===3600);
+ remove.status='nonstarter';
+ dest.players.push({id:added.id,status:'starter',score:0,gameSecondsRemaining:3600});
+ assert.throws(()=>api(base,move,tables,checked));
+ move.rosters.find(t=>t.id===dest.id).players.push({id:added.id,status:'ROSTER'});
+ assert(api(base,move,tables,checked).updates[left.id].players.some(([id])=>id===added.id));
+ // Give a pregame seed a settled starter for the correction test.
+ if(!feed.teams.some(t=>t.players.some(p=>!p.gameSecondsRemaining))){
+  const player=base.teams[0].starters[0];
+  base.teams[0].projectedScore-=player.liveProjection;
+  Object.assign(player,{gameStatus:'Final',seconds:0,projectionSeconds:0,liveProjection:player.score});
+  feed.teams[0].players[0].gameSecondsRemaining=0;
+ }
  const t=feed.teams.find(t=>t.players.some(p=>!p.gameSecondsRemaining));
  const q=t.players.find(p=>!p.gameSecondsRemaining);
  q.score+=2;

@@ -43,14 +43,22 @@ function settledForecast(base,feed,lookup,now,live=null){
   const sd=Math.sqrt(Math.max(.0025,spec.ref**2*dot([f,f*f,q*f,q*f*f,(surprise/spec.ref)**2*f*f,pot,pot*q],spec.var)));
   return {...player,sd,liveProjection:row.score+mean};
  }
+ // A league may roster multiple copies. Reuse only same-week pregame
+ // inputs by player ID. Eligibility and starter status come from the fresh feed.
+ const directory=new Map();
+ for(const team of base.teams)for(const player of [...team.starters,...team.bench]){
+  if(player.gameStatus==='Pregame'&&player.kickoff*1000>now&&player.seconds===3600&&
+     player.score===0&&player.rosterStatus==='ROSTER'&&Number.isFinite(player.pregameProjection))
+   directory.set(player.id,player);
+ }
  const changed=new Set();
  for(const old of base.teams){
   const current=teams[old.id],known=new Map([...old.starters,...old.bench].map(p=>[p.id,p]));
   const was=new Set(old.starters.map(p=>p.id));
   const players=[];
-  if(live?.grid||old.score!==current.score||old.starters.length!==current.starters.length)changed.add(old.id);
+  if(base.rerunSchedule||live?.grid||old.score!==current.score||old.starters.length!==current.starters.length)changed.add(old.id);
   for(const row of current.starters){
-   const p=known.get(row.id),meta=feed.profiles[row.id];
+   const p=known.get(row.id)??directory.get(row.id),meta=feed.profiles[row.id];
    if(!p||!meta||meta.team!==p.nflTeam||meta.position!==p.position)throw Error('Changed roster');
    if(!was.has(p.id)||p.score!==row.score)changed.add(old.id);
    if(live&&p.nflGame&&p.kickoff>0&&p.kickoff*1000<=now){

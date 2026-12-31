@@ -45,3 +45,13 @@ on a verified publication after weekly rollover. Rebuild the NIG lookup with
 `python scripts/build_settled_table.py` after changing model shapes. Old seeds
 are skipped on version, week or correction changes. Deployment seeds never
 substitute historical scores for live scoring evidence.
+
+## Corrected opponents and new roster copies
+
+The direct MFL feed supplies current opponent IDs. The browser relay supplies
+lineups and scores only, so its simulation follows the corrected matchup page.
+On opponent changes, discard old probabilities and recalculate every pairing.
+Reject stored patches with different opponents or unverified starters.
+For newly rostered copies, require confirmation on that franchise's active
+roster before using matching same-week pregame inputs from another franchise.
+The simulated lineup always comes from the fresh starter list.
