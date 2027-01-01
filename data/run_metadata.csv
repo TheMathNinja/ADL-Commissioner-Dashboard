@@ -1,2 +1,2 @@
 season,run_time_display,last_checked_display,last_changed_display,latest_csv_changed,latest_csv_data_path,latest_archive_data_path,latest_archive_filename,qualifying_rows
-2026,1/1/2027 12:15 a.m. EST,1/1/2027 12:15 a.m. EST,1/1/2027 12:15 a.m. EST,TRUE,data/SalAdjCurator_latest.csv,data/archive/2027_01_01_ADLSalAdjCurator.csv,2027_01_01_ADLSalAdjCurator.csv,210
+2026,1/1/2027 12:24 a.m. EST,1/1/2027 12:24 a.m. EST,1/1/2027 12:15 a.m. EST,FALSE,data/SalAdjCurator_latest.csv,data/archive/2027_01_01_ADLSalAdjCurator.csv,2027_01_01_ADLSalAdjCurator.csv,210
