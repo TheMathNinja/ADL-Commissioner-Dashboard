@@ -1,0 +1,4 @@
+season,week,checked_at,alert_type,severity,conference,franchise,franchise_name,rule,observed,details,commissioner_only,lineup_issue_keys,consecutive_days
+2026,17,2027-01-01 10:31:31 UTC,Illegal Lineup Warning,warning,AFC,CIN,Cincinnati Bengals,No inactive players allowed in starting lineup,"Humphrey, Marlon BAL CB is inactive (O)",,,"[""player:13223""]",
+2026,17,2027-01-01 10:31:31 UTC,Illegal Lineup Warning,warning,AFC,CLE,Cleveland Browns,No inactive players allowed in starting lineup,"Hill, Daxton CIN CB is inactive (O)",,,"[""player:15836""]",
+2026,17,2027-01-01 10:31:31 UTC,Illegal Lineup Warning,warning,NFC,TBB,Tampa Bay Buccaneers,No inactive players allowed in starting lineup,"Trotter Jr., Jeremiah PHI LB is inactive (I)",,,"[""player:16664""]",
