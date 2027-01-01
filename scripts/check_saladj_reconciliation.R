@@ -1691,15 +1691,76 @@ season_from_total_player <- function(player) {
   ifelse(is.na(season), "current-season", season)
 }
 
+# Group only presentation. The checker retains every finding and delivery key.
+board_acc_summary <- function(report) {
+  plain <- list(lines = character(), rest = report)
+  if (!"board_only_acc" %in% names(report)) return(plain)
+  ids <- which(report$board_only_acc %in% TRUE)
+  ids <- Filter(function(i) missed_acc_control(report[i, ]), ids)
+  if (!length(ids)) return(plain)
+  player <- sub(" \\([^()]+\\)$", "", report$player)
+  keys <- c("expected_franchise","actual_franchise","stage","transaction_date","penalty_season",
+            "actual_amount","expected_amount","actual_future_amount","expected_future_amount")
+  used <- ids
+  items <- weeks <- character()
+  money <- function(x) {
+    n <- suppressWarnings(as.numeric(x))
+    if (length(n) && is.finite(n)) sprintf("$%.2f", n) else "unknown"
+  }
+  for (i in ids) {
+    row <- report[i, ]
+    matches <- integer()
+    if (all(keys %in% names(report)) && nzchar(checker_row_value(row,"transaction_date"))) {
+      same <- player == player[i] & report$actual_system == "Contract Admin"
+      for (key in keys) same <- same & report[[key]] == report[[key]][i]
+      if (sum(same[ids], na.rm = TRUE) == 1L)
+        matches <- which(same & report$issue == "WRONG_CONTROL_VALUE")
+    }
+    wk <- matches[report$control_label[matches] %in% "ACC WK"]
+    future <- matches[report$control_label[matches] %in% "Next-year penalty"]
+    week <- ""
+    if (length(wk) == 1L) {
+      week <- paste0(" · ACC WK ", report$actual_control[wk], " → ", report$expected_control[wk])
+      used <- c(used, wk)
+    }
+    if (length(future) == 1L &&
+        isTRUE(as.numeric(report$expected_control[future]) == as.numeric(row$expected_future_amount)) &&
+        isTRUE(as.numeric(report$actual_control[future]) == as.numeric(row$actual_future_amount)))
+      used <- c(used, future)
+    year <- as.integer(checker_row_value(row,"penalty_season",as.character(get_current_season())))
+    weeks <- c(weeks, week)
+    items <- c(items, paste0(row$expected_franchise, " · ", player[i]),
+      paste0("Dropped ", row$transaction_date),
+      paste0(year, " ", money(row$actual_amount), " → ", money(row$expected_amount),
+             "   |   ", year+1L, " ", money(row$actual_future_amount), " → ", money(row$expected_future_amount)), "")
+  }
+  team <- if (length(unique(report$expected_franchise[ids])) == 1L) report$expected_franchise[ids[1]] else "each affected GM"
+  shared <- length(unique(weeks)) == 1L
+  if (!shared) {
+    titles <- seq(1L, length(items), by = 4L)
+    items[titles] <- paste0(items[titles], weeks)
+  }
+  list(lines = c("Check League Office for a newer receipt. The latest export has no matching ACC flag.",
+    "A message-board post alone does not file an acceleration. Leave Contract Admin and MFL unchanged pending verification.",
+    "", paste0("Current → if accepted", if (shared) weeks[1] else ""), "", items,
+    paste0("If there is no receipt and the window is open, ask ", team, " to submit Accelerate Cap Hit in League Office."),
+    "If the window has closed without a receipt, refer the request for review.", ""),
+    rest = report[setdiff(seq_len(nrow(report)), used), , drop = FALSE])
+}
+
 build_checker_email_body <- function(error_report) {
+  board <- board_acc_summary(error_report)
+  error_report <- board$rest
+  if (!nrow(error_report) && length(board$lines))
+    return(paste(c(board$lines, "No entries were changed."), collapse = "\n"))
   error_report <- group_control_flag_consequences(error_report)
   lines <- unlist(lapply(seq_len(nrow(error_report)), function(i) {
     format_checker_finding(error_report[i, ])
   }))
   only_pending <- nrow(error_report) > 0L && all(error_report$issue == "PENDING_MFL_ENTRY")
   has_pending <- any(error_report$issue == "PENDING_MFL_ENTRY")
-  intro <- if (any(error_report$board_only_acc %in% TRUE)) {
-    "The Commissioner Error Checker found a message-board acceleration requiring League Office verification."
+  intro <- if (length(board$lines)) {
+    c(board$lines, "Other findings")
   } else if (only_pending) {
     paste0(
       "The Commissioner Error Checker found salary adjustments awaiting MFL entry ",

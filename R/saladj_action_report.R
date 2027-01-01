@@ -30,7 +30,8 @@ prepare_saladj_action_report <- function(rows, sheet_entries, report, issued,
 }
 
 render_saladj_action_report <- function(plan, all_rows, season, archive_filename = "") {
-  report <- group_control_flag_consequences(plan$report)
+  board <- board_acc_summary(plan$report)
+  report <- group_control_flag_consequences(board$rest)
   missing_sheet <- report$issue == "MISSING_ENTRY" &
     report$stage == "SalAdj Curator -> Contract Admin Sal Adj"
   pending_mfl <- report$issue %in% c("PENDING_MFL_ENTRY", "OVERDUE_MFL_ENTRY") |
@@ -68,6 +69,7 @@ render_saladj_action_report <- function(plan, all_rows, season, archive_filename
     "Salary-adjustment action report",
     "This is the complete current worklist. Previously reported items are included for context, not as new errors. Unchecked ENTD? entries are warnings until a completed official snapshot is missed.",
     if (nzchar(archive_filename)) paste0("Dashboard CSV here: ", saladj_public_csv_url(archive_filename)),
+    if (length(board$lines)) c("", "League Office acceleration review", board$lines),
     "", "1. Items to Enter into Contract Admin and MFL", entry_lines,
     "", "2. Items in Contract Admin to be Entered into MFL",
     render_findings(report[pending_mfl & !missing_sheet, , drop = FALSE]),
