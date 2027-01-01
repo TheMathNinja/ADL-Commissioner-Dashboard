@@ -175,13 +175,13 @@ roster_ir_designation <- function(x) {
     )
 }
 
-roster_move_details_needed <- function(details, needed) {
-  details <- as.character(details %||% "")
-  parts <- trimws(strsplit(details, ";", fixed = TRUE)[[1]])
-  parts <- parts[nzchar(parts)]
-  needed <- suppressWarnings(as.integer(needed %||% 0L))
-  if (!length(parts) || is.na(needed) || needed <= 0L) return("")
-  paste(head(parts, needed), collapse = "; ")
+roster_cap_advice <- function(needed) {
+  # A designation does not confirm that a specific move is currently allowed.
+  if (!length(needed)) return(character())
+  paste0(
+    "Reduce the count by ", needed, ifelse(needed == 1L, " player", " players"),
+    ". Check current IR eligibility in MFL before making a move. No specific player is required."
+  )
 }
 
 adl_sd_minimum <- function(season = get_current_season()) {
@@ -545,7 +545,6 @@ evaluate_roster_cap_alerts <- function(rosters, min_active = NULL, max_active_ta
       roster_status = normalize_alert_status(.data$roster_status),
       player_status = as.character(coalesce_col(.env$roster_tbl, c("player_status", "injury_status", "injuryStatus", "injury_status_full", "injury", "inj", "status_code"), NA_character_)),
       player_status_key = toupper(trimws(.data$player_status)),
-      player_label = as.character(coalesce_col(.env$roster_tbl, c("player", "player_name", "name", "player_id"), "Unknown player")),
       player_exempt_status = case_when(
         .data$player_status_key %in% c("S", "(S)", "SUSP", "SUSPENDED") | grepl("SUSP", .data$player_status_key) ~ "SUSPENDED",
         .data$player_status_key %in% c("H", "(H)", "HOLDOUT") | grepl("HOLDOUT", .data$player_status_key) ~ "HOLDOUT",
@@ -553,8 +552,7 @@ evaluate_roster_cap_alerts <- function(rosters, min_active = NULL, max_active_ta
       ),
       active_taxi_player = .data$roster_status %in% c("Active", "Taxi"),
       exempt_player = .data$active_taxi_player & .data$player_exempt_status %in% .env$exempt_statuses,
-      ir_move_candidate = .data$active_taxi_player & !.data$exempt_player & roster_ir_designation(.data$player_status),
-      ir_move_detail = paste0(.data$player_label, " from ", .data$roster_status, " to Injured Reserve")
+      ir_move_candidate = .data$active_taxi_player & !.data$exempt_player & roster_ir_designation(.data$player_status)
     ) |>
     group_by(.data$conference, .data$franchise, .data$franchise_name) |>
     summarize(
@@ -566,7 +564,6 @@ evaluate_roster_cap_alerts <- function(rosters, min_active = NULL, max_active_ta
       non_exempt_active_plus_taxi = sum(.data$active_taxi_player & !.data$exempt_player, na.rm = TRUE),
       exempt_active_plus_taxi = sum(.data$exempt_player, na.rm = TRUE),
       ir_movable_active_taxi = sum(.data$ir_move_candidate, na.rm = TRUE),
-      ir_move_details = paste(.data$ir_move_detail[.data$ir_move_candidate], collapse = "; "),
       .groups = "drop"
     )
 
@@ -615,11 +612,7 @@ evaluate_roster_cap_alerts <- function(rosters, min_active = NULL, max_active_ta
           franchise_name,
           rule = paste0("Maximum ", .env$max_active_taxi, " players on Active Roster + Taxi Squad"),
           observed = paste0(.data$active_plus_taxi, " active/taxi players"),
-          details = paste0(
-            "Move ",
-            unname(mapply(roster_move_details_needed, .data$ir_move_details, .data$active_plus_taxi - .env$max_active_taxi)),
-            " to be fully compliant."
-          )
+          details = roster_cap_advice(.data$active_plus_taxi - .env$max_active_taxi)
         )
     },
     if (!is.null(max_non_exempt_active_taxi)) {
@@ -660,11 +653,7 @@ evaluate_roster_cap_alerts <- function(rosters, min_active = NULL, max_active_ta
           franchise_name,
           rule = paste0("Maximum ", .env$max_non_exempt_active_taxi, " non-suspended/non-holdout players on Active Roster + Taxi Squad"),
           observed = paste0(.data$non_exempt_active_plus_taxi, " non-suspended/non-holdout Active + Taxi players"),
-          details = paste0(
-            "Move ",
-            unname(mapply(roster_move_details_needed, .data$ir_move_details, .data$non_exempt_active_plus_taxi - .env$max_non_exempt_active_taxi)),
-            " to be fully compliant."
-          )
+          details = roster_cap_advice(.data$non_exempt_active_plus_taxi - .env$max_non_exempt_active_taxi)
         )
     },
     if (!is.null(max_exempt_active_taxi)) {
