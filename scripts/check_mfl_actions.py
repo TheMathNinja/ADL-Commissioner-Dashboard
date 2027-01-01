@@ -8,6 +8,7 @@ REQUIRED = {
     'ADL-Commissioner-Dashboard': {
         'apply-cap-correction': (3, 3),
         'apply-manual-saladj-rows': (1, 1),
+        'bateman-saladj': (1, 1),
         'automation-preflight': (6, 6),
         'commissioner-alert-email-test': (1, 1),
         'daily-commissioner-alerts': (3, 3),
