@@ -222,6 +222,10 @@ def completed_step(job, name):
     return len(steps) == 1 and steps[0].get('conclusion') == 'success'
 
 
+class SkippedChecks(RuntimeError):
+    """A finished publisher skipped a required MFL verification."""
+
+
 def published(league, receipt):
     if not receipt.get('payouts_verified'):
         return None
@@ -252,6 +256,17 @@ def published(league, receipt):
             return None
     if receipt.get('process') == 'corrections':
         week = receipt['week']
+        required = {}
+        if postseason_result_checks(week):
+            required[POSTSEASON_RESULTS_STEP] = 'results'
+        if 12 <= week < 17:
+            required['Enter and verify next postseason schedule in MFL'] = 'schedule'
+        skipped = [label for name, label in required.items()
+                   if [step.get('conclusion') for step in publishers[0].get('steps', [])
+                       if step.get('name') == name] == ['skipped']]
+        if skipped and run.get('status') == 'completed':
+            raise SkippedChecks(f"Week {week} run {run_id} skipped MFL postseason " +
+                                " and ".join(skipped) + " verification")
         if 12 <= week < 17 and not completed_step(
                 publishers[0], 'Enter and verify next postseason schedule in MFL'):
             return None
@@ -1148,6 +1163,7 @@ def main():
         maybe_send_gotw(state, args.dry_run, args.force_gotw)
     if args.force_gotw:
         return
+    skipped_checks = pending = False
     for process in ('preliminary', 'corrections'):
         for league, files in receipts.items():
             if targeted and (league != args.league or process != args.process):
@@ -1161,8 +1177,14 @@ def main():
             if key in state['sent'] and not args.force_resend:
                 print(f'{league} {process}: report already sent')
                 continue
-            result = published(league, receipt)
+            try:
+                result = published(league, receipt)
+            except SkippedChecks as exc:
+                skipped_checks = True
+                print(f'::error::{league} {exc}. Check the official verification receipt before any replay.')
+                continue
             if not result:
+                pending = True
                 print(f'{league} {process}: waiting for successful job, live site, or score corrections')
                 continue
             if completion_is_stale(result['finished']):
@@ -1186,6 +1208,10 @@ def main():
                 state['sent'][key] = dict(sent_at=datetime.now(timezone.utc).isoformat(), subject=subject)
                 save_state(state)
             print(f'{league} {process}: report submitted')
+
+    # Preserve the workflow's ordinary retry window for independent pending work.
+    if skipped_checks and not pending:
+        raise SystemExit('Required postseason checks skipped. Completion unverified.')
 
 
 if __name__ == '__main__':
