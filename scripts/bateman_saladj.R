@@ -1,5 +1,6 @@
 source("R/mfl_helpers.R")
 source("R/saladj_contract_admin.R")
+source("R/saladj_sheet_write.R")
 source("R/saladj_drop_stage.R")
 source("R/saladj_mfl_write.R")
 googlesheets4::gs4_auth(path = get_google_service_account_path())
