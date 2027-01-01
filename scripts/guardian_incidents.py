@@ -182,3 +182,53 @@ def report_missing_checks(coverage, state, dry, deliver, save, send):
             save(state)
         else:
             print(subject)
+
+
+def covered_access_failure(run, jobs, audit, coverage, sent):
+    """One delivered safety notice owns both leagues' pre-processing failures."""
+    mode = {'guardian.yml':'monitor','initial-lineup.yml':'initial'}.get(PurePosixPath(run.get('path','')).name)
+    expected = 'guardian' if mode == 'monitor' else 'initial-lineup'
+    if (not mode or run.get('conclusion') != 'failure' or len(jobs) != 1
+            or jobs[0].get('name') != expected):
+        return False
+    steps = jobs[0].get('steps', [])
+    bad = [s for s in steps if s.get('conclusion') not in ('success','skipped',None)]
+    if len(bad) != 1 or bad[0].get('conclusion') != 'failure':
+        return False
+    if audit is None:
+        if (bad[0].get('name') != 'Verify Guardian software before live processing'
+                or [s.get('conclusion') for s in steps if s.get('name') == 'Run npm run check'] != ['skipped']
+                or any(s.get('conclusion') != 'skipped' and s.get('name') != 'Archive exact roster checks'
+                       and not s.get('name','').startswith(('Post ', 'Complete job'))
+                       for s in steps[steps.index(bad[0])+1:])):
+            return False
+    else:
+        if (bad[0].get('name') != 'Run npm run check'
+                or audit.get('id') != f'{run["id"]}-{run.get("run_attempt",1)}-{mode}'
+                or audit.get('dryRun') is not False or audit.get('runMode') != mode
+                or not audit.get('completedAt') or audit.get('failureStage') != 'login'
+                or audit.get('results') != [] or audit.get('snapshots') != []
+                or audit.get('rosterManagement') or audit.get('lineupChanges')
+                or not str(audit.get('error','')).startswith(('MFL permit unavailable; request withheld (',
+                                                            'MFL 404 for https://api.myfantasyleague.com/'))):
+            return False
+    try:
+        created = stamp(run['created_at'])
+        matched = {}
+        for item in coverage['incidents'].values():
+            if item['mode'] != mode or item['status'] not in ('open','resolved'):
+                continue
+            kickoff = stamp(item['kickoff'])
+            start = kickoff - timedelta(minutes=90 if mode == 'monitor' else 15)
+            end = kickoff + timedelta(minutes=0 if mode == 'monitor' else 60)
+            if item.get('lastVerified'):
+                start = max(start, stamp(item['lastVerified']))
+            if item['status'] == 'resolved':
+                end = min(end, stamp(item['resolvedAt']))
+            if start <= created <= end:
+                receipt = sent.get('guardian-coverage:' + item['key']) or {}
+                if receipt.get('coverage_key') == item['key'] and str(receipt.get('group','')).startswith('guardian-gap:'):
+                    matched.setdefault(kickoff,set()).add(item['league'])
+        return any({'ADL','FAFL'} <= leagues for leagues in matched.values())
+    except (KeyError,ValueError,TypeError,AttributeError):
+        return False

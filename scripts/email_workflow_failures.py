@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 import email_weekly_completion as mail
 from zoneinfo import ZoneInfo
 from maintenance_failure_links import covered_components, WATCHDOG_STEP, exact_child_log
-from guardian_incidents import validate_coverage, owned_check_failure, owned_startup_failure, owned_basic_failure, report_missing_checks
+from guardian_incidents import covered_access_failure, validate_coverage, owned_check_failure, owned_startup_failure, owned_basic_failure, report_missing_checks
 from guardian_incidents import assessor_startup_disposition
 from failure_repair_policy import RULES as FAILURE_RULES, consider_replay, diagnose, fingerprint
 import fafl_rebuild_repair as fafl_repair
@@ -3288,7 +3288,9 @@ def main():
                     if recovered_live_watch_cancellation(repo, run, job_list, api, datetime.now(timezone.utc)):
                         state['checked'][key] = 'cancelled queued live watch; newer fresh publication verified'
                         continue
-                if shared_coverage and repo == GUARDIAN and owned_startup_failure(run, job_list, shared_coverage):
+                if shared_coverage and repo == GUARDIAN and (
+                        owned_startup_failure(run, job_list, shared_coverage)
+                        or covered_access_failure(run, job_list, None, shared_coverage, state['sent'])):
                     # Keep re-evaluating; the durable coverage incident owns delivery.
                     continue
                 pickup_only = False
@@ -3298,7 +3300,8 @@ def main():
                         value = api(repo, f'contents/data/audits/{run["id"]}-{run.get("run_attempt", 1)}-{mode}.json?ref=main')
                         audit = json.loads(base64.b64decode(value['content']))
                         pickup_only = pickup_value_failure(run, audit)
-                        if owned_check_failure(run, job_list, audit, shared_coverage):
+                        if (owned_check_failure(run, job_list, audit, shared_coverage)
+                                or covered_access_failure(run, job_list, audit, shared_coverage, state['sent'])):
                             # No permanent acknowledgement: keep evaluating until the
                             # shared owner has delivered or the gap has recovered.
                             continue
