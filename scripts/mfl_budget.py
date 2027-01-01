@@ -105,6 +105,10 @@ def _anonymous(req):
                for k, v in fields.items())
 
 
+class _Grant(str):
+    held_ms = 0
+
+
 class _ReferenceBytes(bytes):
     expires = 0
 
@@ -123,6 +127,8 @@ def _control(path, data, timeout):
     try:
         try:
             if path == "permit":
+                if timeout >= 6.5:
+                    req.add_header("X-MFL-Queue", "v1")
                 sent = time.monotonic()
             response = urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
         except urllib.error.HTTPError as exc:
@@ -156,8 +162,13 @@ def _control(path, data, timeout):
                 if path == "permit" and isinstance(obj.get("token"), str) and 16 <= len(obj["token"]) <= 128:
                     # The coordinator reserves >=1s after it receives the poll.
                     # Count network and upstream time toward that slot.
-                    _poll_after = sent + 1
-                    return obj["token"]
+                    held = obj.get("heldMs", 0)
+                    if type(held) is not int or not 0 <= held < 5500 or (held and timeout < 6.5):
+                        raise CoordinationError("Invalid permit timing")
+                    _poll_after = sent + held / 1000 + 1
+                    grant = _Grant(obj["token"])
+                    grant.held_ms = held
+                    return grant
     except _PermitUnavailable:
         raise
     except Exception as exc:
@@ -237,7 +248,7 @@ def _grant():
             if started >= end:
                 break
             try:
-                permit = _control("permit", {}, min(3, end-started))
+                permit = _control("permit", {}, min(7, end-started))
             except _PermitUnavailable:
                 # One fresh poll from the existing background allowance. An
                 # unknown grant expires before this client can poll again.
@@ -251,7 +262,9 @@ def _grant():
             received = time.monotonic()
             if received >= end:
                 break
-            if received - started > 1:
+            # Only time inside the coordinator BEFORE reservation is credited.
+            held = getattr(permit, "held_ms", 0) / 1000
+            if received - started + .005 < held or received - started - held > 1:
                 # Discard an expired grant. Only a fresh coordinator response
                 # can authorize the send. Never retry the MFL operation here.
                 stale += 1
@@ -474,6 +487,8 @@ class Budget:
                 return result
         try:
             if (shared and opener is urllib.request.urlopen and not args and set(kwargs) <= {"timeout"}
+                    # The dedicated smoke job must exercise grant and feedback even on public inputs.
+                    and os.getenv("GITHUB_WORKFLOW") != "Verify shared MFL coordinator"
                     and _anonymous(req) and (_workload() == "essential" or _paced_comparison(req))):
                 if len(os.getenv("MFL_ACTIONS_TOKEN", "")) < 32:
                     raise CoordinationError("MFL Actions secret missing; request withheld")

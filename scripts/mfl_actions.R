@@ -13,13 +13,20 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
                             timeout_ms=as.integer(timeout*1000+1))
       curl::handle_setheaders(h, Authorization=paste("Bearer", Sys.getenv("MFL_ACTIONS_TOKEN")),
         "User-Agent"="MFL-Shared-Actions/1.0",
-        "Content-Type"="application/json", "X-Client"="actions")
+        "Content-Type"="application/json", "X-Client"="actions",
+        "X-MFL-Queue"=if(path=="permit" && timeout>=6.5) "v1" else "off")
       r <- curl::curl_fetch_memory(paste0("https://league-mfl-budget.fili-mikey.workers.dev/", path), h)
       d <- jsonlite::fromJSON(rawToChar(r$content))
       if (path=="permit" && r$status_code==429L && is.numeric(d$wait) &&
           length(d$wait)==1 && d$wait>0 && d$wait<=60000) return(d$wait)
       if (r$status_code==200L) {
-        if (path=="permit" && is.character(d$token) && length(d$token)==1 && nchar(d$token)>=16) return(d$token)
+        if (path=="permit" && is.character(d$token) && length(d$token)==1 && nchar(d$token)>=16) {
+          held <- if ("heldMs" %in% names(d)) d[["heldMs"]] else 0
+          if (!is.numeric(held) || length(held)!=1 || !is.finite(held) ||
+              held<0 || held>=5500 || held!=floor(held) || (held>0 && timeout<6.5))
+            stop("Invalid permit timing",call.=FALSE)
+          return(structure(d$token,held_ms=held))
+        }
         if (path=="report" && isTRUE(d$accepted)) return(TRUE)
       }
       stop("Coordinator unavailable", call.=FALSE)
@@ -36,7 +43,7 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
         if (remaining>0) Sys.sleep(remaining)
         start <- now()
         if (start>=end) break
-        d <- tryCatch(control("permit","{}",min(3,end-start)),
+        d <- tryCatch(control("permit","{}",min(7,end-start)),
                       curl_error_operation_timedout=identity, error=function(e) NULL)
         if (inherits(d, "curl_error_operation_timedout")) {
           # Obtain a new permit only. No MFL request has been sent.
@@ -47,15 +54,16 @@ if (Sys.getenv("GITHUB_ACTIONS") == "true" &&
         }
         if (is.null(d)) break
         if (is.character(d)) {
-          next_probe <<- start+1
+          held <- attr(d,"held_ms")/1000
+          next_probe <<- start+held+1
           received <- now()
           if (received>=end) break
-          if (received-start>1) {
+          if (received-start+.005<held || received-start-held>1) {
             stale <- stale+1L
             if (stale>=3L) break
             next  # discard this grant and ask the coordinator again
           }
-          return(d)
+          return(as.character(d))
         }
         next_probe <<- max(next_probe,now()+d/1000)
         # Wait the full refusal interval before spending another request.

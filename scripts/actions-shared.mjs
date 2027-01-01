@@ -14,9 +14,10 @@ async function post(path, payload, ms) {
   const key = process.env.MFL_ACTIONS_TOKEN;
   if (!key || key.length < 32) throw withheld('configuration');
   try {
+    const queued=path==='permit' && ms>=6500;
     const r = await fetch(origin + '/' + path, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(Math.max(1,Math.floor(ms))),
-      headers: {'Content-Type':'application/json','User-Agent':'MFL-Shared-Actions/1.0','X-Client':'actions',Authorization:'Bearer '+key},
+      headers: {'Content-Type':'application/json','User-Agent':'MFL-Shared-Actions/1.0','X-Client':'actions',...(queued?{'X-MFL-Queue':'v1'}:{}),Authorization:'Bearer '+key},
       body: JSON.stringify(payload)
     });
     if(path==='permit' && [502,503,504].includes(r.status)){
@@ -28,7 +29,11 @@ async function post(path, payload, ms) {
     if(![200,429].includes(r.status)) throw withheld('HTTP '+r.status);
     const data = await r.json();
     if (r.status === 429 && path === 'permit' && Number.isSafeInteger(data.wait) && data.wait > 0) return data.wait;
-    if (r.status === 200 && path === 'permit' && typeof data.token === 'string' && data.token.length >= 16) return data.token;
+    if (r.status === 200 && path === 'permit' && typeof data.token === 'string' && data.token.length >= 16) {
+      const held=data.heldMs===undefined?0:data.heldMs;
+      if(!Number.isInteger(held)||held<0||held>=5500||(held&&!queued))throw withheld('invalid permit timing');
+      return {token:data.token,held};
+    }
     if (r.status === 200 && path === 'report' && data.accepted === true) return true;
   } catch(error) {
     if(error instanceof MflCoordinationError)throw error;
@@ -56,7 +61,7 @@ export async function acquire(ms=15000) {
     nextProbe=slot;
     let value;
     try {
-      value=await post('permit',{},Math.min(3000,end-start));
+      value=await post('permit',{},Math.min(7000,end-start));
     } catch(error) {
       // Only retry the permission check, never the protected MFL operation.
       if(!(error instanceof TemporaryPermitError))throw error;
@@ -65,14 +70,15 @@ export async function acquire(ms=15000) {
       recovered=true;
       continue;
     }
-    if(typeof value==='string'){
+    if(typeof value==='object'){
       const received=performance.now();
       if(received>=end)break;
-      if(received-start>1000){
+      if(received-start+5<value.held || received-start-value.held>1000){
         if(++stale>=3)throw withheld('stale grants');
         continue; // discard the old grant and ask the coordinator again
       }
-      return value;
+      nextProbe=Math.max(nextProbe,start+value.held+1000);
+      return value.token;
     }
     const refusedUntil=performance.now()+value;
     nextProbe=nextProbe===slot ? refusedUntil : Math.max(nextProbe,refusedUntil);
