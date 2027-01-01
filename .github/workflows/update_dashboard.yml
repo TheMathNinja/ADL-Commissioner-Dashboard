@@ -108,6 +108,7 @@ jobs:
           LOCAL_DATE=$(TZ=America/Toronto date +%F)
           LOCAL_MONTH_DAY=$(TZ=America/Toronto date +%m-%d)
           CURRENT_SEASON=${LOCAL_DATE%%-*}
+          if [[ "${LOCAL_DATE:5:2}" == "01" ]]; then CURRENT_SEASON=$((CURRENT_SEASON-1)); fi
           echo "local_date=${LOCAL_DATE}" >> "$GITHUB_OUTPUT"
           echo "current_season=${CURRENT_SEASON}" >> "$GITHUB_OUTPUT"
 
@@ -171,6 +172,8 @@ jobs:
           R_PROFILE_USER: ${{ github.workspace }}/scripts/mfl_actions.R
         run: |
           Rscript scripts/test_saladj_waivers.R
+          Rscript tests/test_saladj_suspensions.R
+          Rscript scripts/test_saladj_drop_automation.R
           Rscript tests/test_saladj_roster_retry.R
           Rscript scripts/test_saladj_transaction_exceptions.R
           Rscript scripts/test_saladj_notification_policy.R

@@ -5,22 +5,25 @@ saladj_verify_drop_amount <- function(drop, day, current) {
   years <- as.integer(drop$YEARS)
   accelerated <- isTRUE(is_marked(drop$ACC))
   if (accelerated != isTRUE(is_marked(current$flags[["ACC"]]))) return(FALSE)
-  if (isTRUE(is_marked(drop$JT)) || isTRUE(is_marked(drop[["(S)"]])) ||
+  suspended <- isTRUE(is_marked(drop[["(S)"]]))
+  if (suspended != isTRUE(is_marked(current$flags[["(S)"]]))) return(FALSE)
+  scale <- if (suspended) 0.5 else 1
+  if (isTRUE(is_marked(drop$JT)) ||
       isTRUE(is_marked(drop[["TR/IB"]])) || nzchar(drop[["1.XX+"]])) return(FALSE)
   cents <- function(amount) floor(amount * 100 + 0.5 + 1e-8)
   is_pre_july <- format(day, "%m-%d") < "07-01"
   if (accelerated && !is_pre_july && day >= saladj_acc_start && years > 1) {
     week <- drop[["ACC WK"]]
     if (!saladj_valid_week(week) || !isTRUE(current$acc_week == week)) return(FALSE)
-    rate <- saladj_acc_rate(salary, years, isTRUE(is_marked(drop$FG)), FALSE, 0, week)
+    rate <- saladj_acc_rate(salary, years, isTRUE(is_marked(drop$FG)), suspended, 0, week)
     if (!is.finite(rate)) return(FALSE)
     expected <- c(cents(rate), 0)
   } else if (isTRUE(is_marked(drop$FG))) {
-    total <- cents(salary * sum(1.1 ^ seq.int(0L, years - 1L)))
+    total <- cents(scale * salary * sum(1.1 ^ seq.int(0L, years - 1L)))
     expected <- if (is_pre_july || accelerated) c(total, 0) else c(ceiling(total / 2), floor(total / 2))
   } else {
-    expected <- c(cents(0.6 * salary), cents(0.3 * salary * (years - 1L)))
-    if (is_pre_july || accelerated) expected <- c(cents(salary * (0.6 + 0.3 * (years - 1L))), 0)
+    expected <- c(cents(scale * 0.6 * salary), cents(scale * 0.3 * salary * (years - 1L)))
+    if (is_pre_july || accelerated) expected <- c(cents(scale * salary * (0.6 + 0.3 * (years - 1L))), 0)
   }
   identical(as.numeric(round(c(as.numeric(current$current), as.numeric(current$future)) * 100)), expected)
 }
@@ -95,6 +98,8 @@ run_saladj_drop_automation <- function(rows, checks, claims, season, now = Sys.t
     name <- NA_character_
     day <- as.Date(timestamp, tz = "America/New_York")
     status <- if (mode != 'preview') tryCatch({
+      if (disposition != "claimed" && isTRUE(startsWith(drop$NOTES, "REVIEW MFL SUSPENSION:")))
+        stop("Verify the MFL designation at release before staging or posting")
       name <- paste0(player_first_initial(drop$PLAYER), ". ", player_last_name(drop$PLAYER))
       date_label <- sub("^0", "", sub("/0", "/", format(day, "%m/%d/%y")))
       description <- paste0(name, " - ", years, if (years == 1) " yr" else " yrs",

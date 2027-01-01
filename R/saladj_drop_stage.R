@@ -54,6 +54,7 @@ saladj_contract_grid <- function(sheet_id, conference, season) {
   schema <- c("DATE", "WEEK", "FRAN", "PLAYER", "SALARY", "YEARS", "CONTRACT", paste(season, "PEN"),
               paste(season + 1L, "PEN"))
   if (!identical(vapply(2:10, function(j) as.character(field(1, j)), ""), schema) ||
+      !identical(field(1, 14), "(S)") ||
       !identical(vapply(c(16L, 19L, 20L), function(j) as.character(field(1, j)), ""),
                  c("ACC", "ENTD?", "RVSD?"))) stop("Unexpected Contract Admin SalAdj column layout")
   if (length(rows_data) < 2L) stop("SalAdj grid has no data rows")
@@ -61,6 +62,7 @@ saladj_contract_grid <- function(sheet_id, conference, season) {
   list(tab = tab, sheet_gid = result[[1]]$properties$sheetId,
        reversal_note = function(row) read_value(row, 20, "note"), rows = rows, week_header = identical(field(1, 3), "WEEK"),
        value = function(row, col) field(row, col),
+       suspension_input = function(row) read_value(row, 14, "userEnteredValue"),
        year_one = function(row) as.character(read_value(row, 9, "userEnteredValue")),
        has_formulas = function(row) all(vapply(c(3, 9, 10, 18), function(col) startsWith(as.character(read_value(row, col, "userEnteredValue")), "="), TRUE)),
        empty = function(row) all(vapply(2:20, function(col) col %in% c(3, 9, 10, 18) || !nzchar(as.character(read_value(row, col, "userEnteredValue"))), TRUE)))
@@ -111,7 +113,8 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
          verified_schema = identical(tab, x$tab), inputs = values, empty_inputs = x$empty(row),
          penalty_formulas = x$has_formulas(row), current = x$value(row, 9), future = x$value(row, 10),
          acc_week = x$value(row, 3), week_header = x$week_header,
-         flags = setNames(lapply(c(16, 19, 20), function(col) as.character(x$value(row, col))), c("ACC", "ENTD?", "RVSD?")))
+         suspension_input = x$suspension_input(row),
+         flags = setNames(lapply(c(14, 16, 19, 20), function(col) as.character(x$value(row, col))), c("(S)", "ACC", "ENTD?", "RVSD?")))
   }
   index <- NA_integer_
   read <- function() slot(saladj_sheet_tab(conference), index)
@@ -147,6 +150,10 @@ saladj_drop_sheet <- function(sheet_id, season, drop, day, name, verify_penalty)
         if (!saladj_same_drop_inputs(current$inputs, input) || !isTRUE(current$acc_week == week))
           stop("ACC WK or terms differ from Curator")
         if (isTRUE(is_marked(current$flags[["RVSD?"]]))) return(invisible(NULL))
+      }
+      if (isTRUE(is_marked(drop[["(S)"]])) && !isTRUE(is_marked(current$flags[["(S)"]])) &&
+          !isTRUE(is_marked(drop[["RVSD?"]]))) {
+        if (!mark("(S)")) stop("Could not verify (S) in Contract Admin")
       }
       if (isTRUE(is_marked(drop$ACC)) && !isTRUE(is_marked(current$flags[["ACC"]]))) {
         if (isTRUE(is_marked(current$flags[["ENTD?"]]))) stop("ACC changed after MFL was already entered")

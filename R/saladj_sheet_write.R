@@ -46,12 +46,16 @@ saladj_write_sheet_flag <- function(sheet_id, conference, row, flag, expected_in
   tab <- saladj_sheet_tab(conference)
   if (length(row) != 1L || !is.numeric(row) || !is.finite(row) ||
       row < 2 || row != trunc(row)) stop("Invalid SalAdj row")
-  columns <- c(ACC = "P", `ENTD?` = "S", `RVSD?` = "T")
+  columns <- c(`(S)` = "N", ACC = "P", `ENTD?` = "S", `RVSD?` = "T")
   if (length(flag) != 1L || !flag %in% names(columns)) stop("Invalid SalAdj flag")
   before <- read_slot(tab, row)
   if (!isTRUE(before$verified_schema) || !identical(before$inputs, expected_inputs)) {
     stop("SalAdj row changed or could not be verified")
   }
+  if (flag == "(S)" && !identical(before$flags[[flag]], "x") &&
+      (!identical(before$suspension_input, "") || !isTRUE(before$penalty_formulas) ||
+       !identical(before$flags[["ENTD?"]], "") || !identical(before$flags[["RVSD?"]], "")))
+    stop("Review suspension on entered, reversed or nonempty Contract Admin row")
   reversal <- identical(flag, "RVSD?")
   if (reversal) {
     stopifnot(is.character(reason), length(reason) == 1L, !is.na(reason), nzchar(trimws(reason)),

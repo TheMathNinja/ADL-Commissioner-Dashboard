@@ -13,6 +13,7 @@ source("R/saladj_contract_admin.R")
 source("R/saladj_notification_policy.R")
 source("R/saladj_action_report.R")
 source("R/saladj_acceleration.R")
+source("R/saladj_suspensions.R")
 
 
 arg_value <- function(name, default = NULL) {
@@ -45,6 +46,9 @@ derive_saladj_penalty_amount <- function(salary, years, is_pre_july_1, is_trade_
   if (is.na(salary) || is.na(years)) return(NA_real_)
   years_key <- as.character(as.integer(years))
   if (abs(years - as.integer(years)) > 0.001) return(NA_real_)
+
+  if (is_suspended && is_fg && years > 1 && !is_trade_or_ib && !is_accelerated && (!is_pre_july_1 || is_jt))
+    return(saladj_suspended_fg(salary, years, plus_amount)[1])
 
   accelerated_future_penalty <- function() {
     if (is_fg) {
@@ -89,6 +93,7 @@ derive_future_saladj_penalty <- function(salary, years, is_pre_july_1, is_trade_
                                         is_fg, is_suspended, is_jt, is_accelerated, plus_amount) {
   if (is.na(salary) || is.na(years) || years < 1 || years != as.integer(years)) return(NA_real_)
   if (is_accelerated || (is_pre_july_1 && !is_jt) || is_trade_or_ib) return(0)
+  if (is_suspended && is_fg && years > 1) return(saladj_suspended_fg(salary, years, plus_amount)[2])
   future <- if (is_fg) {
     salary * sum(1.1 ^ seq_len(as.integer(years) - 1L)) + plus_amount
   } else 0.3 * salary * (years - 1)
@@ -250,6 +255,11 @@ saladj_expected_by_franchise <- function(path, season = get_current_season(), ac
   current_pen_col <- paste0(season, " PEN")
   saladj <- readr::read_csv(path, col_types = readr::cols(.default = readr::col_character()), show_col_types = FALSE)
   saladj <- apply_saladj_transaction_exceptions(saladj,season)
+  if (identical(path, file.path("data", "SalAdjCurator_latest.csv"))) {
+    qualified <- file.path("data", paste0("saladj_qualified_", season, ".rds"))
+    if (!file.exists(qualified)) stop("Missing release keys for suspension reconciliation")
+    saladj <- saladj_recheck_suspensions(saladj, readRDS(qualified), season)
+  }
 
   if (!"FRAN" %in% names(saladj)) {
     stop("SalAdj Curator CSV is missing FRAN column: ", path, call. = FALSE)
@@ -334,7 +344,7 @@ saladj_expected_by_franchise <- function(path, season = get_current_season(), ac
           as.Date(.data$row_date, tz = "America/New_York") >= saladj_acc_start ~
           mapply(saladj_acc_rate, .data$salary_amount, .data$years_amount, .data$is_fg,
                  .data$is_suspended, .data$plus_amount, .env$acc_week),
-        !is.na(.data$current_penalty_amount) & !.data$is_accelerated_declared ~ .data$current_penalty_amount,
+        !is.na(.data$current_penalty_amount) & !.data$is_accelerated_declared & !.data$is_suspended ~ .data$current_penalty_amount,
         .data$is_cash_trade ~ .data$salary_amount,
         TRUE ~ mapply(
           derive_saladj_penalty_amount,
@@ -1221,7 +1231,11 @@ audit_contract_admin_control_fields <- function(expected_entries, sheet_entries,
         transaction_date = format_audit_datetime(expected$row_date),
         mfl_entered_at = format_audit_datetime(actual$entered_at),
         board_only_acc = board_only,
-        action = if (board_only) {
+        action = if (label == "(S)" && isTRUE(expected$is_suspended)) {
+          "MFL marked the player suspended at release. Apply XII-D to both components, reconcile MFL, and check all affected cap snapshots."
+        } else if (label == "(S)") {
+          "Check the release-time MFL designation and any commissioner-approved misconduct relief before changing (S)."
+        } else if (board_only) {
           board_acc_guidance(expected$franchise)
         } else if (isTRUE(expected[[field]])) {
           paste0("Mark ", label, " with x in Contract Admin and let its penalty formula recalculate.")

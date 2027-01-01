@@ -2,6 +2,7 @@ source("R/commissioner_mfl_retry.R", local = TRUE)
 source("R/saladj_transaction_exceptions.R")
 source("R/saladj_contracts.R")
 source("R/saladj_acceleration.R")
+source("R/saladj_suspensions.R")
 source("R/saladj_league_office.R")
 source("R/waiver_awards.R")
 # saladj_engine.R
@@ -1499,6 +1500,7 @@ qualified_all <- dplyr::bind_rows(qualified_existing, new_qualified) %>%
 qualified_all <- normalize_and_dedupe_cache(qualified_all)
 qualified_all <- exclude_ng_rookie_drops(qualified_all)
 
+qualified_all <- saladj_apply_suspensions(qualified_all, current_season, output_dir)
 saveRDS(qualified_all, qualified_rds)
 
 final_out_csv <- qualified_all %>%
