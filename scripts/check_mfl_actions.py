@@ -62,6 +62,7 @@ REQUIRED = {
         'renew_mfl_sessions': (1, 0),
         'repair_payouts': (1, 0),
         'verify_bonus_mfl': (1, 0),
+        'reconcile_bonus': (1, 0),
         'weekly_matchups': (2, 0),
         'verify_mfl_coordinator': (2, 1),
     },
@@ -79,6 +80,7 @@ REQUIRED = {
         'refresh_matchup_editorial': (1, 0),
         'repair_payouts': (1, 0),
         'verify_bonus_mfl': (1, 0),
+        'reconcile_bonus': (1, 0),
         'weekly_matchups': (2, 0),
     },
 }
