@@ -1577,7 +1577,7 @@ class RoutineInvestigation(unittest.TestCase):
         step = dict(name=name, started_at='2026-12-24T21:04:00Z',
                     completed_at=later['updated_at'], conclusion='success')
         job = dict(name='sync', id=1, conclusion='success', steps=[step])
-        proof = dict(forecast=15, jobWeek=15, report=16, job='completed', reportRestored=False,
+        proof = dict(forecast=15, jobWeek=15, report=16, job='completed', reportRestored=False, replacementRevisionVerified=True,
                      ADL=1762, FAFL=1762, valuesMatchForecast=True, valuesMatchReport=True,
                      bothCardsVerified=True, guardianVerified=True)
         with patch.object(m,'jobs',return_value=[job]), patch('weekly_refresh_reliability.fetch_job_log') as read:
@@ -1588,6 +1588,7 @@ class RoutineInvestigation(unittest.TestCase):
                     dict(name=name, conclusion='failure')])],[later])
             self.assertEqual(recover(),later)
             self.assertIsNone(recover('true'))
+            self.assertIsNone(recover(replacementRevisionVerified=False))
             for key in ['ADL','FAFL','guardianVerified','bothCardsVerified','valuesMatchForecast','valuesMatchReport']:
                 self.assertIsNone(recover(**{key:0}))
             step['conclusion']='skipped'

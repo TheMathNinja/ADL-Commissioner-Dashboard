@@ -2067,6 +2067,7 @@ def acquisition_recovery(run, history):
             proof = ast.literal_eval(raw)
             if (isinstance(proof, dict) and proof.get('job') == 'completed'
                     and proof.get('reportRestored') is False
+                    and proof.get('replacementRevisionVerified') is True
                     and proof['report'] == proof['forecast'] + 1
                     and proof['jobWeek'] == proof['forecast']
                     and all(type(proof[k]) is int and proof[k] > 0 for k in ('ADL','FAFL'))
@@ -3671,6 +3672,12 @@ def main():
                 syntax_release.dispatch(syntax_queue[0],api)
             except (OSError,RuntimeError,ValueError,TypeError,KeyError,ImportError):
                 print('::warning::Syntax dispatch uncertain; do not repeat.')
+    if (args.deadlines and args.skip_guardian_delivery and not args.dry_run
+            and os.getenv('GITHUB_REPOSITORY')==COMMISSIONER and os.getenv('GITHUB_REF')=='refs/heads/main'
+            and os.getenv('CHI_FORECAST_REQUEST_MONITOR')=='true' and os.getenv('PRIVATE_REPORT_TOKEN')
+            and os.getenv('CHI_SITE_SERVICE_TOKEN')):
+        from value_dispatch import monitor as monitor_values
+        monitor_values()
     print('Production failure scan complete.')
 
 
