@@ -3853,6 +3853,32 @@ def check_due_bonus(state, repo, preliminary, local, now, dry, overdue):
                               'Check the official bonus sync before entering any adjustments manually.', key=key))
 
 
+def confirmation_detail(repo, league, process, week, receipt):
+    run = str(receipt.get('run_id', ''))
+    detail = f'{league} published. Confirmation delivery is unverified.'
+    if not run.isdigit():
+        return detail
+    detail += f' https://github.com/{repo}/actions/runs/{run}'
+    if process == 'corrections' and 12 <= week <= 17:
+        try:
+            jobs = api(repo, f'actions/runs/{run}/jobs?per_page=100')['jobs']
+            publishers = [j for j in jobs if j.get('name') == 'refresh' and j.get('conclusion') == 'success']
+            if len(publishers) == 1:
+                required = {}
+                if mail.postseason_result_checks(week):
+                    required[mail.POSTSEASON_RESULTS_STEP] = 'results'
+                if week < 17:
+                    required['Enter and verify next postseason schedule in MFL'] = 'schedule'
+                skipped = [label for name, label in required.items()
+                           if [step.get('conclusion') for step in publishers[0].get('steps', [])
+                               if step.get('name') == name] == ['skipped']]
+                if skipped:
+                    detail += '\nSkipped MFL postseason ' + ' and '.join(skipped) + ' verification. Verify those checks before confirming.'
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+            detail += '\nJob details unavailable.'
+    return detail
+
+
 def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
     local=now.astimezone(ZoneInfo('America/New_York'))
     if local.hour<10:return
@@ -3901,6 +3927,10 @@ def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
     if process == 'preliminary' and local.hour < 11:
         return  # Give the backup poll and weekly worker time to finish.
     email_state = None
+    pending = {}
+    capability = f'Week {week} {process} confirmation email'
+    combined = f'deadline:both:{day}:{capability}'
+    grouped_status = state.get('delivery_receipts', {}).get('failure:'+combined, {}).get('status')
     for repo,league in zip(REPOS[:2],['60206','22686']):
         receipt=mail.document(repo,'data/refresh_receipts/'+process+'.json') or {}
         if ((receipt.get('season'),str(receipt.get('league_id')),receipt.get('week'),receipt.get('process'),receipt.get('status'))
@@ -3911,8 +3941,9 @@ def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
                     email_state = mail.document(COMMISSIONER, mail.STATE_PATH) or {}
                 short_league = {'60206': 'ADL', '22686': 'FAFL'}[league]
                 if not weekly_completion_delivery_recorded(email_state, process, short_league, receipt):
-                    overdue(repo, f'Week {week} {process} confirmation email',
-                            f'{season} Week {week} {process} publication succeeded, but no delivery receipt was found for its confirmation email. Check the mailer before resending.')
+                    legacy = f'deadline:{repo}:{day}:{capability}'
+                    if legacy not in state['sent'] and combined not in state['sent'] and grouped_status != 'accepted':
+                        pending[repo] = confirmation_detail(repo, short_league, process, week, receipt)
             continue
         # An already-notified failure of this delivery owns the incident.
         known=[entry for entry in state['sent'].values() if entry.get('delivery')==[repo,str(day),process,week]]
@@ -3927,6 +3958,18 @@ def check_deadlines(state,dry,now,histories=None,delivery_errors=None):
         if known and not any(r.get('conclusion')=='success' and incident_scope(repo,r)==entry['scope']
                              and r['updated_at']>entry['failed_at'] for entry in known for r in (histories or {}).get(repo,[])):continue
         overdue(repo,f'Week {week} {process}',f'No verified {process} publication receipt for {season} Week {week}. Check the poller and weekly worker; publication has not been confirmed.')
+    # Preserve the original delivery keys for singles and ambiguous in-flight sends.
+    # Never retry an uncertain combined delivery as a single after one league recovers.
+    prior = state.get('delivery_receipts', {})
+    legacy_attempt = any(f'failure:deadline:{r}:{day}:{capability}' in prior for r in pending)
+    advice = 'Check delivery history before resending. Do not replay league updates to resend a report.'
+    if pending and (grouped_status in ('sending', 'partial', 'uncertain') or
+                    (len(pending) == 2 and not legacy_attempt)):
+        overdue('ADL and FAFL', capability, '\n\n'.join([*pending.values(), advice]), key=combined)
+    else:
+        for repo, detail in pending.items():
+            overdue(repo, capability, detail+'\n\n'+advice)
+
 
 if __name__ == '__main__':
     main()
