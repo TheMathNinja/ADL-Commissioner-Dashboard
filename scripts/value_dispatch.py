@@ -137,7 +137,14 @@ def check(now):
 
 
 def monitor():
-    if (os.getenv('GITHUB_EVENT_NAME')!='schedule' or
+    # The external scheduler uses production dispatches. Read-only runs
+    # and untrusted callers must never request a private workflow.
+    event=os.getenv('GITHUB_EVENT_NAME')
+    production=(event=='workflow_dispatch' and os.getenv('GITHUB_ACTOR')=='TheMathNinja'
+                and os.getenv('DRY_RUN')=='false' and os.getenv('VERIFY_COVERAGE')=='false'
+                and os.getenv('GITHUB_REPOSITORY')=='TheMathNinja/ADL-Commissioner-Dashboard'
+                and os.getenv('GITHUB_REF')=='refs/heads/main')
+    if ((event!='schedule' and not production) or
             os.getenv('PRIVATE_DISCRETIONARY_ACTIONS')=='paused'):
         return
     try:

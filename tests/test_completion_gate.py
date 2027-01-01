@@ -52,3 +52,15 @@ class Gate(unittest.TestCase):
             with patch.dict(v.os.environ,GITHUB_EVENT_NAME=event,PRIVATE_DISCRETIONARY_ACTIONS=paused),patch.object(v,'check') as check:
                 v.monitor()
                 check.assert_not_called()
+
+class ProductionClock(unittest.TestCase):
+    def test_external_scheduler_and_guards(self):
+        base=dict(GITHUB_EVENT_NAME='workflow_dispatch',GITHUB_ACTOR='TheMathNinja',
+                  GITHUB_REPOSITORY='TheMathNinja/ADL-Commissioner-Dashboard',GITHUB_REF='refs/heads/main',
+                  DRY_RUN='false',VERIFY_COVERAGE='false')
+        for change in ({},{'DRY_RUN':'true'},{'VERIFY_COVERAGE':'true'},{'GITHUB_ACTOR':'other'},
+                       {'GITHUB_REF':'other'},{'PRIVATE_DISCRETIONARY_ACTIONS':'paused'},
+                       {'GITHUB_REPOSITORY':'other'},{'GITHUB_EVENT_NAME':'push'}):
+            with patch.dict(v.os.environ,{**base,**change},clear=True),patch.object(v,'check',return_value='pending') as check:
+                v.monitor()
+                self.assertEqual(check.call_count,int(not change))
