@@ -498,7 +498,8 @@ NFC,NOS,New Orleans Saints,17114,"Stewart, Shemar CIN DE","Stewart, Shemar",CIN,
 NFC,NOS,New Orleans Saints,14073,"Jacobs, Josh GBP RB","Jacobs, Josh",GBP,RB,Active,Questionable,5.7,1,265.19,2026 UFA,,jacobs
 NFC,NOS,New Orleans Saints,15779,"Doubs, Romeo NEP WR","Doubs, Romeo",NEP,WR,Active,,5.3,4,265.19,2024 iEXT,,doubs
 NFC,NOS,New Orleans Saints,17379,"Mascarenas-Arnold, Easton CLE LB","Mascarenas-Arnold, Easton",CLE,LB,Active,,2,1,265.19,2026 UFA,,mascarenas-arnold
-NFC,NOS,New Orleans Saints,15859,"Taylor-Britt, Cam IND CB","Taylor-Britt, Cam",IND,CB,Active,,1.1,1,265.19,2026 UFA,,taylor-britt
+NFC,NOS,New Orleans Saints,15913,"Benford, Christian BUF CB","Benford, Christian",BUF,CB,Active,,1.1,1,265.19,2026 UFA,,benford
+NFC,NOS,New Orleans Saints,17116,"Sawyer, Jack PIT DE","Sawyer, Jack",PIT,DE,Active,,1.1,1,265.19,2026 UFA,,sawyer
 NFC,NOS,New Orleans Saints,15872,"Bryant, Coby CHI S","Bryant, Coby",CHI,S,INJURED_RESERVE,IR-R,4.02,3,265.19,2026 oEXT,,bryant
 NFC,NOS,New Orleans Saints,17514,"Stribling, De'Zhaun SFO WR","Stribling, De'Zhaun",SFO,WR,INJURED_RESERVE,IR-R,2.2,4,265.19,2026 2.04,,stribling
 NFC,NOS,New Orleans Saints,17032,"Dart, Jaxson NYG QB","Dart, Jaxson",NYG,QB,INJURED_RESERVE,IR,2.35,3,265.19,2025 2.02,,dart
@@ -600,6 +601,7 @@ NFC,ARI,Arizona Cardinals,16296,"Miller, Ventrell JAC LB","Miller, Ventrell",JAC
 NFC,ARI,Arizona Cardinals,16532,"Nowaske, Trevor DET DE","Nowaske, Trevor",DET,DE,Active,,1.1,1,260.14,2026 UFA,,nowaske
 NFC,ARI,Arizona Cardinals,16770,"Boyd, Khristian NOS DT","Boyd, Khristian",NOS,DT,Active,,1.1,1,260.14,2026 UFA,,boyd
 NFC,ARI,Arizona Cardinals,17062,"Sanders, Raheim CLE RB","Sanders, Raheim",CLE,RB,Active,,1.1,1,260.14,2026 UFA,,sanders
+NFC,ARI,Arizona Cardinals,16387,"Brooks, Chris GBP RB","Brooks, Chris",GBP,RB,Active,,1.1,1,260.14,2026 UFA,,brooks
 NFC,ARI,Arizona Cardinals,16256,"Bresee, Bryan NOS DT","Bresee, Bryan",NOS,DT,INJURED_RESERVE,IR,3.7,1,260.14,2023 3.01^,,bresee
 NFC,ARI,Arizona Cardinals,13700,"Landry, Harold NEP DE","Landry, Harold",NEP,DE,INJURED_RESERVE,IR-PUP,10.89,1,260.14,2024 B/R,,landry
 NFC,ARI,Arizona Cardinals,16239,"Campbell, Jack DET LB","Campbell, Jack",DET,LB,INJURED_RESERVE,IR,2.93,1,260.14,2023 1.14,,campbell
