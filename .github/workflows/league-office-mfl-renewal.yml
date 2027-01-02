@@ -190,6 +190,21 @@ jobs:
                   raise RuntimeError('MFL did not issue a complete commissioner cookie header')
               return '; '.join(name + '=' + value for name, value in selected.items())
 
+          def confirm_mode(link, session):
+              try:
+                  fetch(link, session)
+              except Exception as error:
+                  # The mode GET may already have changed the session. Never
+                  # follow an HTTP hop or repeat the mode change. Read back
+                  # only the fixed HTTPS commissioner form using the new jar.
+                  downgrade = isinstance(error, CoordinationError) and str(error) == 'MFL requires HTTPS'
+                  if not downgrade and not temporary_transport(error):
+                      raise
+                  session = latest_cookie() or session
+                  if not verify(read_form('MFL_USER_ID=' + session)):
+                      retry_later('commissioner mode confirmation')
+              return latest_cookie() or session
+
           def run():
               username = os.environ['MFL_USERNAME']
               password = os.environ['MFL_PASSWORD']
@@ -222,17 +237,7 @@ jobs:
                   query = urllib.parse.parse_qs(target.query)
                   if target.scheme != 'https' or target.netloc != 'www46.myfantasyleague.com' or target.path != '/2026/logout' or query.get('L') != [league] or 'BECOME' not in query:
                       raise RuntimeError('Unexpected commissioner mode link')
-                  try:
-                      fetch(links[0], session)
-                  except Exception as error:
-                      if not temporary_transport(error):
-                          raise
-                      # The mode change may have completed. Check the form,
-                      # never repeat the mode-changing link.
-                      session = latest_cookie() or session
-                      if not verify(read_form('MFL_USER_ID=' + session)):
-                          retry_later('commissioner mode confirmation')
-                  session = latest_cookie() or session
+                  session = confirm_mode(links[0], session)
               # Verify the exact host-scoped cookie header handed to the Worker.
               replay = urllib.request.Request(lineup)
               jar.add_cookie_header(replay)

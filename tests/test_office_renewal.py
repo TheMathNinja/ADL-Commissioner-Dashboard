@@ -65,6 +65,23 @@ class Renewal(unittest.TestCase):
             self.env['renew']()
         self.assertEqual(self.env['run'].call_count, 1)
 
+    def test_blocked_mode_redirect_requires_https_readback(self):
+        from mfl_budget import CoordinationError
+        fetch = Mock(side_effect=CoordinationError('MFL requires HTTPS'))
+        read = Mock(return_value='form')
+        self.env.update(CoordinationError=CoordinationError, fetch=fetch,
+            latest_cookie=lambda: 'fresh', read_form=read, verify=lambda page: page=='form',
+            retry_later=Mock(side_effect=SystemExit), temporary_transport=lambda _: False)
+        mode=self.env['confirm_mode']
+        self.assertEqual(mode('mode','old'),'fresh')
+        fetch.assert_called_once_with('mode','old')
+        read.assert_called_once_with('MFL_USER_ID=fresh')
+        read.return_value='login'
+        with self.assertRaises(SystemExit): mode('mode','old')
+        fetch.side_effect=CoordinationError('permit denied')
+        with self.assertRaises(CoordinationError): mode('mode','old')
+        self.assertEqual(read.call_count,2)
+
     def test_receipt(self):
         old = dict(id=1, path='.github/workflows/league-office-mfl-renewal.yml', head_branch='main',
                    display_title='Renew hosted ADL session', conclusion='failure', updated_at='01')
