@@ -98,6 +98,7 @@ dashboard_css <- function() {
 
     }
 
+    .tool-grid, .panel { overflow-wrap: anywhere; }
     .tool-grid {
 
       display: grid;
